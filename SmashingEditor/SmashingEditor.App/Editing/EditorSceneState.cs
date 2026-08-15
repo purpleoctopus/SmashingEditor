@@ -191,6 +191,108 @@ public sealed class EditorSceneState
         return true;
     }
 
+    public bool TrySetSelectedAsset(string asset)
+    {
+        SceneObject? selected = SelectedObject;
+        if (selected is null)
+        {
+            return false;
+        }
+
+        selected.Asset = asset;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetSelectedRotation(Vector3Data rotation)
+    {
+        SceneObject? selected = SelectedObject;
+        if (selected is null)
+        {
+            return false;
+        }
+
+        selected.Transform.Rotation = rotation;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetSelectedScale(Vector3Data scale)
+    {
+        SceneObject? selected = SelectedObject;
+        if (selected is null || scale.X == 0f || scale.Y == 0f || scale.Z == 0f)
+        {
+            return false;
+        }
+
+        selected.Transform.Scale = scale;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetSelectedKind(SceneObjectKind kind)
+    {
+        SceneObject? selected = SelectedObject;
+        if (selected is null)
+        {
+            return false;
+        }
+
+        if (selected.Kind == kind)
+        {
+            return true;
+        }
+
+        selected.Kind = kind;
+        if (kind == SceneObjectKind.Sprite)
+        {
+            selected.Render.Billboard = true;
+        }
+
+        Touch();
+        return true;
+    }
+
+    public bool TrySetSelectedVisible(bool visible)
+    {
+        SceneObject? selected = SelectedObject;
+        if (selected is null)
+        {
+            return false;
+        }
+
+        selected.Render.Visible = visible;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetSelectedBillboard(bool billboard)
+    {
+        SceneObject? selected = SelectedObject;
+        if (selected is null || selected.Kind != SceneObjectKind.Sprite)
+        {
+            return false;
+        }
+
+        selected.Render.Billboard = billboard;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetSelectedTags(IReadOnlyList<string> tags)
+    {
+        SceneObject? selected = SelectedObject;
+        if (selected is null)
+        {
+            return false;
+        }
+
+        selected.Tags.Clear();
+        selected.Tags.AddRange(tags);
+        Touch();
+        return true;
+    }
+
     public bool TrySetSelectedLayer(int layer)
     {
         SceneObject? selected = SelectedObject;

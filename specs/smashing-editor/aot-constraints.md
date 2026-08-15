@@ -1,14 +1,26 @@
 # .NET 10 & Native AOT constraints
 
-All SmashingEditor projects target **`net10.0`** and must publish with **Native AOT** (`PublishAot`). This document is the single reference for what AOT forbids and how each spec works around it.
+All SmashingEditor projects target **`net10.0`**. **Native AOT applies to Core (and to games that consume it), not to the editor executable.** This document is the single reference for what AOT forbids, where it still applies, and how the editor is allowed to differ.
 
-## Why it matters
+## Split: editor JIT, Core/game AOT
 
-Native AOT implies full trimming and removes the JIT. Anything resolved by reflection at runtime can be trimmed away and fail *only in the published binary* — never in `dotnet run`. So AOT is treated as a first-class acceptance criterion, not a release-day afterthought (see [Epic E7](./epics/07-aot-publishing.md)).
+| Project | Publish | Why |
+|---------|---------|-----|
+| `SmashingEditor.Core` | `IsAotCompatible` — consumers may `PublishAot` | Scene JSON must load in an AOT game |
+| `SmashingEditor.WorldCode` | `IsAotCompatible` (syntax APIs only) | Kept clean so it could move; the editor hosts it under JIT |
+| `SmashingEditor.AotProbe` | `PublishAot` | Smoke-tests Core serialization in a native binary |
+| `SmashingEditor.App` | **JIT** (self-contained publish, no `PublishAot`) | ImGui.NET + native cimgui, content readers, and tool UX are not worth an AOT fight |
+| `SuperSmasher.Client` (and other games) | `PublishAot` | Players get a native binary; authors already have an SDK |
+
+The editor is a designer tool. It may require a .NET runtime (or a self-contained JIT publish that ships the runtime beside native SDL/cimgui). Games stay Native AOT. See [Epic E10](./epics/10-aot-publishing.md).
+
+## Why Core AOT still matters
+
+Native AOT implies full trimming and removes the JIT. Anything resolved by reflection at runtime can be trimmed away and fail *only in the published game* — never in `dotnet run`. Core is referenced (optionally) by those games, so its JSON surface stays source-generated and warning-free.
 
 ## Project settings
 
-**Libraries** (`SmashingEditor.Core`):
+**Libraries that games may reference** (`SmashingEditor.Core`):
 
 ```xml
 <PropertyGroup>
@@ -20,7 +32,21 @@ Native AOT implies full trimming and removes the JIT. Anything resolved by refle
 
 `IsAotCompatible` turns on the trim, AOT, and single-file analyzers, so incompatible code fails at build time in the library that owns it.
 
-**Executables** (`SmashingEditor.App`, and consumers such as `SuperSmasher.Client`):
+**Editor** (`SmashingEditor.App`):
+
+```xml
+<PropertyGroup>
+  <TargetFramework>net10.0</TargetFramework>
+  <OutputType>WinExe</OutputType>
+  <IsAotCompatible>false</IsAotCompatible>
+  <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  <InvariantGlobalization>true</InvariantGlobalization>
+</PropertyGroup>
+```
+
+No `PublishAot`. Unsafe is required by the ImGui.NET vertex upload path.
+
+**Game executables** (consumers such as `SuperSmasher.Client`):
 
 ```xml
 <PropertyGroup>
@@ -41,7 +67,7 @@ Native AOT implies full trimming and removes the JIT. Anything resolved by refle
 | `System.Reflection.Emit`, dynamic code | Compile-time code, source generators |
 | `Assembly.LoadFile`, plugin discovery | Statically referenced types |
 | `Activator.CreateInstance(Type)` on scene types | Explicit `switch` over known kinds |
-| MonoGame **WindowsDX** backend | **DesktopGL** (WindowsDX needs WinForms, which blocks trimming) |
+| MonoGame **WindowsDX** backend in **games** | **DesktopGL** (WindowsDX needs WinForms, which blocks trimming) |
 
 ## JSON serialization (affects Epic E1)
 
@@ -68,7 +94,9 @@ Notes:
 - Avoid `JsonSerializerOptions` instances built at runtime with reflection-based resolvers; configure everything through the attribute.
 - `object`, `dynamic`, and open generic payloads are not allowed in the scene model.
 
-## MonoGame content loading (affects Epics E2, E7 and consumers)
+## MonoGame content loading (affects games, and the editor's overlay font)
+
+The editor is JIT, so missing content readers usually surface under `dotnet run`. Games still publish AOT, so the registration below remains mandatory for **consumers**. The editor keeps the same registration so a SpriteFont stamped by MGCB-on-.NET-8 loads on a .NET 10 runtime either way.
 
 MonoGame mostly works under AOT, with one recurring failure: generic content readers get trimmed or cannot be resolved, and `Content.Load<T>` throws `NotSupportedException` at runtime.
 
@@ -105,8 +133,8 @@ Mitigations:
 
 Preview deliberately loads **source** assets rather than built `.xnb`, and that choice is partly an AOT decision: the content-reader lookup described above is the most fragile part of MonoGame under AOT, and reading a PNG or a glTF file skips it entirely. See [asset-preview.md](./asset-preview.md).
 
-- `Texture2D.FromStream` needs no content pipeline. DesktopGL's image handling is already exercised under AOT by the editor's `--screenshot` path, so decoding is expected to work — confirm it in a published binary rather than assuming.
-- Model loaders must be **managed-only**. A native importer such as Assimp means shipping per-RID native binaries, which conflicts with the single-file AOT story.
+- `Texture2D.FromStream` needs no content pipeline. Confirm decoding in the **game's** AOT binary; the editor may use native loaders that the game cannot.
+- Model loaders in **games** must be **managed-only**. Assimp-style native importers are still rejected for AOT consumers. The **editor** may use native libraries (cimgui today; a native importer is allowed in App only).
 - Any loader that parses JSON (glTF) must use source-generated or manual readers, never reflection-based `JsonSerializer` overloads.
 - If built-content preview is adopted (E8-US6), every content type needs its reader registered at the editor's compile time, and `Model` pulls in more readers than `SpriteFont` did. Expect the same generic-reader-name mismatch, and recover the same mechanical way: the exception names the string to register.
 - `Process.Start` for the optional content build (E9-US5) has no AOT implications — the child process is unrelated to the editor's publish settings.
@@ -120,30 +148,47 @@ Preview deliberately loads **source** assets rather than built `.xnb`, and that 
 
 ## Publishing
 
-Native AOT cannot cross-compile: each target OS must be published on that OS (or in CI on a matching runner).
+**Editor (JIT, self-contained runtime + native libs):**
 
 ```bash
-dotnet publish SmashingEditor.App -r linux-x64 -c Release
-dotnet publish SmashingEditor.App -r win-x64   -c Release
+dotnet publish SmashingEditor.App -r linux-x64 -c Release --self-contained
+dotnet publish SmashingEditor.App -r win-x64   -c Release --self-contained
 ```
 
-Development still uses the JIT (`dotnet run`) for fast iteration; AOT correctness is verified by the publish smoke test in Epic E7.
+cimgui and SDL land in the publish output per RID. A .NET SDK is still the normal authoring setup (`dotnet run`).
+
+**Core AOT smoke (E10):**
+
+```bash
+dotnet publish SmashingEditor.AotProbe -r linux-x64 -c Release
+```
+
+Native AOT cannot cross-compile: each AOT RID must be published on that OS. The editor's JIT publish can also be RID-specific because of native binaries.
 
 ## Third-party dependency checklist
 
-Before adding any package, confirm it is AOT-safe:
+Packages that **games or Core** consume must still be AOT-safe. Packages confined to `SmashingEditor.App` may use native binaries and are not required to be `IsAotCompatible`.
 
 | Dependency | Status | Notes |
 |------------|--------|-------|
-| `MonoGame.Framework.DesktopGL` | Verified (3.8.5.1) | Resolves and AOT-publishes on `net10.0`; needs the reader registration and IL2104 exception above |
+| `MonoGame.Framework.DesktopGL` | Verified (3.8.5.1) | Games AOT-publish on `net10.0`; needs the reader registration and IL2104 exception above |
 | `MonoGame.Content.Builder.Task` | Verified (3.8.5.1) | Build-time only; requires a `dotnet-mgcb` tool manifest |
-| `Microsoft.CodeAnalysis.CSharp` | Verified (4.14.0), **syntax APIs only** | Publishes with zero IL warnings and runs natively; costs ~11.5 MB. Confined to `SmashingEditor.WorldCode` — see below |
-| `System.Text.Json` | Supported | Source generation required |
-| ImGui bindings (E6) | **Verify** | P/Invoke to native cimgui is usually fine; confirm no reflection-based marshalling before adopting |
-| File dialog library (E4) | **Verify** | Prefer SDL-provided dialogs or a thin P/Invoke wrapper over reflection-heavy toolkits |
-| glTF loader (E8) | **Verify — spike required (E8-T05)** | Format is settled as glTF 2.0/GLB; the library is not. Must be managed-only, and its JSON handling must not use reflection-based `System.Text.Json` overloads. Fallback is a minimal GLB reader over a source-generated context. Assimp-based loaders are rejected: native interop per RID, unmaintained bindings |
+| `Microsoft.CodeAnalysis.CSharp` | Verified (4.14.0), **syntax APIs only** | AOT-clean; confined to `SmashingEditor.WorldCode`. The editor hosts it under JIT |
+| `System.Text.Json` | Supported | Source generation required in Core (and still used in App prefs) |
+| `ImGui.NET` (E6) | **Adopted in App only** | Native cimgui per RID is acceptable because the editor is JIT. Renderer is the ImGui.NET XNA/MonoGame sample (`ImGuiRenderer` + `DrawVertDeclaration`). Not referenced from Core |
+| File dialog library (E7) | **Verify in App** | Native OS dialogs are allowed (editor is JIT). Overlay `open <path>` remains the fallback |
+| glTF loader (E8) | **Verify — spike required (E8-T05)** | **Game** loaders must be managed-only. **Editor** preview may use native libraries. Core JSON must not use reflection-based `System.Text.Json` overloads |
 
-Packages that emit IL trim/AOT warnings are rejected unless the warnings can be resolved locally.
+Packages that emit IL trim/AOT warnings are rejected from **Core and games** unless the warnings can be resolved locally. App is exempt.
+
+### ImGui (E6-T05) — adopted (editor JIT)
+
+The earlier reject assumed a Native AOT editor. That requirement was dropped: authors run a JIT tool, players run an AOT game.
+
+- **Binding:** `ImGui.NET` 1.91.x + a MonoGame renderer copied from the ImGui.NET XNA sample (unsafe vertex/index upload, font atlas as `Texture2D`).
+- **Native cimgui** ships in the NuGet `runtimes/<rid>/native/` folder and copies to output. That is expected for App; it is still forbidden in Core/games.
+- **Input:** `WantCaptureKeyboard` / `WantCaptureMouse` suppress editor shortcuts, picking, gizmo, and orbit exactly as the command line already does while it is open.
+- Overlay commands stay for leftover verbs (`ground`, `manifest`, …). File / Edit / Object actions move to the [E7](./epics/07-editor-ui.md) menu bar.
 
 ## Roslyn (affects Epic E4)
 
@@ -154,4 +199,4 @@ Two standing rules:
 - **Syntax APIs only.** `CSharpSyntaxTree.ParseText`, syntax walking, `SyntaxFactory`, `ReplaceNode`, `ToFullString` are proven. `Compilation`, semantic models, MSBuild workspaces, and analyzer hosts are far more reflection-dependent, were **not** tested, and must not be adopted without their own spike.
 - **Confined to `SmashingEditor.WorldCode`.** Core must stay dependency-free so consumers referencing it pay nothing, and the ~11.5 MB cost stays in the editor binary alone.
 
-Compiling or loading a game's assembly to inspect its world remains forbidden: `Assembly.LoadFile` does not work under AOT, and it would make the editor execute arbitrary game code.
+Compiling or loading a game's assembly to inspect its world remains forbidden: it would make the editor execute arbitrary game code, and `Assembly.LoadFile` still cannot be used by AOT **games**. The editor being JIT does not change that product rule.

@@ -97,7 +97,7 @@
 - [ ] A minimal console or test harness referencing Core publishes with `PublishAot=true`.
 - [ ] Published binary round-trips `samples/empty.scene.json` correctly at runtime.
 - [ ] Publish log contains no IL2xxx / IL3xxx warnings.
-- [ ] Procedure documented in `SmashingEditor/README.md` (full gate in [Epic E7](./07-aot-publishing.md)).
+- [ ] Procedure documented in `SmashingEditor/README.md` (full gate in [Epic E10](./10-aot-publishing.md)).
 
 ## Definition of done (epic)
 

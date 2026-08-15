@@ -1,3 +1,4 @@
+using Microsoft.Xna.Framework;
 using SmashingEditor.Core.Scenes;
 using SmashingEditor.WorldCode;
 
@@ -71,6 +72,61 @@ internal static class EditorSessionSelfTest
             Check(
                 scene.Objects[0].Transform.Position is { X: 3f, Z: 1f },
                 "draft object position survived the round-trip");
+
+            Check(scene.TrySetSelectedAsset("props/crate"), "picker can set asset on the selection");
+            Check(scene.SelectedObject?.Asset == "props/crate", "asset string stored on the object");
+            Check(scene.TrySetSelectedRotation(new Vector3Data(0f, 45f, 0f)), "inspector can set rotation");
+            Check(scene.SelectedObject?.Transform.Rotation.Y == 45f, "rotation stored");
+            Check(scene.TrySetSelectedScale(new Vector3Data(2f, 1f, 1f)), "inspector can set scale");
+            Check(!scene.TrySetSelectedScale(new Vector3Data(0f, 1f, 1f)), "zero scale is refused");
+            Check(scene.TrySetSelectedVisible(false), "inspector can set visible");
+            Check(scene.SelectedObject?.Render.Visible == false, "visible stored");
+            Check(scene.TrySetSelectedKind(SceneObjectKind.Sprite), "inspector can change kind");
+            Check(scene.SelectedObject is { Kind: SceneObjectKind.Sprite, Render.Billboard: true }, "sprite kind defaults billboard on");
+            Check(scene.TrySetSelectedTags(["spawn", "breakable"]), "inspector can set tags");
+            Check(scene.SelectedObject?.Tags is ["spawn", "breakable"], "tags stored");
+
+            ManifestSession manifest = new();
+            EditorSettings settings = new();
+            EditorCamera camera = new();
+            string manifestPath = Path.Combine(tempDir, "assets.json");
+            File.WriteAllText(
+                manifestPath,
+                """
+                [
+                  { "id": "props/crate", "label": "Crate" },
+                  { "id": "decals/poster" }
+                ]
+                """);
+            string loaded = EditorCommands.Execute($"manifest {manifestPath}", scene, camera, manifest, settings);
+            Check(loaded.Contains("2 assets", StringComparison.Ordinal), $"manifest load ({loaded})");
+            Check(manifest.Entries.Count == 2 && manifest.Entries[0].Label == "Crate", "manifest entries listed");
+
+            string missing = EditorCommands.Execute(
+                $"manifest {Path.Combine(tempDir, "no-such.json")}",
+                scene,
+                camera,
+                manifest,
+                settings);
+            Check(missing.StartsWith("manifest:", StringComparison.Ordinal), $"missing manifest warns ({missing})");
+            Check(manifest.Entries.Count == 2, "bad path keeps the previous manifest");
+
+            File.WriteAllText(manifestPath, "{");
+            string corruptManifest = EditorCommands.Execute($"manifest {manifestPath}", scene, camera, manifest, settings);
+            Check(
+                corruptManifest.StartsWith("manifest:", StringComparison.Ordinal),
+                $"corrupt manifest warns ({corruptManifest})");
+            Check(manifest.Entries.Count == 2, "corrupt reload keeps the previous manifest");
+
+            bool gridRebuilt = false;
+            string grid = EditorCommands.Execute("grid 2.5", scene, camera, manifest, settings, () => gridRebuilt = true);
+            Check(grid.Contains("2.5", StringComparison.Ordinal) && gridRebuilt && settings.GridCellSize == 2.5f, $"grid command ({grid})");
+
+            string speed = EditorCommands.Execute("camspeed 0.02", scene, camera, manifest, settings);
+            Check(settings.CameraOrbitSpeed == 0.02f, $"camspeed command ({speed})");
+
+            TestSelectionBounds(Check);
+            TestEditorSettings(tempDir, Check);
         }
         finally
         {
@@ -86,11 +142,68 @@ internal static class EditorSessionSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: in-memory worlds, save, and saveall.");
+            Console.WriteLine("PASS: in-memory worlds, save, saveall, manifest, settings, selection bounds.");
             return 0;
         }
 
         Console.WriteLine($"FAIL: {failures} session check(s) failed.");
         return 1;
+    }
+
+    private static void TestSelectionBounds(Action<bool, string> check)
+    {
+        SceneObject scaled = SceneObject.CreateMesh("box", new Vector3Data(10f, 0f, 20f));
+        scaled.Transform.Scale = new Vector3Data(2f, 3f, 4f);
+        Vector3[] corners = ObjectTransform.WorldCorners(scaled, Vector3.Zero);
+        check(Extents(corners, c => c.X, 9f, 11f), "selection box X follows non-uniform scale");
+        check(Extents(corners, c => c.Y, 0f, 3f), "selection box Y follows non-uniform scale");
+        check(Extents(corners, c => c.Z, 18f, 22f), "selection box Z follows non-uniform scale");
+
+        SceneObject rotated = SceneObject.CreateMesh("turn", Vector3Data.Zero);
+        rotated.Transform.Scale = new Vector3Data(2f, 1f, 1f);
+        rotated.Transform.Rotation = new Vector3Data(0f, 90f, 0f);
+        Vector3[] spun = ObjectTransform.WorldCorners(rotated, Vector3.Zero);
+        check(Extents(spun, c => c.X, -0.5f, 0.5f), "selection box X follows yaw + non-uniform scale");
+        check(Extents(spun, c => c.Z, -1f, 1f), "selection box Z follows yaw + non-uniform scale");
+    }
+
+    private static bool Extents(Vector3[] corners, Func<Vector3, float> axis, float expectedMin, float expectedMax)
+    {
+        float min = axis(corners[0]);
+        float max = min;
+        for (int i = 1; i < corners.Length; i++)
+        {
+            float value = axis(corners[i]);
+            min = MathF.Min(min, value);
+            max = MathF.Max(max, value);
+        }
+
+        return MathF.Abs(min - expectedMin) < 1e-4f && MathF.Abs(max - expectedMax) < 1e-4f;
+    }
+
+    private static void TestEditorSettings(string tempDir, Action<bool, string> check)
+    {
+        string path = Path.Combine(tempDir, "editor.settings.json");
+        EditorSettings missing = EditorSettingsStore.Load(Path.Combine(tempDir, "absent.settings.json"), out string? missingWarning);
+        check(missingWarning is null && missing.GridCellSize == EditorSettings.DefaultGridCellSize, "missing settings use defaults silently");
+
+        File.WriteAllText(path, "{ not json");
+        EditorSettings corrupt = EditorSettingsStore.Load(path, out string? corruptWarning);
+        check(corruptWarning is not null && corrupt.GridCellSize == EditorSettings.DefaultGridCellSize, "corrupt settings warn and use defaults");
+
+        EditorSettings original = new()
+        {
+            GridCellSize = 2.5f,
+            CameraOrbitSpeed = 0.01f,
+            LastOpenedFolder = tempDir
+        };
+        EditorSettingsStore.Save(path, original);
+        EditorSettings reloaded = EditorSettingsStore.Load(path, out string? warning);
+        check(
+            warning is null
+            && reloaded.GridCellSize == 2.5f
+            && reloaded.CameraOrbitSpeed == 0.01f
+            && reloaded.LastOpenedFolder == tempDir,
+            "settings round-trip through source-generated JSON");
     }
 }

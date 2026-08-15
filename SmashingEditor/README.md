@@ -15,15 +15,19 @@ Product specs live in [`../specs/smashing-editor/`](../specs/smashing-editor/REA
 | E3 — Scene editing | Done |
 | E4 — World code persistence | Done |
 | E5 — 2.5D authoring conventions | Done |
-| E6–E7 | Not started |
+| E6 — Asset strings & polish | Done (ImGui inspector; editor is JIT) |
+| E7 — Editor chrome (menus) | Not started |
+| E8 — Real asset preview | Specced |
+| E9 — Asset import | Specced |
+| E10 — AOT publishing | Specced (was E7; Core AOT + JIT editor publish) |
 
-The editor opens a game's `GameName.World` class library, lets you place and move placeholders, and writes only the `Settings` and `Objects` members back into the current world file. File picking is the command line (`open <path>`) so it stays AOT-safe.
+The editor opens a game's `GameName.World` class library, lets you place and move placeholders, and writes only the `Settings` and `Objects` members back into the current world file. File picking is the command line (`open <path>`). The inspector is ImGui; the editor itself is JIT.
 
 ## Requirements
 
 - .NET 10 SDK
-- `clang` (required by Native AOT on Linux)
 - MGCB, restored as a local tool: `dotnet tool restore`
+- `clang` only if you publish **AotProbe** with Native AOT (Core smoke test), not for running the editor
 
 ## Projects
 
@@ -35,7 +39,7 @@ The editor opens a game's `GameName.World` class library, lets you place and mov
 | `SmashingEditor.AotProbe` | Console harness proving Core works when published with Native AOT. |
 | `SmashingEditor.SampleWorld` | Compiling sample world under `samples/world/`. |
 
-Platform settings (`net10.0`, nullable, AOT analyzers, warnings-as-errors) are centralized in `Directory.Build.props`, so individual projects do not declare a target framework.
+Platform settings (`net10.0`, nullable, warnings-as-errors) are centralized in `Directory.Build.props`. Libraries keep AOT analyzers on; `SmashingEditor.App` opts out (`IsAotCompatible=false`) so it can host ImGui.NET.
 
 ## Commands
 
@@ -51,9 +55,10 @@ Run from this folder.
 | World-file self-test | `dotnet run --project SmashingEditor.App -- --world-selftest` |
 | Round-trip a scene | `dotnet run --project SmashingEditor.AotProbe -- samples/empty.scene.json` |
 | Regenerate blank sample | `dotnet run --project SmashingEditor.AotProbe -- --write-empty samples/empty.scene.json` |
-| Publish Native AOT | `dotnet publish SmashingEditor.App -r linux-x64 -c Release` |
+| Publish editor (self-contained JIT) | `dotnet publish SmashingEditor.App -r linux-x64 -c Release --self-contained` |
+| Publish Core AOT smoke | `dotnet publish SmashingEditor.AotProbe -r linux-x64 -c Release` |
 
-Native AOT **cannot cross-compile**: publish `win-x64` on Windows and `linux-x64` on Linux. Content is built with `mgcb.dll` via `dotnet exec` because the SDK's `dotnet mgcb` local-tool command is broken on .NET 10; `dotnet tool restore` still has to run once so that package is in the cache.
+The editor is **not** Native AOT. Self-contained publish ships the .NET runtime plus SDL and cimgui. Core serialization is still proven with AotProbe under `PublishAot`. Content is built with `mgcb.dll` via `dotnet exec` because the SDK's `dotnet mgcb` local-tool command is broken on .NET 10; `dotnet tool restore` still has to run once so that package is in the cache.
 
 ## Editor controls
 
@@ -77,6 +82,8 @@ Native AOT **cannot cross-compile**: publish `win-x64` on Windows and `linux-x64
 | `billboard` | Toggle Y-axis billboard on a sprite |
 | `ground <y>` | Set the scene ground plane |
 | `camerapreset` / `camerapreset!` | Capture the current view as `settings.camera` (`!` replaces) |
+| `manifest <path.json>` / `manifest clear` | Load a user-supplied asset id list, or unload it |
+| `grid <n>` / `camspeed <n>` | Set grid cell size / orbit radians per pixel (persisted in editor settings) |
 | `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` / `Ctrl+N` / `Ctrl+E` | open / save / saveall / new / export |
 | `[` / `]` | Previous / next world in the open project |
 | `V` | Toggle free orbit and the scene camera preset |
@@ -84,14 +91,15 @@ Native AOT **cannot cross-compile**: publish `win-x64` on Windows and `linux-x64
 | `Delete` | Remove the selected object |
 | Right mouse drag | Orbit around the camera target |
 | Middle mouse drag | Pan the target across the view plane |
-| Mouse wheel | Zoom (clamped to 1.5–150 units) |
-| `Esc` | Cancel the command line if it is open; otherwise quit |
+| Mouse wheel | Zoom (clamped to 1.5–150 units); ignored while the pointer is over ImGui |
+| Inspector | ImGui panel: kind, asset, position, rotation, scale, layer, visible, billboard, tags |
+| `Esc` | Cancel the command line if it is open; quit unless ImGui wants the keyboard |
 
 Orbit and pan are proportional to mouse displacement, so a given drag produces the same movement at any frame rate. All scene mutations go through `EditorSceneState`.
 
-## AOT smoke test
+## AOT smoke test (Core only)
 
-Serialization failures caused by trimming appear only in a published binary, never under `dotnet run`. After any change to Core or its dependencies:
+Serialization failures caused by trimming appear only in a published **game/AotProbe** binary, never under `dotnet run`. After any change to Core:
 
 ```bash
 dotnet publish SmashingEditor.AotProbe -r linux-x64 -c Release
@@ -101,26 +109,22 @@ dotnet publish SmashingEditor.AotProbe -r linux-x64 -c Release
 
 Both commands must print `PASS` and exit zero, and the publish log must contain no `IL2xxx`/`IL3xxx` warnings.
 
-The self-test covers a populated scene round-trip (all transform, render, tag, and camera fields), lower-case `kind` strings, camelCase property names, and every rejected-input path: malformed JSON, unsupported version, duplicate ids, and zero scale.
+The self-test covers a populated scene round-trip (all transform, render, tag, and camera fields), lower-case `kind` strings, camelCase property names, optional asset manifests (object array and string array), and every rejected-input path: malformed JSON, unsupported version, duplicate ids, and zero scale.
 
-The editor needs the same treatment, because content loading is what breaks under AOT:
+The editor is JIT. A one-frame capture still proves content loading:
 
 ```bash
-dotnet publish SmashingEditor.App -r linux-x64 -c Release
-./SmashingEditor.App/bin/Release/net10.0/linux-x64/publish/SmashingEditor.App --screenshot /tmp/frame.png
+dotnet run --project SmashingEditor.App -- --screenshot /tmp/frame.png
 ```
 
-The binary must exit zero and write a PNG showing the grid and overlay text. A published editor that fails to load `EditorFont` throws `NotSupportedException` naming a content reader — register it in `EditorGame.RegisterContentTypeReaders`, as documented in [`aot-constraints.md`](../specs/smashing-editor/aot-constraints.md).
+That PNG is the grid and overlay without ImGui (screenshot mode skips the inspector so frames stay deterministic).
 
-`MonoGame.Framework` reports one expected `IL2104` warning per publish. That is the only accepted IL warning; see the same document for why.
+### Verified baseline (linux-x64, .NET 10)
 
-### Verified baseline (linux-x64, .NET 10.0.110)
-
-| Measure | `AotProbe` | `App` |
+| Measure | `AotProbe` (AOT) | `App` (JIT) |
 |---------|-----------|-------|
-| Published binary size | 2.9 MB | 4.6 MB |
-| Runtime | ~3 ms self-test | window opens, frame captured |
-| Publish warnings | 0 | 1 expected (`IL2104`, MonoGame) |
+| Role | Core JSON smoke | Editor + ImGui |
+| Runtime | native binary | `dotnet run` / self-contained |
 
 ## Samples
 
@@ -143,8 +147,29 @@ See [`../specs/smashing-editor/data-model.md`](../specs/smashing-editor/data-mod
 
 The `asset` field is an opaque string. SmashingEditor never loads game content; each consumer maps asset strings to its own content system.
 
+### Asset manifest (optional)
+
+The editor can list asset ids from a JSON file the *game* ships. Point it at a path with `manifest <path.json>`. Nothing under `SmashingEditor/` is a game manifest.
+
+Either shape is accepted; `label` is display-only and defaults to `id` when omitted:
+
+```json
+[
+  { "id": "props/crate", "label": "Crate" },
+  { "id": "decals/poster" }
+]
+```
+
+```json
+[ "props/crate", "decals/poster" ]
+```
+
+Click a row in the right-hand list to set `asset` on the current selection. A missing or malformed file prints a warning and leaves editing usable; a failed reload keeps the previous list.
+
+Preferences (grid size, orbit speed, last opened folder) live in `editor.settings.json` under the user application-data directory (`~/.config/SmashingEditor/` on Linux). Missing or corrupt files fall back to defaults. Screenshot mode does not read or write that file.
+
 ## Working on this code
 
-Read [`../specs/smashing-editor/aot-constraints.md`](../specs/smashing-editor/aot-constraints.md) first. In short: all serialization goes through the source-generated `SceneJsonContext`, and reflection-based `JsonSerializer` overloads, `XmlSerializer`, `Reflection.Emit`, and dynamic type loading are not permitted.
+Read [`../specs/smashing-editor/aot-constraints.md`](../specs/smashing-editor/aot-constraints.md) first. Core serialization goes through the source-generated `SceneJsonContext`. The editor may use native libraries (cimgui); games and Core may not.
 
 Note that `TreatWarningsAsErrors` also promotes NuGet audit warnings, so restore requires network access on first build.

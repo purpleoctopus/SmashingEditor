@@ -4,7 +4,7 @@
 
 ## Platform baseline
 
-All projects — editor, core library, and consumers — target **.NET 10 (`net10.0`)** and must publish with **Native AOT**. This constrains serialization, content loading, and dependency choices, so read [aot-constraints.md](./aot-constraints.md) before implementing any epic.
+All projects target **.NET 10 (`net10.0`)**. **Games and `SmashingEditor.Core` publish with Native AOT. The editor executable is JIT** so it can host ImGui.NET and other native tooling. Read [aot-constraints.md](./aot-constraints.md) before adding dependencies: Core stays AOT-clean; App may use native libraries.
 
 ## Independence principles
 
@@ -24,7 +24,7 @@ All projects — editor, core library, and consumers — target **.NET 10 (`net1
 SuperSmasher2.5D/
 ├── SmashingEditor/               # Standalone tool (extractable)
 │   ├── SmashingEditor.sln
-│   ├── Directory.Build.props     # net10.0 + AOT settings for all projects
+│   ├── Directory.Build.props     # net10.0; AOT analyzers for libraries
 │   ├── .config/                  # dotnet-mgcb tool manifest (content build)
 │   ├── README.md
 │   ├── samples/                  # *.scene.json fixtures
@@ -44,14 +44,14 @@ SuperSmasher2.5D/
 - Place placeholder mesh and sprite objects; select, move, delete.
 - Open a game's `GameName.World` class library, edit a world file, and save the changes back into it without disturbing anything else in the file.
 - Ship sample world and scene files under `SmashingEditor/samples/`.
-- Publish as a Native AOT binary that runs without a .NET runtime installed.
+- Run as a desktop app (`dotnet run`); optional self-contained JIT publish. Native AOT is a **game** requirement, not an editor one.
 
 ## SmashingEditor non-goals (MVP)
 
-- Unity-style rotate/scale gizmos, undo/redo, prefabs. A **translate** gizmo (drag X/Y/Z arrows) is in E3; rotate and scale handles are not.
+- Unity-style rotate/scale gizmos, prefabs, multi-select. A **translate** gizmo is in E3; undo/redo and menus are [E7](./epics/07-editor-ui.md).
 - **Compile-time** binding to one game’s Content Pipeline. Asset preview (E8) and `Content.mgcb` registration (E9) integrate with a game's assets by *configured path*, so the editor still references no game assembly and still runs with no project profile at all. MVP itself renders placeholders; real assets arrive in E8.
 - In-editor play mode or physics.
-- Runtime plugin/extension loading (incompatible with AOT).
+- Runtime plugin/extension loading (still out of scope; the editor must not `Assembly.Load` game code).
 
 ## Epics (SmashingEditor)
 
@@ -62,10 +62,11 @@ SuperSmasher2.5D/
 | E3 | [Scene editing](./epics/03-scene-editing.md) | MVP | Place, select, transform objects, translate gizmo | [19](./tasks/03-scene-editing.md) |
 | E4 | [World code persistence](./epics/04-scene-persistence.md) | MVP | Read/write C# world files and world projects | [18](./tasks/04-scene-persistence.md) |
 | E5 | [2.5D authoring conventions](./epics/05-25d-conventions.md) | Should | Layers, camera presets, billboards | [9](./tasks/05-25d-conventions.md) |
-| E6 | [Asset strings & polish](./epics/06-assets-and-polish.md) | Could | Manifest autocomplete, property panel, picking | [10](./tasks/06-assets-and-polish.md) |
-| E7 | [AOT publishing & verification](./epics/07-aot-publishing.md) | MVP | Publish pipeline, warning gate | [9](./tasks/07-aot-publishing.md) |
+| E6 | [Asset strings & polish](./epics/06-assets-and-polish.md) | Could | Manifest picker, ImGui inspector, prefs | [10](./tasks/06-assets-and-polish.md) |
+| E7 | [Editor chrome (menus)](./epics/07-editor-ui.md) | Should | File / Edit / Object menu bar, undo | [9](./tasks/07-editor-ui.md) |
 | E8 | [Real asset preview](./epics/08-asset-preview.md) | Should | Assign, load, and render the game's actual sprites and models | [16](./tasks/08-asset-preview.md) |
 | E9 | [Asset import & content registration](./epics/09-asset-import.md) | Should | Load-model command, copy into content, `Content.mgcb` entry | [11](./tasks/09-asset-import.md) |
+| E10 | [AOT publishing & verification](./epics/10-aot-publishing.md) | MVP | Core AOT smoke; editor JIT publish | [9](./tasks/10-aot-publishing.md) |
 
 Implementation-level breakdown for every story lives in [tasks/](./tasks/README.md).
 
@@ -82,16 +83,17 @@ flowchart LR
   E1 --> E2
   E2 --> E3
   E3 --> E4
-  E4 --> E7
-  E7 --> E5
+  E4 --> E5
   E5 --> E6
+  E6 --> E7
   E4 --> E8
   E8 --> E9
+  E1 --> E10
 ```
 
-Build **E1 → E4** for a usable standalone editor, then **E7** to lock in AOT publishing. E5–E6 improve 2.5D workflows. **E8 → E9** turn the editor from a layout tool into one that shows and imports real art; both follow E4 because they need a world opened by path and E4's atomic-write discipline. E8 also settles the sprite sizing rule that E5 documents. SuperSmasher integration can start after E1 (Core exists) and is validated after E4.
+Build **E1 → E4** for a usable standalone editor. E5–E6 improve 2.5D workflows and the ImGui inspector. **E7** adds a File / Edit / Object menu bar (undo, primitives; Import Mesh waits for E9). **E8 → E9** turn the editor from a layout tool into one that shows and imports real art. **E10** (formerly E7) gates **Core** Native AOT (AotProbe) and a self-contained JIT editor publish. SuperSmasher integration can start after E1 and is validated after E4.
 
-E7 sits at the end as a *gate*, but its publish smoke test should be run opportunistically from E2 onward — AOT breakage is much cheaper to find early than after E4.
+E10's Core AOT smoke test should be run opportunistically from E1 onward — serialization breakage is much cheaper to find early than after a game integrates.
 
 ## File conventions
 

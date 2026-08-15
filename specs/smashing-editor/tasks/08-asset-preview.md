@@ -173,7 +173,7 @@ Save a world twice — once with assets resolvable, once with the asset root ren
 **Done when**
 - [ ] Both saves produce identical files.
 - [ ] No preview type is reachable from the save path.
-- [ ] Check runs as part of the E7 smoke test, not only by hand.
+- [ ] Check runs as part of the E10 smoke test, not only by hand.
 
 ---
 

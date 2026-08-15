@@ -159,6 +159,8 @@ static int SelfTest()
 
     Expect(Matches(json, SceneSerializer.ToJson(reloaded)), "re-serializing is stable", failures);
 
+    TestAssetManifest(failures);
+
     // Load failure paths must produce SceneFormatException, never a leaked JsonException.
     ExpectRejected("{ not json", "malformed JSON", failures);
     ExpectRejected(json.Replace("\"version\": 1", "\"version\": 99", StringComparison.Ordinal), "unsupported version", failures);
@@ -187,6 +189,39 @@ static void Expect(bool condition, string description, List<string> failures)
     if (!condition)
     {
         failures.Add(description);
+    }
+}
+
+static void TestAssetManifest(List<string> failures)
+{
+    IReadOnlyList<AssetManifestEntry> objects = AssetManifest.FromJson(
+        """
+        [
+          { "id": "props/crate", "label": "Crate" },
+          { "id": "decals/poster" }
+        ]
+        """);
+    Expect(objects.Count == 2, "object-array manifest count", failures);
+    Expect(objects[0].Id == "props/crate" && objects[0].Label == "Crate", "object-array id and label", failures);
+    Expect(objects[1].Id == "decals/poster" && objects[1].Label == "decals/poster", "missing label defaults to id", failures);
+
+    IReadOnlyList<AssetManifestEntry> ids = AssetManifest.FromJson("""["a", "b"]""");
+    Expect(ids.Count == 2 && ids[0].Id == "a" && ids[0].Label == "a" && ids[1].Id == "b", "string-array manifest", failures);
+
+    ExpectRejectedManifest("{ not json", "malformed manifest JSON", failures);
+    ExpectRejectedManifest("[{}]", "manifest entry missing id", failures);
+}
+
+static void ExpectRejectedManifest(string json, string description, List<string> failures)
+{
+    try
+    {
+        AssetManifest.FromJson(json);
+        Expect(false, $"{description} rejected", failures);
+    }
+    catch (SceneFormatException)
+    {
+        Expect(true, $"{description} rejected", failures);
     }
 }
 

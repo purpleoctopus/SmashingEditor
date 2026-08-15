@@ -88,6 +88,10 @@ Sprite sizing is owned by E8-T01; see [Sprite sizing](#sprite-sizing) below. Do 
 
 From E8 onward the editor renders the real asset and falls back to these shapes only when one is missing or unsupported ([asset-preview.md](./asset-preview.md)).
 
+### Mesh placeholder shape (E7)
+
+Optional additive hint on mesh objects (field name chosen in E7-T06; omit = cube). `sphere` selects a UV-sphere placeholder in the editor. Existing worlds without the field load unchanged. Do **not** bump `version`. Imported models (E9) ignore the hint and use `asset`.
+
 Serialized as a string-backed enum using the generic `JsonStringEnumConverter<SceneObjectKind>`. New kinds are added to the enum and to the editor's explicit `switch` — never resolved dynamically by type name, which AOT would trim.
 
 ### `asset` field

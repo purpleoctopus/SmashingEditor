@@ -30,6 +30,8 @@ public sealed class WorldListOverlay : IDisposable
         _panelTexture.SetData([Color.White]);
     }
 
+    public int Bottom => _panel.Bottom;
+
     public bool Contains(int x, int y) => !_panel.IsEmpty && _panel.Contains(x, y);
 
     public bool TryHit(int x, int y, out int index)

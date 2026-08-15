@@ -4,7 +4,7 @@ Future work for the **standalone editor**. SuperSmasher-specific items live in [
 
 ## Editor UX
 
-- Undo / redo
+- Undo / redo — promoted to [E7-US3](./epics/07-editor-ui.md)
 - Multi-select, box select
 - Copy / paste / duplicate
 - Snap-to-grid toggle, configurable cell size

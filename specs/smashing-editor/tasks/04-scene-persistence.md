@@ -14,7 +14,7 @@ Deviations from the task text, all deliberate:
 | Task | Deviation |
 |------|-----------|
 | E4-T06 | Unknown extra properties on an initializer are **preserved**, not refused. Refusing them would make any game-added field uneditable; type ownership says games may add members. |
-| E4-T12 | File picking is the existing command overlay (`open <path>`), not a native dialog. That is the AOT-safe fallback named in E4-US1; `open!` / `new!` discard dirty scenes. |
+| E4-T12 | File picking is the existing command overlay (`open <path>`), not a native dialog. That remains the fallback; native dialogs arrive with the [E7 File menu](./07-editor-ui.md). `open!` / `new!` discard dirty scenes. |
 | E4-T16 | Worlds are `Compile` items with `<Category>Scene</Category>` (`EnableDefaultCompileItems` is false). World files have no format-version comment. `newworld` is in-memory until save. |
 
 ## Project setup

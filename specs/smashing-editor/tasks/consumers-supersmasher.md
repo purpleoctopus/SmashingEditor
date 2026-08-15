@@ -208,11 +208,11 @@ Standardise the client's models on glTF 2.0 / GLB and register them in `Content.
 
 ### CS-T15 — Document the round-trip test
 
-**Story:** CS-US5 · **Depends on:** CS-T12, E7-T05 · **Size:** M
+**Story:** CS-US5 · **Depends on:** CS-T12, E10-T05 · **Size:** M
 
-Write the editor-to-game procedure: open the client's world file in SmashingEditor, move an object, save, rebuild and run the client, confirm the position matches. Perform it against **AOT-published** builds of both, and treat any coordinate mismatch as a bug in whichever side deviates from the documented conventions.
+Write the editor-to-game procedure: open the client's world file in SmashingEditor, move an object, save, rebuild and run the client, confirm the position matches. Perform it against an **AOT-published client** and a **self-contained JIT editor**, and treat any coordinate mismatch as a bug in whichever side deviates from the documented conventions.
 
 **Done when**
 - [ ] Procedure documented in the consumer spec, including a `git diff` check that only the edited object's lines changed.
-- [ ] Test passes with both sides AOT-published.
+- [ ] Test passes with the client AOT-published and the editor self-contained JIT.
 - [ ] Any mismatch filed and resolved before closing the track.

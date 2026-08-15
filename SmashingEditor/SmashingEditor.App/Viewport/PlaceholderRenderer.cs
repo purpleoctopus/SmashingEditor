@@ -132,6 +132,8 @@ public sealed class PlaceholderRenderer : IDisposable
 
     private void DrawSelection(GraphicsDevice graphicsDevice, SceneObject selected, Vector3 cameraPosition)
     {
+        // WorldCorners applies scale and rotation from WorldMatrix, so the wireframe matches
+        // non-uniformly scaled and rotated objects rather than a unit box at the origin.
         Vector3[] corners = ObjectTransform.WorldCorners(selected, cameraPosition);
         for (int i = 0; i < BoxEdges.Length; i++)
         {

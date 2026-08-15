@@ -21,7 +21,7 @@
 - [ ] MonoGame package version verified to resolve and run under `net10.0`.
 - [ ] References `SmashingEditor.Core` only.
 - [ ] Window title includes “SmashingEditor”.
-- [ ] Runs on Linux and Windows (primary targets). *Linux verified; Windows publish deferred to E7 — Native AOT cannot cross-compile.*
+- [ ] Runs on Linux and Windows (primary targets). *Linux verified; Windows publish deferred to E10 — Native AOT cannot cross-compile (AotProbe / games). The editor is JIT.*
 
 ---
 

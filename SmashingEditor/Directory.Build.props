@@ -5,6 +5,7 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <IsAotCompatible>true</IsAotCompatible>
+        <!-- App sets IsAotCompatible=false: the editor is JIT and may use native UI libraries. -->
         <InvariantGlobalization>true</InvariantGlobalization>
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
         <!-- Keep in sync with .config/dotnet-tools.json. Used to locate mgcb.dll (see Directory.Build.targets). -->

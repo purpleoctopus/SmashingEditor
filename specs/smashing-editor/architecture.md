@@ -31,7 +31,7 @@ SmashingEditor/
 │   ├── ModelLoader.cs              # Source geometry (format decided in E8-T05)
 │   ├── ContentProjectFile.cs       # Content.mgcb read/append (E9)
 │   └── SmashingEditor.Assets.csproj
-└── SmashingEditor.App/             # net10.0 MonoGame DesktopGL WinExe, PublishAot
+└── SmashingEditor.App/             # net10.0 MonoGame DesktopGL WinExe, JIT (no PublishAot)
     ├── EditorGame.cs
     ├── Viewport/                   # Camera, grid, picking
     ├── Editing/                    # Selection, commands, in-memory scene
@@ -43,22 +43,9 @@ Namespaces: `SmashingEditor.Core.*`, `SmashingEditor.*` (app). No `SuperSmasher`
 
 ## Target framework & AOT
 
-Every project targets **`net10.0`**. `Directory.Build.props` at the solution root centralizes the framework and analyzer settings so a new project cannot silently opt out:
+Every project targets **`net10.0`**. `Directory.Build.props` centralizes framework and analyzer settings. Libraries keep `IsAotCompatible`; **`SmashingEditor.App` sets `IsAotCompatible` to false** and does not set `PublishAot`.
 
-```xml
-<Project>
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <IsAotCompatible>true</IsAotCompatible>
-    <InvariantGlobalization>true</InvariantGlobalization>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-  </PropertyGroup>
-</Project>
-```
-
-`SmashingEditor.App` additionally sets `PublishAot`. Full rules, forbidden APIs, and dependency vetting live in [aot-constraints.md](./aot-constraints.md).
+Full rules live in [aot-constraints.md](./aot-constraints.md): Core and games stay Native AOT; the editor is JIT so it can host ImGui.NET and native cimgui.
 
 ## Dependencies
 
@@ -124,10 +111,9 @@ Because both map to `SceneData`, scene editing and rendering never know which fo
 
 | Concern | Choice | Rationale |
 |---------|--------|-----------|
-| Runtime | .NET 10, Native AOT | Fast startup, no runtime install, console-portable discipline |
-| MonoGame backend | DesktopGL only | WindowsDX blocks trimming/AOT (WinForms) |
-| UI (MVP) | Keyboard shortcuts + on-screen overlay | No extra UI framework, nothing reflection-based |
-| UI (later) | ImGui bindings, pending AOT check | Property panels without WPF |
+| Runtime | .NET 10; **editor JIT**, Core + games Native AOT | Tooling can use native UI libs; players still get a native game |
+| MonoGame backend | DesktopGL | Matches the game; WindowsDX is still banned for AOT consumers |
+| UI | ImGui menu bar + inspector + overlay commands | Menus are primary for File/Edit/Object ([E7](./epics/07-editor-ui.md)); `/` remains a fallback |
 | World storage | C# source, edited via Roslyn syntax APIs | Compile-checked world data; consumers reference nothing ([spike](./spikes/roslyn-aot.md)) |
 | Asset preview | Source assets, not built `.xnb` | Works on a fresh clone, no MonoGame version coupling, avoids the AOT content-reader problem ([design](./asset-preview.md)) |
 | Content registration | Text append to `Content.mgcb` | No MSBuild or MGCB API needed; same preserve-and-verify discipline as world files |
@@ -139,10 +125,11 @@ Because both map to `SceneData`, scene editing and rendering never know which fo
 | Task | Command (from `SmashingEditor/`) |
 |------|----------------------------------|
 | Build | `dotnet build SmashingEditor.sln` |
-| Run (JIT, fast iteration) | `dotnet run --project SmashingEditor.App` |
-| Publish AOT | `dotnet publish SmashingEditor.App -r <rid> -c Release` |
+| Run (JIT) | `dotnet run --project SmashingEditor.App` |
+| Publish editor (self-contained JIT) | `dotnet publish SmashingEditor.App -r <rid> -c Release --self-contained` |
+| Core AOT smoke | `dotnet publish SmashingEditor.AotProbe -r <rid> -c Release` |
 
-Native AOT cannot cross-compile, so each RID is published on a matching OS or CI runner.
+Native AOT cannot cross-compile, so each **game/AotProbe** RID is published on a matching OS. The editor publish is RID-specific because of SDL and cimgui, not because of AOT.
 
 ## Specs location
 

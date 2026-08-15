@@ -12,4 +12,6 @@ namespace SmashingEditor.Core.Scenes;
     WriteIndented = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(SceneData))]
+[JsonSerializable(typeof(AssetManifestEntry[]))]
+[JsonSerializable(typeof(string[]))]
 internal sealed partial class SceneJsonContext : JsonSerializerContext;

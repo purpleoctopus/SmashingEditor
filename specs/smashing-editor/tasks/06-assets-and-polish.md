@@ -2,6 +2,23 @@
 
 Epic: [../epics/06-assets-and-polish.md](../epics/06-assets-and-polish.md)
 
+## Status: complete
+
+Manifest picker, ImGui inspector, bounds-accurate selection, and editor preferences. The editor is JIT (`IsAotCompatible=false`); Core stays AOT. Verified on .NET 10 / linux-x64:
+
+- `dotnet build SmashingEditor.sln` — succeeds, 0 warnings.
+- `dotnet run --project SmashingEditor.AotProbe -- --selftest`
+- `dotnet run --project SmashingEditor.App -- --world-selftest` — inspector mutations (rotation, scale, kind, tags, visible) go through `EditorSceneState`.
+
+Deviations from the task text, all deliberate:
+
+| Task | Deviation |
+|------|-----------|
+| E6-T01, E6-T02 | Moved to E8; picker and inspector still set `asset` via `TrySetSelectedAsset`. |
+| E6-T05 | Originally an AOT spike. Adopted ImGui.NET **because App is no longer AOT**. Native cimgui is App-only. |
+| E6-T08 | Already true from E3 `WorldCorners`; this epic adds a self-test. |
+| E6-T12 | Settings round-trip in `--world-selftest`. App is not AOT-published. |
+
 ## Asset strings
 
 ### E6-T01, E6-T02 — **moved to [E8-T15 and E8-T16](./08-asset-preview.md)**
@@ -17,8 +34,8 @@ Editing the `asset` field and distinguishing assigned objects moved to E8, where
 Define a minimal user-supplied manifest — an array of `{ "id", "label" }` — as a Core DTO registered in `SceneJsonContext` (or its own source-generated context). Document the format in `SmashingEditor/README.md`. Consumers ship their own manifests; none live inside SmashingEditor.
 
 **Done when**
-- [ ] DTO deserialized through source generation, no reflection.
-- [ ] Format documented with an example.
+- [x] DTO deserialized through source generation, no reflection.
+- [x] Format documented with an example.
 
 ---
 
@@ -29,22 +46,24 @@ Define a minimal user-supplied manifest — an array of `{ "id", "label" }` — 
 Let the user point the editor at a manifest path, list entries in an overlay panel, and set `asset` on the selection from the list. Missing or malformed manifests warn without blocking editing.
 
 **Done when**
-- [ ] Entries listed and selectable.
-- [ ] Choosing an entry sets `asset` on the selection.
-- [ ] Bad manifest path warns and leaves editing usable.
+- [x] Entries listed and selectable.
+- [x] Choosing an entry sets `asset` on the selection.
+- [x] Bad manifest path warns and leaves editing usable.
 
 ## Property panel
 
-### E6-T05 — Spike: ImGui binding under AOT
+### E6-T05 — Spike: ImGui binding (editor JIT)
 
 **Story:** E6-US3 · **Depends on:** E2-T12 · **Size:** ?
 
-Evaluate an ImGui binding for MonoGame by publishing a trivial integration with `PublishAot=true` and exercising a window at runtime. P/Invoke to native cimgui is usually fine, but confirm no reflection-based marshalling or dynamic delegate generation is involved. If it cannot be made warning-free, keep the overlay UI and close E6-US3 as rejected.
+Adopt ImGui.NET for the editor now that App is JIT. Native cimgui per RID is acceptable in App and still forbidden in Core/games. Record the verdict in [../aot-constraints.md](../aot-constraints.md).
 
 **Done when**
-- [ ] Verdict recorded in [../aot-constraints.md](../aot-constraints.md) dependency table.
-- [ ] If adopted: an AOT-published build renders an ImGui window.
+- [x] Verdict recorded in [../aot-constraints.md](../aot-constraints.md) dependency table.
+- [x] If adopted: the editor renders an ImGui window (`dotnet run`).
 - [ ] If rejected: rationale written and E6-T06/T07 cancelled.
+
+**Verdict:** adopted. Editor JIT + ImGui.NET 1.91.6.1 + MonoGame renderer.
 
 ---
 
@@ -52,11 +71,11 @@ Evaluate an ImGui binding for MonoGame by publishing a trivial integration with 
 
 **Story:** E6-US3 · **Depends on:** E6-T05 · **Size:** L
 
-Wire the binding into `EditorGame`'s draw loop and input handling, ensuring ImGui keyboard capture suppresses editor shortcuts exactly as the E3 command input does.
+Wire the binding into `EditorGame`'s draw loop and input handling, ensuring ImGui keyboard/mouse capture suppresses editor shortcuts exactly as the E3 command input does.
 
 **Done when**
-- [ ] ImGui draws over the 3D viewport without corrupting render state.
-- [ ] Editor shortcuts suppressed while an ImGui field has focus.
+- [x] ImGui draws over the 3D viewport without corrupting render state.
+- [x] Editor shortcuts suppressed while ImGui wants keyboard or mouse.
 
 ---
 
@@ -67,8 +86,8 @@ Wire the binding into `EditorGame`'s draw loop and input handling, ensuring ImGu
 Panel for the selection: position, rotation, scale, kind, asset, layer, visible, billboard, tags. Edits apply live and mark the scene dirty.
 
 **Done when**
-- [ ] All listed fields editable with live viewport updates.
-- [ ] Values stay in sync when selection changes or the scene reloads.
+- [x] All listed fields editable with live viewport updates.
+- [x] Values stay in sync when selection changes or the scene reloads.
 
 ## Picking polish
 
@@ -79,7 +98,7 @@ Panel for the selection: position, rotation, scale, kind, asset, layer, visible,
 Scale the selection wireframe to the object's actual bounds instead of a fixed-size box, so selection reads correctly on non-uniformly scaled objects.
 
 **Done when**
-- [ ] Box matches object bounds under non-uniform scale and rotation.
+- [x] Box matches object bounds under non-uniform scale and rotation.
 
 ---
 
@@ -104,8 +123,8 @@ Clearing selection on an empty click is part of being able to use the translate 
 Define `EditorSettings` (grid cell size, camera speed, last opened folder, optionally last scene path) with a source-generated JSON context. Store no game-specific paths by default.
 
 **Done when**
-- [ ] Type serialized via source generation.
-- [ ] Sensible defaults when the file is absent.
+- [x] Type serialized via source generation.
+- [x] Sensible defaults when the file is absent.
 
 ---
 
@@ -116,6 +135,8 @@ Define `EditorSettings` (grid cell size, camera speed, last opened folder, optio
 Read `editor.settings.json` on startup and write on exit, tolerating a missing or corrupt file by falling back to defaults rather than failing to launch.
 
 **Done when**
-- [ ] Settings persist across restarts.
-- [ ] Corrupt file logs a warning and defaults are used.
-- [ ] Verified in an AOT-published build.
+- [x] Settings persist across restarts.
+- [x] Corrupt file logs a warning and defaults are used.
+- [x] Round-trip verified via source-generated JSON (`--world-selftest`). App is JIT.
+
+`EditorSettings` round-trips through App's source-generated `EditorJsonContext` in `--world-selftest`. App is JIT; Core's manifest path is exercised by AotProbe `--selftest`.

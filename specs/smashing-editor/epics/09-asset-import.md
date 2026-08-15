@@ -1,8 +1,8 @@
 # Epic E9 — Asset import & content registration
 
 **Priority:** Should  
-**Depends on:** E8 (preview), E4 (file chooser, atomic write discipline)  
-**Outcome:** A **Load model** / **Load sprite** command brings an asset into the world, into the game's asset folder, and into its `Content.mgcb`, so the placed object renders both in the editor and in the running game.  
+**Depends on:** E8 (preview), E7 (File / Object menus and native dialogs), E4 (atomic write discipline)  
+**Outcome:** **Object → Import Mesh…** (and a matching sprite import) brings an asset into the world, into the game's asset folder, and into its `Content.mgcb`, so the placed object renders both in the editor and in the running game. Overlay commands remain as fallback.  
 **Tasks:** [../tasks/09-asset-import.md](../tasks/09-asset-import.md)
 
 Design, file format details, and the safety rules for editing a content project: [../asset-pipeline-integration.md](../asset-pipeline-integration.md).
@@ -19,7 +19,7 @@ Registration is **opt-in per project**: a game that does not use MGCB skips it a
 
 **Acceptance criteria**
 
-- [ ] Command opens the editor's own file chooser (shared with E4) or accepts a dropped file.
+- [ ] **Object → Import Mesh…** (stub in E7) opens the same native file dialog as File → Open, or accepts a dropped file. Overlay command remains as fallback.
 - [ ] Extension classified as sprite or model from the profile's lists; unknown extensions refused with a message.
 - [ ] A new object is created with the derived asset name, placed in view, and selected.
 - [ ] The object previews from the source file immediately (E8).

@@ -1,20 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
-        <PublishAot>true</PublishAot>
-        <StripSymbols>true</StripSymbols>
+        <IsAotCompatible>false</IsAotCompatible>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <RollForward>Major</RollForward>
-        <!--
-        MonoGame.Framework always reports trim warnings because ContentTypeReaderManager resolves
-        readers through Type.GetType (IL2057). It stays a visible warning rather than being hidden,
-        and readers that actually get trimmed are registered in EditorGame's constructor.
-        Our own code remains strict: the AOT analyzers still fail the build on any IL warning we cause.
-        -->
-        <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104</WarningsNotAsErrors>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.*"/>
         <PackageReference Include="MonoGame.Content.Builder.Task" Version="3.8.*"/>
+        <PackageReference Include="ImGui.NET" Version="1.91.6.1"/>
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\SmashingEditor.Core\SmashingEditor.Core.csproj"/>

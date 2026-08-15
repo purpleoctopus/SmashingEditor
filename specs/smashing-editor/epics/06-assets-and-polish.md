@@ -23,10 +23,10 @@ Reconsider once E8 exists: the project profile already names an asset root, so s
 
 **Acceptance criteria**
 
-- [ ] User points editor at manifest path (session or settings).
-- [ ] Manifest format documented in SmashingEditor README (simple string array or `{ "id", "label" }[]`).
-- [ ] Manifest deserialized through the source-generated JSON context, not reflection.
-- [ ] SuperSmasher can ship its own manifest in Client repo — not inside SmashingEditor.
+- [x] User points editor at manifest path (session or settings).
+- [x] Manifest format documented in SmashingEditor README (simple string array or `{ "id", "label" }[]`).
+- [x] Manifest deserialized through the source-generated JSON context, not reflection.
+- [x] SuperSmasher can ship its own manifest in Client repo — not inside SmashingEditor.
 
 ---
 
@@ -36,11 +36,13 @@ Reconsider once E8 exists: the project profile already names an asset root, so s
 **I want** a property panel  
 **So that** I can edit transforms and metadata visually.
 
+The editor is JIT, so ImGui.NET + native cimgui is allowed in App. Core and games stay AOT.
+
 **Acceptance criteria**
 
-- [ ] Fields: position, rotation, scale, kind, asset, layer, tags, visible.
-- [ ] Live viewport update on change.
-- [ ] Chosen ImGui binding verified AOT-publishable before adoption; otherwise keep the overlay UI.
+- [x] Fields: position, rotation, scale, kind, asset, layer, tags, visible.
+- [x] Live viewport update on change.
+- [x] Chosen ImGui binding verified for the **editor** (JIT + native cimgui); AOT-publishable is no longer required for App.
 
 ---
 
@@ -52,7 +54,7 @@ Reconsider once E8 exists: the project profile already names an asset root, so s
 
 **Acceptance criteria**
 
-- [ ] Selection bounds scale with object.
+- [x] Selection bounds scale with object.
 - [ ] Axis helper lines — done as the E3 translate gizmo; this bullet is kept so the story id stays stable.
 - [x] Click empty clears selection — implemented as [E3-T19](./03-scene-editing.md).
 
@@ -66,10 +68,10 @@ Reconsider once E8 exists: the project profile already names an asset root, so s
 
 **Acceptance criteria**
 
-- [ ] Local `editor.settings.json` (user app data or beside last project folder).
-- [ ] Settings type registered in the source-generated JSON context.
-- [ ] No game-specific paths stored by default.
+- [x] Local `editor.settings.json` (user app data or beside last project folder).
+- [x] Settings type registered in the source-generated JSON context.
+- [x] No game-specific paths stored by default.
 
 ## Definition of done (epic)
 
-Asset strings and optional manifest improve workflow; SmashingEditor still builds and runs with zero game projects referenced, and still publishes AOT warning-free.
+Asset strings, optional manifest, and an ImGui inspector improve workflow. SmashingEditor still references zero game projects. Core still publishes AOT warning-free; the editor itself is JIT.

@@ -8,12 +8,12 @@ Epic: [../epics/09-asset-import.md](../epics/09-asset-import.md) · Design: [../
 
 ### E9-T01 — File chooser for assets
 
-**Story:** E9-US1 · **Depends on:** E4-T12 · **Size:** M
+**Story:** E9-US1 · **Depends on:** E7-T02, E7-T08 · **Size:** M
 
-Reuse the chooser built for opening world files, filtered to the profile's sprite and model extensions. If E4 settled on typed paths, this inherits that; do not build a second input mechanism.
+Enable **Object → Import Mesh…** (disabled/stub in E7-T08). Reuse the File-menu native dialog from E7-T02, filtered to the profile's sprite and model extensions. Overlay typed paths remain the fallback; do not build a second input mechanism.
 
 **Done when**
-- [ ] Same UI and key handling as opening a world file.
+- [ ] Same dialog and key handling as File → Open.
 - [ ] Filtering is a hint, not a hard block — an unsupported file is refused with a clear reason rather than hidden.
 - [ ] Cancelling changes nothing.
 

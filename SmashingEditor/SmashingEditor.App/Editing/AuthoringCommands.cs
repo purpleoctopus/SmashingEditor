@@ -11,10 +11,19 @@ internal static class AuthoringCommands
         return name.Equals("layer", StringComparison.OrdinalIgnoreCase)
                || name.Equals("billboard", StringComparison.OrdinalIgnoreCase)
                || name.Equals("ground", StringComparison.OrdinalIgnoreCase)
-               || name.Equals("camerapreset", StringComparison.OrdinalIgnoreCase);
+               || name.Equals("camerapreset", StringComparison.OrdinalIgnoreCase)
+               || name.Equals("manifest", StringComparison.OrdinalIgnoreCase)
+               || name.Equals("grid", StringComparison.OrdinalIgnoreCase)
+               || name.Equals("camspeed", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static string Execute(string[] parts, EditorSceneState scene, EditorCamera camera)
+    public static string Execute(
+        string[] parts,
+        EditorSceneState scene,
+        EditorCamera camera,
+        ManifestSession manifest,
+        EditorSettings settings,
+        Action? gridChanged)
     {
         string verb = parts[0];
         bool force = verb.EndsWith('!');
@@ -38,6 +47,21 @@ internal static class AuthoringCommands
         if (name.Equals("camerapreset", StringComparison.OrdinalIgnoreCase))
         {
             return ApplyCameraPreset(scene, camera, force);
+        }
+
+        if (name.Equals("manifest", StringComparison.OrdinalIgnoreCase))
+        {
+            return ApplyManifest(parts, manifest);
+        }
+
+        if (name.Equals("grid", StringComparison.OrdinalIgnoreCase))
+        {
+            return ApplyGrid(parts, settings, gridChanged);
+        }
+
+        if (name.Equals("camspeed", StringComparison.OrdinalIgnoreCase))
+        {
+            return ApplyCameraSpeed(parts, settings);
         }
 
         return $"unknown command '{verb}'";
@@ -97,5 +121,49 @@ internal static class AuthoringCommands
         }
 
         return force ? "replaced camera preset" : "saved camera preset";
+    }
+
+    private static string ApplyManifest(string[] parts, ManifestSession manifest)
+    {
+        if (parts.Length != 2)
+        {
+            return "usage: manifest <path.json> | manifest clear";
+        }
+
+        if (parts[1].Equals("clear", StringComparison.OrdinalIgnoreCase))
+        {
+            return manifest.Clear();
+        }
+
+        return manifest.Load(parts[1]);
+    }
+
+    private static string ApplyGrid(string[] parts, EditorSettings settings, Action? gridChanged)
+    {
+        if (parts.Length != 2
+            || !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float cellSize)
+            || !float.IsFinite(cellSize)
+            || cellSize <= 0f)
+        {
+            return "usage: grid <cellSize>";
+        }
+
+        settings.GridCellSize = cellSize;
+        gridChanged?.Invoke();
+        return $"grid {cellSize.ToString("0.###", CultureInfo.InvariantCulture)}";
+    }
+
+    private static string ApplyCameraSpeed(string[] parts, EditorSettings settings)
+    {
+        if (parts.Length != 2
+            || !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float speed)
+            || !float.IsFinite(speed)
+            || speed <= 0f)
+        {
+            return "usage: camspeed <radiansPerPixel>";
+        }
+
+        settings.CameraOrbitSpeed = speed;
+        return $"camspeed {speed.ToString("0.###", CultureInfo.InvariantCulture)}";
     }
 }

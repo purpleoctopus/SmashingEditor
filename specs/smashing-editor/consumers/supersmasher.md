@@ -114,7 +114,7 @@ The client shares the platform baseline: **`net10.0` + Native AOT**, per [aot-co
 
 - [ ] Steps: open the client's world file in SmashingEditor → move an object → save → rebuild and run the client → position matches.
 - [ ] Confirm `git diff` on the world file shows only the changed object's lines.
-- [ ] Test performed against **AOT-published** builds of both editor and client, not just `dotnet run`.
+- [ ] Test performed against a running editor (JIT or self-contained) and an **AOT-published** client, not just `dotnet run` of the game.
 
 ## Definition of done
 
