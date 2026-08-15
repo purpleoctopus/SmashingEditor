@@ -86,6 +86,9 @@ internal static class EditorSessionSelfTest
             Check(scene.TrySetSelectedTags(["spawn", "breakable"]), "inspector can set tags");
             Check(scene.SelectedObject?.Tags is ["spawn", "breakable"], "tags stored");
 
+            TestUndo(scene, Check);
+            TestSphereRoundTrip(scene, arenaPath, Check);
+
             ManifestSession manifest = new();
             EditorSettings settings = new();
             EditorCamera camera = new();
@@ -98,31 +101,56 @@ internal static class EditorSessionSelfTest
                   { "id": "decals/poster" }
                 ]
                 """);
-            string loaded = EditorCommands.Execute($"manifest {manifestPath}", scene, camera, manifest, settings);
-            Check(loaded.Contains("2 assets", StringComparison.Ordinal), $"manifest load ({loaded})");
-            Check(manifest.Entries.Count == 2 && manifest.Entries[0].Label == "Crate", "manifest entries listed");
-
-            string missing = EditorCommands.Execute(
-                $"manifest {Path.Combine(tempDir, "no-such.json")}",
+            string loaded = AuthoringCommands.Execute(
+                ["manifest", manifestPath],
                 scene,
                 camera,
                 manifest,
-                settings);
+                settings,
+                null);
+            Check(loaded.Contains("2 assets", StringComparison.Ordinal), $"manifest load ({loaded})");
+            Check(manifest.Entries.Count == 2 && manifest.Entries[0].Label == "Crate", "manifest entries listed");
+
+            string missing = AuthoringCommands.Execute(
+                ["manifest", Path.Combine(tempDir, "no-such.json")],
+                scene,
+                camera,
+                manifest,
+                settings,
+                null);
             Check(missing.StartsWith("manifest:", StringComparison.Ordinal), $"missing manifest warns ({missing})");
             Check(manifest.Entries.Count == 2, "bad path keeps the previous manifest");
 
             File.WriteAllText(manifestPath, "{");
-            string corruptManifest = EditorCommands.Execute($"manifest {manifestPath}", scene, camera, manifest, settings);
+            string corruptManifest = AuthoringCommands.Execute(
+                ["manifest", manifestPath],
+                scene,
+                camera,
+                manifest,
+                settings,
+                null);
             Check(
                 corruptManifest.StartsWith("manifest:", StringComparison.Ordinal),
                 $"corrupt manifest warns ({corruptManifest})");
             Check(manifest.Entries.Count == 2, "corrupt reload keeps the previous manifest");
 
             bool gridRebuilt = false;
-            string grid = EditorCommands.Execute("grid 2.5", scene, camera, manifest, settings, () => gridRebuilt = true);
+            string grid = AuthoringCommands.Execute(
+                ["grid", "2.5"],
+                scene,
+                camera,
+                manifest,
+                settings,
+                () => gridRebuilt = true);
             Check(grid.Contains("2.5", StringComparison.Ordinal) && gridRebuilt && settings.GridCellSize == 2.5f, $"grid command ({grid})");
 
-            string speed = EditorCommands.Execute("camspeed 0.02", scene, camera, manifest, settings);
+            string speed = AuthoringCommands.Execute(
+                ["camspeed", "0.02"],
+                scene,
+                camera,
+                manifest,
+                settings,
+                null);
             Check(settings.CameraOrbitSpeed == 0.02f, $"camspeed command ({speed})");
 
             TestSelectionBounds(Check);
@@ -142,12 +170,39 @@ internal static class EditorSessionSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: in-memory worlds, save, saveall, manifest, settings, selection bounds.");
+            Console.WriteLine("PASS: in-memory worlds, save, saveall, manifest, settings, selection bounds, undo.");
             return 0;
         }
 
         Console.WriteLine($"FAIL: {failures} session check(s) failed.");
         return 1;
+    }
+
+    private static void TestUndo(EditorSceneState scene, Action<bool, string> check)
+    {
+        int before = scene.Objects.Count;
+        scene.Place(SceneObjectKind.Mesh, new Vector3Data(1f, 0f, 1f));
+        check(scene.Objects.Count == before + 1 && scene.Undo.CanUndo, "place records undo");
+        check(scene.Undo.Undo(scene) && scene.Objects.Count == before, "undo removes the placed object");
+        check(scene.Undo.Redo(scene) && scene.Objects.Count == before + 1, "redo restores the placed object");
+        check(scene.Undo.Undo(scene), "undo again after redo");
+    }
+
+    private static void TestSphereRoundTrip(EditorSceneState scene, string arenaPath, Action<bool, string> check)
+    {
+        WorldFileCommands.Execute(["world", "World"], scene);
+        check(!scene.Undo.CanUndo, "switching worlds clears undo");
+        WorldFileCommands.Execute(["world", "Arena"], scene);
+        scene.Place(SceneObjectKind.Mesh, new Vector3Data(4f, 0f, 0f), MeshShape.Sphere);
+        check(scene.SelectedObject?.Shape == MeshShape.Sphere, "placed sphere stores shape");
+        WorldFileCommands.Save(scene);
+        WorldReadResult reread = WorldCodeReader.ReadFile(arenaPath);
+        check(
+            reread.Scene.Objects.Exists(obj => obj.Shape == MeshShape.Sphere),
+            "sphere shape survives world-file save");
+        check(
+            !File.ReadAllText(arenaPath).Contains("WorldMeshShape.Cube", StringComparison.Ordinal),
+            "default cube is not written to the world file");
     }
 
     private static void TestSelectionBounds(Action<bool, string> check)

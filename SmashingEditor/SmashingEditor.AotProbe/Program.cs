@@ -115,7 +115,8 @@ static int SelfTest()
                 Render = new RenderData { Layer = 3, Visible = false, Billboard = false },
                 Tags = ["spawn", "breakable"]
             },
-            SceneObject.CreateSprite("tree_01", new Vector3Data(0f, 0.01f, 5f))
+            SceneObject.CreateSprite("tree_01", new Vector3Data(0f, 0.01f, 5f)),
+            SceneObject.CreateMesh("ball_01", Vector3Data.Zero, MeshShape.Sphere)
         ]
     };
 
@@ -124,6 +125,8 @@ static int SelfTest()
     // The kind enum must serialize as lower-case strings, per specs/smashing-editor/data-model.md.
     Expect(json.Contains("\"kind\": \"mesh\"", StringComparison.Ordinal), "mesh kind serialized as \"mesh\"", failures);
     Expect(json.Contains("\"kind\": \"sprite\"", StringComparison.Ordinal), "sprite kind serialized as \"sprite\"", failures);
+    Expect(json.Contains("\"shape\": \"sphere\"", StringComparison.Ordinal), "sphere shape serialized", failures);
+    Expect(!json.Contains("\"shape\": \"cube\"", StringComparison.Ordinal), "default cube shape omitted", failures);
     Expect(json.Contains("\"groundY\": 0.5", StringComparison.Ordinal), "property names are camelCase", failures);
 
     SceneData reloaded = SceneSerializer.FromJson(json);
@@ -141,7 +144,7 @@ static int SelfTest()
     Vector3Data origin = Vector3Data.Zero;
     Expect(SpriteDrawOrder.Compare(farSprite, nearSprite, origin) < 0, "farther sprite sorts before nearer", failures);
     Expect(SpriteDrawOrder.Compare(farSprite, highLayer, origin) < 0, "lower layer sorts before higher", failures);
-    Expect(reloaded.Objects.Count == 2, "object count preserved", failures);
+    Expect(reloaded.Objects.Count == 3, "object count preserved", failures);
 
     SceneObject mesh = reloaded.Objects[0];
     Expect(mesh.Id == "crate_01", "mesh id preserved", failures);
@@ -152,6 +155,10 @@ static int SelfTest()
     Expect(mesh.Transform.Scale == new Vector3Data(2f, 1f, 1f), "mesh scale preserved", failures);
     Expect(mesh.Render is { Layer: 3, Visible: false, Billboard: false }, "mesh render block preserved", failures);
     Expect(mesh.Tags is ["spawn", "breakable"], "mesh tags preserved", failures);
+    Expect(mesh.Shape == MeshShape.Cube, "omitted shape defaults to cube", failures);
+
+    SceneObject sphere = reloaded.Objects[2];
+    Expect(sphere.Shape == MeshShape.Sphere, "sphere shape preserved", failures);
 
     SceneObject sprite = reloaded.Objects[1];
     Expect(sprite.Kind == SceneObjectKind.Sprite, "sprite kind preserved", failures);

@@ -1,0 +1,282 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace SmashingEditor.App;
+
+internal enum NativeDialogResult
+{
+    Picked,
+    Cancelled,
+    Unavailable
+}
+
+/// <summary>
+/// Native OS file/folder dialogs via a child process so GTK is not linked into the SDL window.
+/// </summary>
+internal static class NativePathDialog
+{
+    public static NativeDialogResult TryOpenFile(string title, string? defaultDirectory, string filter, out string path) =>
+        TryPick(title, defaultDirectory, filter, save: false, folder: false, out path);
+
+    public static NativeDialogResult TrySaveFile(string title, string? defaultDirectory, string filter, out string path) =>
+        TryPick(title, defaultDirectory, filter, save: true, folder: false, out path);
+
+    public static NativeDialogResult TryPickFolder(string title, string? defaultDirectory, out string path) =>
+        TryPick(title, defaultDirectory, filter: string.Empty, save: false, folder: true, out path);
+
+    private static NativeDialogResult TryPick(
+        string title,
+        string? defaultDirectory,
+        string filter,
+        bool save,
+        bool folder,
+        out string path)
+    {
+        path = string.Empty;
+        if (OperatingSystem.IsWindows())
+        {
+            return TryWindowsForms(title, defaultDirectory, filter, save, folder, out path);
+        }
+
+        NativeDialogResult zenity = TryZenity(title, defaultDirectory, filter, save, folder, out path);
+        if (zenity != NativeDialogResult.Unavailable)
+        {
+            return zenity;
+        }
+
+        return TryKdialog(title, defaultDirectory, filter, save, folder, out path);
+    }
+
+    private static NativeDialogResult TryZenity(
+        string title,
+        string? defaultDirectory,
+        string filter,
+        bool save,
+        bool folder,
+        out string path)
+    {
+        path = string.Empty;
+        if (!HasCommand("zenity"))
+        {
+            return NativeDialogResult.Unavailable;
+        }
+
+        var args = new List<string> { "--title", title };
+        if (folder)
+        {
+            args.Add("--file-selection");
+            args.Add("--directory");
+        }
+        else
+        {
+            args.Add("--file-selection");
+            if (save)
+            {
+                args.Add("--save");
+                args.Add("--confirm-overwrite");
+            }
+        }
+
+        if (!string.IsNullOrEmpty(defaultDirectory))
+        {
+            string prefix = defaultDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                            + Path.DirectorySeparatorChar;
+            args.Add("--filename");
+            args.Add(prefix);
+        }
+
+        if (!folder && !string.IsNullOrEmpty(filter))
+        {
+            args.Add("--file-filter");
+            args.Add(filter);
+        }
+
+        return TryRun("zenity", args, out path);
+    }
+
+    private static NativeDialogResult TryKdialog(
+        string title,
+        string? defaultDirectory,
+        string filter,
+        bool save,
+        bool folder,
+        out string path)
+    {
+        path = string.Empty;
+        if (!HasCommand("kdialog"))
+        {
+            return NativeDialogResult.Unavailable;
+        }
+
+        string start = string.IsNullOrEmpty(defaultDirectory)
+            ? Environment.CurrentDirectory
+            : defaultDirectory;
+
+        var args = new List<string> { "--title", title };
+        if (folder)
+        {
+            args.Add("--getexistingdirectory");
+            args.Add(start);
+        }
+        else if (save)
+        {
+            args.Add("--getsavefilename");
+            args.Add(start);
+            if (!string.IsNullOrEmpty(filter))
+            {
+                args.Add(KdialogFilter(filter));
+            }
+        }
+        else
+        {
+            args.Add("--getopenfilename");
+            args.Add(start);
+            if (!string.IsNullOrEmpty(filter))
+            {
+                args.Add(KdialogFilter(filter));
+            }
+        }
+
+        return TryRun("kdialog", args, out path);
+    }
+
+    private static NativeDialogResult TryWindowsForms(
+        string title,
+        string? defaultDirectory,
+        string filter,
+        bool save,
+        bool folder,
+        out string path)
+    {
+        path = string.Empty;
+        string script = folder
+            ? WindowsFolderScript(title, defaultDirectory)
+            : WindowsFileScript(title, defaultDirectory, filter, save);
+
+        return TryRun(
+            "powershell",
+            ["-NoProfile", "-STA", "-Command", script],
+            out path);
+    }
+
+    private static string WindowsFileScript(string title, string? defaultDirectory, string filter, bool save)
+    {
+        var script = new StringBuilder();
+        script.Append("Add-Type -AssemblyName System.Windows.Forms; ");
+        script.Append(save
+            ? "$d = New-Object System.Windows.Forms.SaveFileDialog; "
+            : "$d = New-Object System.Windows.Forms.OpenFileDialog; ");
+        script.Append($"$d.Title = '{EscapePs(title)}'; ");
+        script.Append("$d.CheckFileExists = $false; ");
+        if (!string.IsNullOrEmpty(defaultDirectory))
+        {
+            script.Append($"$d.InitialDirectory = '{EscapePs(defaultDirectory)}'; ");
+        }
+
+        if (!string.IsNullOrEmpty(filter))
+        {
+            script.Append($"$d.Filter = '{EscapePs(WindowsFilter(filter))}'; ");
+        }
+
+        script.Append("if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.FileName) }");
+        return script.ToString();
+    }
+
+    private static string WindowsFolderScript(string title, string? defaultDirectory)
+    {
+        var script = new StringBuilder();
+        script.Append("Add-Type -AssemblyName System.Windows.Forms; ");
+        script.Append("$d = New-Object System.Windows.Forms.FolderBrowserDialog; ");
+        script.Append($"$d.Description = '{EscapePs(title)}'; ");
+        if (!string.IsNullOrEmpty(defaultDirectory))
+        {
+            script.Append($"$d.SelectedPath = '{EscapePs(defaultDirectory)}'; ");
+        }
+
+        script.Append("if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }");
+        return script.ToString();
+    }
+
+    private static string WindowsFilter(string zenityFilter)
+    {
+        // "World files | *.cs *.csproj" -> "World files|*.cs;*.csproj|All files|*.*"
+        string[] parts = zenityFilter.Split('|', 2, StringSplitOptions.TrimEntries);
+        if (parts.Length != 2)
+        {
+            return "All files|*.*";
+        }
+
+        string patterns = string.Join(';', parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return $"{parts[0]}|{patterns}|All files|*.*";
+    }
+
+    private static string KdialogFilter(string zenityFilter)
+    {
+        string[] parts = zenityFilter.Split('|', 2, StringSplitOptions.TrimEntries);
+        if (parts.Length != 2)
+        {
+            return "*";
+        }
+
+        return $"{parts[1]}|{parts[0]}";
+    }
+
+    private static NativeDialogResult TryRun(string fileName, IReadOnlyList<string> args, out string path)
+    {
+        path = string.Empty;
+        try
+        {
+            ProcessStartInfo start = new()
+            {
+                FileName = fileName,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (string arg in args)
+            {
+                start.ArgumentList.Add(arg);
+            }
+
+            using Process process = Process.Start(start) ?? throw new IOException("failed to start dialog");
+            string output = process.StandardOutput.ReadToEnd().Trim();
+            process.WaitForExit();
+            if (output.Length == 0)
+            {
+                return NativeDialogResult.Cancelled;
+            }
+
+            path = output;
+            return NativeDialogResult.Picked;
+        }
+        catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception)
+        {
+            return NativeDialogResult.Unavailable;
+        }
+    }
+
+    private static bool HasCommand(string name)
+    {
+        try
+        {
+            using Process process = Process.Start(new ProcessStartInfo
+            {
+                FileName = "which",
+                ArgumentList = { name },
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }) ?? throw new IOException();
+            process.WaitForExit();
+            return process.ExitCode == 0;
+        }
+        catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    private static string EscapePs(string value) => value.Replace("'", "''", StringComparison.Ordinal);
+}

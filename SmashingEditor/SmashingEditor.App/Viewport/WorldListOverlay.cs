@@ -52,6 +52,7 @@ public sealed class WorldListOverlay : IDisposable
     public void Draw(
         SpriteBatch spriteBatch,
         int viewportWidth,
+        int top,
         IReadOnlyList<string> worldFiles,
         string? currentPath,
         Func<string, bool>? isDirty = null)
@@ -81,7 +82,7 @@ public sealed class WorldListOverlay : IDisposable
 
         int panelWidth = Math.Max(MinWidth, (int)MathF.Ceiling(width + Padding.X * 2f));
         int panelHeight = (int)MathF.Ceiling(lines.Length * lineHeight + Padding.Y * 2f);
-        _panel = new Rectangle(viewportWidth - panelWidth, 0, panelWidth, panelHeight);
+        _panel = new Rectangle(viewportWidth - panelWidth, top, panelWidth, panelHeight);
 
         spriteBatch.Begin();
         spriteBatch.Draw(_panelTexture, _panel, PanelColor);

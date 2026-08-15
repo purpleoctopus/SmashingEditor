@@ -17,7 +17,7 @@ public sealed class EditorGame : Game
     private readonly GraphicsDeviceManager _graphics;
     private readonly EditorCamera _camera = new();
     private readonly EditorSceneState _scene = EditorSceneState.CreateUntitled();
-    private readonly CommandPrompt _command = new();
+    private readonly EditorStatus _status = new();
     private readonly List<string> _statusLines = [];
 
     private SpriteBatch _spriteBatch = null!;
@@ -28,6 +28,7 @@ public sealed class EditorGame : Game
     private WorldListOverlay _worldList = null!;
     private ManifestOverlay _manifestList = null!;
     private ImGuiRenderer _imgui = null!;
+    private readonly EditorMenuBar _menu = new();
 
     private readonly EditorSettings _settings;
     private readonly ManifestSession _manifest = new();
@@ -53,7 +54,7 @@ public sealed class EditorGame : Game
         if (screenshotPath is null)
         {
             _settings = EditorSettingsStore.Load(out string? warning);
-            _command.Feedback = warning;
+            _status.Message = warning;
             Exiting += (_, _) => TrySaveSettings();
         }
         else
@@ -109,30 +110,19 @@ public sealed class EditorGame : Game
         bool imguiKeys = _imgui.WantCaptureKeyboard;
         bool imguiMouse = _imgui.WantCaptureMouse;
 
-        if (_command.IsOpen)
+        if (!imguiKeys && keyboard.IsKeyDown(Keys.Escape))
         {
-            UpdateCommand(keyboard);
-            if (IsActive && !imguiMouse)
+            Exit();
+        }
+
+        if (IsActive)
+        {
+            if (!imguiMouse)
             {
                 UpdateCamera(mouse);
             }
-        }
-        else
-        {
-            if (!imguiKeys && keyboard.IsKeyDown(Keys.Escape))
-            {
-                Exit();
-            }
 
-            if (IsActive)
-            {
-                if (!imguiMouse)
-                {
-                    UpdateCamera(mouse);
-                }
-
-                UpdateEditing(keyboard, mouse, imguiKeys, imguiMouse);
-            }
+            UpdateEditing(keyboard, mouse, imguiKeys, imguiMouse);
         }
 
         _previousMouse = mouse;
@@ -197,8 +187,12 @@ public sealed class EditorGame : Game
 
         SyncCameraPreset();
 
+        Viewport full = GraphicsDevice.Viewport;
+        Viewport world = WorldViewport(full);
+        GraphicsDevice.Viewport = world;
+
         Matrix view = _camera.View;
-        Matrix projection = _camera.GetProjection(GraphicsDevice.Viewport.AspectRatio);
+        Matrix projection = _camera.GetProjection(world.AspectRatio);
 
         _grid.Draw(GraphicsDevice, view, projection, _scene.Settings.GroundY);
         _placeholders.Draw(
@@ -219,17 +213,21 @@ public sealed class EditorGame : Game
                 projection);
         }
 
+        GraphicsDevice.Viewport = full;
+
+        int bar = world.Y;
         BuildStatusLines();
-        _overlay.Draw(_spriteBatch, _statusLines);
+        _overlay.Draw(_spriteBatch, _statusLines, bar);
         _worldList.Draw(
             _spriteBatch,
-            GraphicsDevice.Viewport.Width,
+            full.Width,
+            bar,
             _scene.WorldFiles,
             _scene.FilePath,
             _scene.IsWorldDirty);
         _manifestList.Draw(
             _spriteBatch,
-            GraphicsDevice.Viewport.Width,
+            full.Width,
             ManifestOverlay.TopBelow(_worldList.Bottom),
             _manifest.Entries,
             _scene.SelectedObject?.Asset);
@@ -238,6 +236,16 @@ public sealed class EditorGame : Game
     private void DrawImGui(GameTime gameTime)
     {
         _imgui.BeforeLayout(gameTime);
+        _menu.Draw(
+            _scene,
+            _camera,
+            _settings,
+            _manifest,
+            _status,
+            Exit,
+            RebuildGrid,
+            ToggleCameraMode,
+            PlaceFromMenu);
         PropertyPanel.Draw(_scene, _manifest);
         _imgui.AfterLayout();
     }
@@ -290,51 +298,61 @@ public sealed class EditorGame : Game
 
         if (!imguiKeys)
         {
+            _menu.Bind(_scene, _camera, _settings, _manifest, _status, RebuildGrid, ToggleCameraMode);
+
+            if (ctrl && Pressed(keyboard, Keys.Z) && !shift)
+            {
+                _scene.Undo.Undo(_scene);
+                _gizmo.EndDrag();
+                return;
+            }
+
+            if ((ctrl && Pressed(keyboard, Keys.Y)) || (ctrl && shift && Pressed(keyboard, Keys.Z)))
+            {
+                _scene.Undo.Redo(_scene);
+                _gizmo.EndDrag();
+                return;
+            }
+
             if (ctrl && Pressed(keyboard, Keys.O))
             {
-                _command.OpenWith(PrefixedCommand("open "));
+                _menu.RequestOpen();
                 return;
             }
 
             if (ctrl && shift && Pressed(keyboard, Keys.S))
             {
-                _command.Feedback = WorldFileCommands.SaveAll(_scene);
+                _menu.RequestSaveAll();
                 return;
             }
 
             if (ctrl && Pressed(keyboard, Keys.S))
             {
-                _command.Feedback = WorldFileCommands.Save(_scene);
+                _menu.RequestSave();
                 return;
             }
 
             if (ctrl && Pressed(keyboard, Keys.N))
             {
-                _command.OpenWith(PrefixedCommand("new "));
+                _menu.RequestNew();
                 return;
             }
 
             if (ctrl && Pressed(keyboard, Keys.E))
             {
-                _command.OpenWith("export ");
-                return;
-            }
-
-            if (Pressed(keyboard, Keys.Enter) || Pressed(keyboard, Keys.OemQuestion))
-            {
-                _command.Open();
+                _menu.RequestExport();
                 return;
             }
 
             if (Pressed(keyboard, Keys.OemOpenBrackets))
             {
-                _command.Feedback = WorldFileCommands.SwitchRelative(_scene, -1);
+                _status.Message = WorldFileCommands.SwitchRelative(_scene, -1);
                 return;
             }
 
             if (Pressed(keyboard, Keys.OemCloseBrackets))
             {
-                _command.Feedback = WorldFileCommands.SwitchRelative(_scene, 1);
+                _status.Message = WorldFileCommands.SwitchRelative(_scene, 1);
                 return;
             }
 
@@ -347,7 +365,7 @@ public sealed class EditorGame : Game
             if (Pressed(keyboard, Keys.G))
             {
                 float offset = ctrl ? 0.1f : shift ? 0.01f : 0f;
-                _command.Feedback = _scene.TrySnapSelectedY(offset)
+                _status.Message = _scene.TrySnapSelectedY(offset)
                     ? $"Y {(_scene.Settings.GroundY + offset).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}"
                     : "nothing selected";
                 return;
@@ -358,12 +376,12 @@ public sealed class EditorGame : Game
 
         if (!imguiKeys && !overPanel && (Pressed(keyboard, Keys.D1) || Pressed(keyboard, Keys.NumPad1)))
         {
-            TryPlace(SceneObjectKind.Mesh, mouse);
+            TryPlace(SceneObjectKind.Mesh, MeshShape.Cube, mouse);
         }
 
         if (!imguiKeys && !overPanel && (Pressed(keyboard, Keys.D2) || Pressed(keyboard, Keys.NumPad2)))
         {
-            TryPlace(SceneObjectKind.Sprite, mouse);
+            TryPlace(SceneObjectKind.Sprite, MeshShape.Cube, mouse);
         }
 
         if (!imguiKeys && Pressed(keyboard, Keys.Delete))
@@ -412,72 +430,59 @@ public sealed class EditorGame : Game
         }
     }
 
-    private void UpdateCommand(KeyboardState keyboard)
-    {
-        if (Pressed(keyboard, Keys.Escape))
-        {
-            _command.Cancel();
-            return;
-        }
-
-        if (Pressed(keyboard, Keys.Enter))
-        {
-            string? text = _command.Submit();
-            if (text is not null)
-            {
-                _command.Feedback = EditorCommands.Execute(
-                    text,
-                    _scene,
-                    _camera,
-                    _manifest,
-                    _settings,
-                    RebuildGrid);
-            }
-
-            return;
-        }
-
-        if (Pressed(keyboard, Keys.Back))
-        {
-            _command.Backspace();
-        }
-    }
-
     private void OnTextInput(object? sender, TextInputEventArgs e)
     {
         char c = e.Character;
-        if (_command.IsOpen)
+        if (char.IsControl(c))
         {
-            if (char.IsControl(c))
-            {
-                return;
-            }
-
-            // Opening with `/` can also deliver that character; keep the prompt empty until the user types.
-            if (_command.Text.Length == 0 && c is '/' or '?')
-            {
-                return;
-            }
-
-            _command.Append(c);
             return;
         }
 
         _imgui.AddInputCharacter(c);
     }
 
-    private void TryPlace(SceneObjectKind kind, MouseState mouse)
+    private void TryPlace(SceneObjectKind kind, MeshShape shape, MouseState mouse)
     {
-        Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), GraphicsDevice.Viewport);
-        if (!GroundPicker.TryHit(ray, _scene.Settings.GroundY, out Vector3 hit))
+        Vector3 hit = PlacementPoint(mouse);
+        _scene.Place(kind, ObjectTransform.FromXna(hit), shape);
+        _gizmo.EndDrag();
+        _status.Message = null;
+    }
+
+    private string PlaceFromMenu(SceneObjectKind kind, MeshShape shape)
+    {
+        MouseState mouse = Mouse.GetState();
+        Vector3 hit = PlacementPoint(mouse, preferLookAt: true);
+        SceneObject obj = _scene.Place(kind, ObjectTransform.FromXna(hit), shape);
+        _gizmo.EndDrag();
+        return $"placed {obj.Id}";
+    }
+
+    private Vector3 PlacementPoint(MouseState mouse, bool preferLookAt = false)
+    {
+        Viewport world = WorldViewport(GraphicsDevice.Viewport);
+        if (!preferLookAt && mouse.Y >= world.Y)
         {
-            _command.Feedback = "no ground under cursor";
-            return;
+            Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), world);
+            if (GroundPicker.TryHit(ray, _scene.Settings.GroundY, out Vector3 hit))
+            {
+                return hit;
+            }
         }
 
-        _scene.Place(kind, ObjectTransform.FromXna(hit));
-        _gizmo.EndDrag();
-        _command.Feedback = null;
+        Vector3 look = _camera.LookAt;
+        Vector3 forward = look - _camera.Position;
+        forward.Y = 0f;
+        if (forward.LengthSquared() < 1e-8f)
+        {
+            forward = Vector3.Forward;
+        }
+        else
+        {
+            forward.Normalize();
+        }
+
+        return new Vector3(look.X, _scene.Settings.GroundY, look.Z) + forward * 0.01f;
     }
 
     private void UpdateGizmo(MouseState mouse)
@@ -491,19 +496,21 @@ public sealed class EditorGame : Game
         }
 
         Vector3 origin = ObjectTransform.ToXna(selected.Transform.Position);
-        Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), GraphicsDevice.Viewport);
+        Viewport world = WorldViewport(GraphicsDevice.Viewport);
+        Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), world);
 
         if (_gizmo.Dragging != GizmoAxis.None)
         {
             if (mouse.LeftButton == ButtonState.Released)
             {
                 _gizmo.EndDrag();
+                _scene.Undo.EndCoalesce();
                 return;
             }
 
             if (_gizmo.TryContinueDrag(ray, _gizmoDragOrigin, out Vector3 position))
             {
-                _scene.TrySetSelectedPosition(ObjectTransform.FromXna(position));
+                _scene.TrySetSelectedPosition(ObjectTransform.FromXna(position), "gizmo");
             }
 
             return;
@@ -577,7 +584,13 @@ public sealed class EditorGame : Game
             return;
         }
 
-        Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), GraphicsDevice.Viewport);
+        Viewport world = WorldViewport(GraphicsDevice.Viewport);
+        if (mouse.Y < world.Y)
+        {
+            return;
+        }
+
+        Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), world);
         if (ObjectPicker.TryPick(ray, _scene.Objects, _camera.Position, out string id))
         {
             _scene.Select(id);
@@ -611,24 +624,8 @@ public sealed class EditorGame : Game
         _statusLines.Add($"scene     {_scene.Name}   objects {_scene.Objects.Count}   groundY {_scene.Settings.GroundY:0.##}   grid {_settings.GridCellSize:0.##}");
         _statusLines.Add(CameraLine());
         _statusLines.Add(SelectionLine());
-        _statusLines.Add(string.Empty);
-        _statusLines.Add("1         mesh       2         sprite       LMB  select/clear Tab  cycle");
-        _statusLines.Add("LMB drag  gizmo XYZ  arrows    nudge XZ     Ctrl+Up/Dn Y      Shift  0.1");
-        _statusLines.Add("G         Y=ground   Shift+G +0.01          Ctrl+G +0.1");
-        _statusLines.Add("V         camera free/preset   camerapreset / layer n / billboard / ground y");
-        _statusLines.Add("Enter /   command    pos / open / save / saveall / new / world / export");
-        _statusLines.Add("Inspector  drag fields live   ImGui captures keys/mouse over the panel");
-        _statusLines.Add("Ctrl+O    open       Ctrl+S save    Ctrl+Shift+S saveall    Ctrl+N new    Ctrl+E export");
-        _statusLines.Add("[ ]       prev/next world");
-        _statusLines.Add("RMB drag  orbit      MMB drag  pan          wheel  zoom");
-        _statusLines.Add("Del       delete     Esc       quit");
 
-        if (_command.IsOpen)
-        {
-            _statusLines.Add(string.Empty);
-            _statusLines.Add($"> {_command.Text}_");
-        }
-        else if (_command.Feedback is string feedback)
+        if (_status.Message is string feedback)
         {
             _statusLines.Add(string.Empty);
             _statusLines.Add(feedback);
@@ -660,7 +657,9 @@ public sealed class EditorGame : Game
         }
 
         Vector3Data p = selected.Transform.Position;
-        string kind = selected.Kind == SceneObjectKind.Mesh ? "mesh" : "sprite";
+        string kind = selected.Kind == SceneObjectKind.Mesh
+            ? (selected.Shape == MeshShape.Sphere ? "sphere" : "mesh")
+            : "sprite";
         string billboard = selected.Kind == SceneObjectKind.Sprite
             ? (selected.Render.Billboard ? "   billboard" : "   world-rot")
             : string.Empty;
@@ -701,13 +700,21 @@ public sealed class EditorGame : Game
         if (_camera.UsingPreset)
         {
             _camera.ExitPreset();
-            _command.Feedback = "camera free";
+            _status.Message = "camera free";
             return;
         }
 
-        _command.Feedback = _camera.TryEnterPreset(_scene.Settings.Camera)
+        _status.Message = _camera.TryEnterPreset(_scene.Settings.Camera)
             ? "camera preset"
-            : "no camera preset; use camerapreset to capture this view";
+            : "no camera preset; use View → Capture Camera Preset";
+    }
+
+    private Viewport WorldViewport(Viewport full)
+    {
+        int bar = _screenshotPath is null
+            ? Math.Clamp((int)MathF.Ceiling(_menu.Height), 0, Math.Max(0, full.Height - 1))
+            : 0;
+        return new Viewport(full.X, full.Y + bar, full.Width, Math.Max(1, full.Height - bar));
     }
 
     private bool OverSidePanel(MouseState mouse) =>
@@ -717,7 +724,7 @@ public sealed class EditorGame : Game
     {
         if (_worldList.TryHit(mouse.X, mouse.Y, out int worldIndex))
         {
-            _command.Feedback = WorldFileCommands.SwitchToIndex(_scene, worldIndex);
+            _status.Message = WorldFileCommands.SwitchToIndex(_scene, worldIndex);
             return;
         }
 
@@ -726,21 +733,8 @@ public sealed class EditorGame : Game
             && assetIndex < _manifest.Entries.Count)
         {
             string id = _manifest.Entries[assetIndex].Id;
-            _command.Feedback = _scene.TrySetSelectedAsset(id) ? $"asset {id}" : "nothing selected";
+            _status.Message = _scene.TrySetSelectedAsset(id) ? $"asset {id}" : "nothing selected";
         }
-    }
-
-    private string PrefixedCommand(string verbWithSpace)
-    {
-        if (string.IsNullOrEmpty(_settings.LastOpenedFolder))
-        {
-            return verbWithSpace;
-        }
-
-        string folder = _settings.LastOpenedFolder.TrimEnd(
-            Path.DirectorySeparatorChar,
-            Path.AltDirectorySeparatorChar);
-        return $"{verbWithSpace}{folder}{Path.DirectorySeparatorChar}";
     }
 
     private void RebuildGrid()

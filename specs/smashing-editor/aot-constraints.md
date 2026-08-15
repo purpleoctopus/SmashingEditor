@@ -176,7 +176,7 @@ Packages that **games or Core** consume must still be AOT-safe. Packages confine
 | `Microsoft.CodeAnalysis.CSharp` | Verified (4.14.0), **syntax APIs only** | AOT-clean; confined to `SmashingEditor.WorldCode`. The editor hosts it under JIT |
 | `System.Text.Json` | Supported | Source generation required in Core (and still used in App prefs) |
 | `ImGui.NET` (E6) | **Adopted in App only** | Native cimgui per RID is acceptable because the editor is JIT. Renderer is the ImGui.NET XNA/MonoGame sample (`ImGuiRenderer` + `DrawVertDeclaration`). Not referenced from Core |
-| File dialog library (E7) | **Verify in App** | Native OS dialogs are allowed (editor is JIT). Overlay `open <path>` remains the fallback |
+| File dialogs (E7) | **Verified in App** | Child-process zenity / kdialog / Windows Forms. ImGui path prompt if no dialog tool is present |
 | glTF loader (E8) | **Verify — spike required (E8-T05)** | **Game** loaders must be managed-only. **Editor** preview may use native libraries. Core JSON must not use reflection-based `System.Text.Json` overloads |
 
 Packages that emit IL trim/AOT warnings are rejected from **Core and games** unless the warnings can be resolved locally. App is exempt.
@@ -187,8 +187,8 @@ The earlier reject assumed a Native AOT editor. That requirement was dropped: au
 
 - **Binding:** `ImGui.NET` 1.91.x + a MonoGame renderer copied from the ImGui.NET XNA sample (unsafe vertex/index upload, font atlas as `Texture2D`).
 - **Native cimgui** ships in the NuGet `runtimes/<rid>/native/` folder and copies to output. That is expected for App; it is still forbidden in Core/games.
-- **Input:** `WantCaptureKeyboard` / `WantCaptureMouse` suppress editor shortcuts, picking, gizmo, and orbit exactly as the command line already does while it is open.
-- Overlay commands stay for leftover verbs (`ground`, `manifest`, …). File / Edit / Object actions move to the [E7](./epics/07-editor-ui.md) menu bar.
+- **Input:** `WantCaptureKeyboard` / `WantCaptureMouse` suppress editor shortcuts, picking, gizmo, and orbit while ImGui wants them.
+- Overlay HUD shows file/scene/selection status. File / Edit / Object / View / Settings are the [E7](./epics/07-editor-ui.md) menu bar.
 
 ## Roslyn (affects Epic E4)
 

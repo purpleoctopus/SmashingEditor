@@ -20,12 +20,16 @@ public sealed class EditorSceneState
         _active = active;
     }
 
-    public static EditorSceneState CreateUntitled() =>
-        new(new OpenWorldBuffer
+    public static EditorSceneState CreateUntitled()
+    {
+        EditorSceneState state = new(new OpenWorldBuffer
         {
             Scene = SceneData.CreateEmpty("untitled"),
             IsDirty = false
         });
+        state._active.SavedJson = SceneSerializer.ToJson(state._active.Scene);
+        return state;
+    }
 
     public string Name => _active.Scene.Name;
 
@@ -61,6 +65,10 @@ public sealed class EditorSceneState
     public WorldFileLayout? Layout => _active.Layout;
 
     public WorldProjectSession? Project { get; private set; }
+
+    internal EditorUndoStack Undo { get; } = new();
+
+    internal bool IsRestoring { get; private set; }
 
     /// <summary>
     /// Disk Scene compiles plus in-memory worlds that have not been saved yet.
@@ -109,11 +117,12 @@ public sealed class EditorSceneState
 
     public SceneObject? SelectedObject => SelectedId is string id ? FindById(id) : null;
 
-    public SceneObject Place(SceneObjectKind kind, Vector3Data position)
+    public SceneObject Place(SceneObjectKind kind, Vector3Data position, MeshShape shape = MeshShape.Cube)
     {
+        BeforeMutate();
         string id = NextId(kind);
         SceneObject obj = kind == SceneObjectKind.Mesh
-            ? SceneObject.CreateMesh(id, position)
+            ? SceneObject.CreateMesh(id, position, shape)
             : SceneObject.CreateSprite(id, position);
 
         _active.Scene.Objects.Add(obj);
@@ -131,6 +140,7 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate();
         _active.Scene.Objects.Remove(selected);
         _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
         _selectedId = null;
@@ -171,6 +181,7 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate();
         Vector3Data p = selected.Transform.Position;
         selected.Transform.Position = new Vector3Data(p.X + dx, p.Y + dy, p.Z + dz);
         _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
@@ -178,7 +189,7 @@ public sealed class EditorSceneState
         return true;
     }
 
-    public bool TrySetSelectedPosition(Vector3Data position)
+    public bool TrySetSelectedPosition(Vector3Data position, string? coalesceKey = null)
     {
         SceneObject? selected = SelectedObject;
         if (selected is null)
@@ -186,12 +197,13 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate(coalesceKey);
         selected.Transform.Position = position;
         Touch();
         return true;
     }
 
-    public bool TrySetSelectedAsset(string asset)
+    public bool TrySetSelectedAsset(string asset, string? coalesceKey = null)
     {
         SceneObject? selected = SelectedObject;
         if (selected is null)
@@ -199,12 +211,13 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate(coalesceKey);
         selected.Asset = asset;
         Touch();
         return true;
     }
 
-    public bool TrySetSelectedRotation(Vector3Data rotation)
+    public bool TrySetSelectedRotation(Vector3Data rotation, string? coalesceKey = null)
     {
         SceneObject? selected = SelectedObject;
         if (selected is null)
@@ -212,12 +225,13 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate(coalesceKey);
         selected.Transform.Rotation = rotation;
         Touch();
         return true;
     }
 
-    public bool TrySetSelectedScale(Vector3Data scale)
+    public bool TrySetSelectedScale(Vector3Data scale, string? coalesceKey = null)
     {
         SceneObject? selected = SelectedObject;
         if (selected is null || scale.X == 0f || scale.Y == 0f || scale.Z == 0f)
@@ -225,6 +239,7 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate(coalesceKey);
         selected.Transform.Scale = scale;
         Touch();
         return true;
@@ -243,6 +258,7 @@ public sealed class EditorSceneState
             return true;
         }
 
+        BeforeMutate();
         selected.Kind = kind;
         if (kind == SceneObjectKind.Sprite)
         {
@@ -261,6 +277,7 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate();
         selected.Render.Visible = visible;
         Touch();
         return true;
@@ -274,6 +291,7 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate();
         selected.Render.Billboard = billboard;
         Touch();
         return true;
@@ -287,13 +305,14 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate();
         selected.Tags.Clear();
         selected.Tags.AddRange(tags);
         Touch();
         return true;
     }
 
-    public bool TrySetSelectedLayer(int layer)
+    public bool TrySetSelectedLayer(int layer, string? coalesceKey = null)
     {
         SceneObject? selected = SelectedObject;
         if (selected is null)
@@ -301,6 +320,7 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate(coalesceKey);
         selected.Render.Layer = layer;
         Touch();
         return true;
@@ -314,6 +334,7 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate();
         selected.Render.Billboard = !selected.Render.Billboard;
         Touch();
         return true;
@@ -327,6 +348,7 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate();
         Vector3Data p = selected.Transform.Position;
         selected.Transform.Position = new Vector3Data(p.X, _active.Scene.Settings.GroundY + offsetFromGround, p.Z);
         Touch();
@@ -335,6 +357,7 @@ public sealed class EditorSceneState
 
     public void SetGroundY(float groundY)
     {
+        BeforeMutate();
         _active.Scene.Settings.GroundY = groundY;
         Touch();
     }
@@ -346,6 +369,7 @@ public sealed class EditorSceneState
             return false;
         }
 
+        BeforeMutate();
         _active.Scene.Settings.Camera = preset;
         Touch();
         return true;
@@ -357,8 +381,28 @@ public sealed class EditorSceneState
         _active.IsDirty = true;
     }
 
+    private void BeforeMutate(string? coalesceKey = null) => Undo.Record(this, coalesceKey);
+
+    internal string CaptureJson() => SceneSerializer.ToJson(_active.Scene);
+
+    internal void Restore(string json, string? selectedId)
+    {
+        IsRestoring = true;
+        try
+        {
+            _active.Scene = SceneSerializer.FromJson(json);
+            _selectedId = selectedId is string id && FindById(id) is not null ? id : null;
+            _active.IsDirty = json != _active.SavedJson;
+        }
+        finally
+        {
+            IsRestoring = false;
+        }
+    }
+
     public void LoadWorld(WorldReadResult result, string filePath, WorldProjectSession? project = null)
     {
+        Undo.Clear();
         Project = project;
         _buffers.Clear();
         OpenWorldBuffer buffer = BufferFrom(result, filePath, dirty: false);
@@ -380,6 +424,7 @@ public sealed class EditorSceneState
 
         OpenWorldBuffer buffer = BufferFrom(result, fullPath, dirty: true);
         _buffers.Add(buffer);
+        Undo.Clear();
         Activate(buffer);
     }
 
@@ -399,6 +444,7 @@ public sealed class EditorSceneState
             _buffers.Add(buffer);
         }
 
+        Undo.Clear();
         Activate(buffer);
     }
 
@@ -501,6 +547,7 @@ public sealed class EditorSceneState
         buffer.SourceText = text;
         buffer.Layout = read.Layout;
         buffer.IsDirty = false;
+        buffer.SavedJson = SceneSerializer.ToJson(buffer.Scene);
 
         return text;
     }
@@ -534,7 +581,8 @@ public sealed class EditorSceneState
             Scene = result.Scene,
             SourceText = result.Text,
             Layout = result.Layout,
-            IsDirty = dirty
+            IsDirty = dirty,
+            SavedJson = dirty ? string.Empty : SceneSerializer.ToJson(result.Scene)
         };
 
     private static bool ListContainsPath(IReadOnlyList<string> files, string path)
@@ -567,13 +615,15 @@ public sealed class EditorSceneState
     {
         public string? FilePath { get; init; }
 
-        public required SceneData Scene { get; init; }
+        public required SceneData Scene { get; set; }
 
         public string? SourceText { get; set; }
 
         public WorldFileLayout? Layout { get; set; }
 
         public bool IsDirty { get; set; }
+
+        public string SavedJson { get; set; } = string.Empty;
 
         public string? SelectedId { get; set; }
     }

@@ -90,7 +90,7 @@ From E8 onward the editor renders the real asset and falls back to these shapes 
 
 ### Mesh placeholder shape (E7)
 
-Optional additive hint on mesh objects (field name chosen in E7-T06; omit = cube). `sphere` selects a UV-sphere placeholder in the editor. Existing worlds without the field load unchanged. Do **not** bump `version`. Imported models (E9) ignore the hint and use `asset`.
+Optional `shape` on mesh objects. Omit or `cube` (default) keeps the cube placeholder; `sphere` selects a UV-sphere. Existing worlds without the field load unchanged. Do **not** bump `version`. Imported models (E9) ignore the hint and use `asset`. JSON uses `JsonStringEnumConverter<MeshShape>`. World files write `Shape = WorldMeshShape.Sphere` only when not cube; scaffolded `WorldObject` includes the property.
 
 Serialized as a string-backed enum using the generic `JsonStringEnumConverter<SceneObjectKind>`. New kinds are added to the enum and to the editor's explicit `switch` — never resolved dynamically by type name, which AOT would trim.
 

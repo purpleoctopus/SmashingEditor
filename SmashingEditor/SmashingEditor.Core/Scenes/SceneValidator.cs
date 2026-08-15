@@ -38,6 +38,11 @@ public static class SceneValidator
                 errors.Add($"Object {label}: unknown kind '{sceneObject.Kind}'.");
             }
 
+            if (!Enum.IsDefined(sceneObject.Shape))
+            {
+                errors.Add($"Object {label}: unknown shape '{sceneObject.Shape}'.");
+            }
+
             Vector3Data scale = sceneObject.Transform.Scale;
 
             if (scale.X == 0f || scale.Y == 0f || scale.Z == 0f)

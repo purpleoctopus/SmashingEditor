@@ -65,6 +65,18 @@ internal static class WorldLiterals
                && Enum.IsDefined(kind);
     }
 
+    public static bool TryReadMeshShape(ExpressionSyntax expression, out MeshShape shape)
+    {
+        shape = default;
+        if (expression is not MemberAccessExpressionSyntax member)
+        {
+            return false;
+        }
+
+        return Enum.TryParse(member.Name.Identifier.Text, ignoreCase: false, out shape)
+               && Enum.IsDefined(shape);
+    }
+
     public static bool TryReadVector(ExpressionSyntax expression, out Vector3Data vector)
     {
         vector = default;
@@ -221,6 +233,9 @@ internal static class WorldLiterals
 
     public static ExpressionSyntax KindExpression(string kindEnumName, SceneObjectKind kind) =>
         SyntaxFactory.ParseExpression($"{kindEnumName}.{kind}");
+
+    public static ExpressionSyntax MeshShapeExpression(string shapeEnumName, MeshShape shape) =>
+        SyntaxFactory.ParseExpression($"{shapeEnumName}.{shape}");
 
     public static ExpressionSyntax TagsExpression(IReadOnlyList<string> tags)
     {

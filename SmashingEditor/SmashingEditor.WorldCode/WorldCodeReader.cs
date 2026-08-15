@@ -55,6 +55,7 @@ public static class WorldCodeReader
         List<SceneObject> objects = [];
         HashSet<string> ids = new(StringComparer.Ordinal);
         string kindEnumName = WorldFileLayout.DefaultKindEnumName;
+        string meshShapeEnumName = WorldFileLayout.DefaultMeshShapeEnumName;
         string vectorTypeName = WorldFileLayout.DefaultVectorTypeName;
 
         foreach (CollectionElementSyntax element in objectsCollection.Elements)
@@ -74,7 +75,7 @@ public static class WorldCodeReader
             }
 
             objectTypeName = creation.Type.ToString();
-            SceneObject parsed = ReadObject(creation, path, ref kindEnumName, ref vectorTypeName);
+            SceneObject parsed = ReadObject(creation, path, ref kindEnumName, ref meshShapeEnumName, ref vectorTypeName);
             if (!ids.Add(parsed.Id))
             {
                 throw Fail(path, LineOf(creation), $"Duplicate id '{parsed.Id}'.");
@@ -137,6 +138,7 @@ public static class WorldCodeReader
             {
                 ObjectTypeName = objectTypeName,
                 KindEnumName = kindEnumName,
+                MeshShapeEnumName = meshShapeEnumName,
                 SettingsTypeName = settingsTypeName,
                 VectorTypeName = vectorTypeName,
                 CameraTypeName = cameraTypeName,
@@ -151,10 +153,12 @@ public static class WorldCodeReader
         ObjectCreationExpressionSyntax creation,
         string path,
         ref string kindEnumName,
+        ref string meshShapeEnumName,
         ref string vectorTypeName)
     {
         string id = string.Empty;
         SceneObjectKind kind = SceneObjectKind.Mesh;
+        MeshShape shape = MeshShape.Cube;
         string asset = string.Empty;
         Vector3Data position = Vector3Data.Zero;
         Vector3Data rotation = Vector3Data.Zero;
@@ -200,6 +204,18 @@ public static class WorldCodeReader
                     }
 
                     hasKind = true;
+                    break;
+                case "Shape":
+                    if (assignment.Right is MemberAccessExpressionSyntax shapeMember)
+                    {
+                        meshShapeEnumName = shapeMember.Expression.ToString();
+                    }
+
+                    if (!WorldLiterals.TryReadMeshShape(assignment.Right, out shape))
+                    {
+                        throw Fail(path, line, "Shape must be an enum member such as WorldMeshShape.Sphere.");
+                    }
+
                     break;
                 case "Asset":
                     if (!WorldLiterals.TryReadString(assignment.Right, out asset))
@@ -286,6 +302,7 @@ public static class WorldCodeReader
         {
             Id = id,
             Kind = kind,
+            Shape = shape,
             Asset = asset,
             Transform = new TransformData { Position = position, Rotation = rotation, Scale = scale },
             Render = new RenderData { Layer = layer, Visible = visible, Billboard = billboard },

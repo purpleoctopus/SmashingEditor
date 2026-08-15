@@ -23,6 +23,9 @@ public sealed class PlaceholderRenderer : IDisposable
 
     private readonly VertexBuffer _cubeVertices;
     private readonly IndexBuffer _cubeIndices;
+    private readonly VertexBuffer _sphereVertices;
+    private readonly IndexBuffer _sphereIndices;
+    private readonly int _spherePrimitives;
     private readonly VertexBuffer _quadVertices;
     private readonly IndexBuffer _quadIndices;
     private readonly BasicEffect _litEffect;
@@ -35,6 +38,11 @@ public sealed class PlaceholderRenderer : IDisposable
         BuildCube(out VertexPositionNormalTexture[] cubeVerts, out short[] cubeInds);
         _cubeVertices = CreateVertexBuffer(graphicsDevice, cubeVerts);
         _cubeIndices = CreateIndexBuffer(graphicsDevice, cubeInds);
+
+        BuildSphere(out VertexPositionNormalTexture[] sphereVerts, out short[] sphereInds);
+        _sphereVertices = CreateVertexBuffer(graphicsDevice, sphereVerts);
+        _sphereIndices = CreateIndexBuffer(graphicsDevice, sphereInds);
+        _spherePrimitives = sphereInds.Length / 3;
 
         BuildQuad(out VertexPositionNormalTexture[] quadVerts, out short[] quadInds);
         _quadVertices = CreateVertexBuffer(graphicsDevice, quadVerts);
@@ -101,7 +109,14 @@ public sealed class PlaceholderRenderer : IDisposable
             _litEffect.World = ObjectTransform.WorldMatrix(obj, cameraPosition);
             _litEffect.DiffuseColor = MeshColor.ToVector3();
             graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
-            DrawIndexed(graphicsDevice, _litEffect, _cubeVertices, _cubeIndices, 12);
+            if (obj.Shape == MeshShape.Sphere)
+            {
+                DrawIndexed(graphicsDevice, _litEffect, _sphereVertices, _sphereIndices, _spherePrimitives);
+            }
+            else
+            {
+                DrawIndexed(graphicsDevice, _litEffect, _cubeVertices, _cubeIndices, 12);
+            }
         }
 
         Vector3Data camera = ObjectTransform.FromXna(cameraPosition);
@@ -124,6 +139,8 @@ public sealed class PlaceholderRenderer : IDisposable
     {
         _cubeVertices.Dispose();
         _cubeIndices.Dispose();
+        _sphereVertices.Dispose();
+        _sphereIndices.Dispose();
         _quadVertices.Dispose();
         _quadIndices.Dispose();
         _litEffect.Dispose();
@@ -206,6 +223,53 @@ public sealed class PlaceholderRenderer : IDisposable
         AddFace(verts, inds, rbf, rbb, rtb, rtf, Vector3.Right);
         AddFace(verts, inds, ltf, rtf, rtb, ltb, Vector3.Up);
         AddFace(verts, inds, lbb, rbb, rbf, lbf, Vector3.Down);
+
+        vertices = [.. verts];
+        indices = [.. inds];
+    }
+
+    private static void BuildSphere(out VertexPositionNormalTexture[] vertices, out short[] indices)
+    {
+        const int slices = 16;
+        const int stacks = 12;
+        const float radius = 0.5f;
+        Vector3 center = new(0f, 0.5f, 0f);
+
+        List<VertexPositionNormalTexture> verts = new((stacks + 1) * (slices + 1));
+        List<short> inds = new(stacks * slices * 6);
+
+        for (int stack = 0; stack <= stacks; stack++)
+        {
+            float v = stack / (float)stacks;
+            float phi = MathF.PI * v;
+            float y = MathF.Cos(phi);
+            float ring = MathF.Sin(phi);
+            for (int slice = 0; slice <= slices; slice++)
+            {
+                float u = slice / (float)slices;
+                float theta = MathF.Tau * u;
+                Vector3 normal = new(ring * MathF.Sin(theta), y, ring * MathF.Cos(theta));
+                verts.Add(new VertexPositionNormalTexture(center + normal * radius, normal, new Vector2(u, v)));
+            }
+        }
+
+        int stride = slices + 1;
+        for (int stack = 0; stack < stacks; stack++)
+        {
+            for (int slice = 0; slice < slices; slice++)
+            {
+                short a = (short)(stack * stride + slice);
+                short b = (short)(a + 1);
+                short c = (short)(a + stride);
+                short d = (short)(c + 1);
+                inds.Add(a);
+                inds.Add(c);
+                inds.Add(b);
+                inds.Add(b);
+                inds.Add(c);
+                inds.Add(d);
+            }
+        }
 
         vertices = [.. verts];
         indices = [.. inds];

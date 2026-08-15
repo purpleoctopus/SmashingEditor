@@ -101,7 +101,7 @@ public static class WorldPersistence
             throw new WorldCodeFormatException(
                 target.ProjectPath,
                 0,
-                "Project already exists; use open <path>.");
+                "Project already exists; open the existing project.");
         }
 
         if (File.Exists(target.FirstWorldPath))
@@ -109,7 +109,7 @@ public static class WorldPersistence
             throw new WorldCodeFormatException(
                 target.FirstWorldPath,
                 0,
-                "World file already exists; use open <path>.");
+                "World file already exists; open the existing project.");
         }
 
         Directory.CreateDirectory(target.Directory);

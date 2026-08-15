@@ -199,6 +199,14 @@ public static class WorldCodeWriter
             ref changed);
         updated = SetAssignment(
             updated,
+            "Shape",
+            sceneObject.Kind == SceneObjectKind.Mesh && sceneObject.Shape != MeshShape.Cube
+                ? WorldLiterals.MeshShapeExpression(layout.MeshShapeEnumName, sceneObject.Shape)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
             "Asset",
             string.IsNullOrEmpty(sceneObject.Asset) ? null : WorldLiterals.StringExpression(sceneObject.Asset),
             layout,
@@ -279,6 +287,11 @@ public static class WorldCodeWriter
             $"Id = {WorldLiterals.StringExpression(sceneObject.Id).ToFullString()}",
             $"Kind = {layout.KindEnumName}.{sceneObject.Kind}",
         ];
+
+        if (sceneObject.Kind == SceneObjectKind.Mesh && sceneObject.Shape != MeshShape.Cube)
+        {
+            lines.Add($"Shape = {layout.MeshShapeEnumName}.{sceneObject.Shape}");
+        }
 
         if (!string.IsNullOrEmpty(sceneObject.Asset))
         {
@@ -432,6 +445,11 @@ public static class WorldCodeWriter
             return ek == nk;
         }
 
+        if (WorldLiterals.TryReadMeshShape(existing, out MeshShape es) && WorldLiterals.TryReadMeshShape(next, out MeshShape ns))
+        {
+            return es == ns;
+        }
+
         if (WorldLiterals.TryReadVector(existing, out Vector3Data ev) && WorldLiterals.TryReadVector(next, out Vector3Data nv))
         {
             return VectorsEqual(ev, nv);
@@ -484,6 +502,7 @@ public static class WorldCodeWriter
         "Layer" => WorldLiterals.TryReadInt(existing, out int layer) && layer == 0,
         "Visible" => WorldLiterals.TryReadBool(existing, out bool visible) && visible,
         "Billboard" => WorldLiterals.TryReadBool(existing, out bool billboard) && !billboard,
+        "Shape" => WorldLiterals.TryReadMeshShape(existing, out MeshShape shape) && shape == MeshShape.Cube,
         "Tags" => WorldLiterals.TryReadStringArray(existing, out string[] tags) && tags.Length == 0,
         _ => false
     };

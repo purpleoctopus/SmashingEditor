@@ -34,7 +34,7 @@ SmashingEditor/
 └── SmashingEditor.App/             # net10.0 MonoGame DesktopGL WinExe, JIT (no PublishAot)
     ├── EditorGame.cs
     ├── Viewport/                   # Camera, grid, picking
-    ├── Editing/                    # Selection, commands, in-memory scene
+    ├── Editing/                    # Selection, persistence, in-memory scene
     ├── Content/                    # Editor-only visuals (grid, placeholders)
     └── SmashingEditor.App.csproj
 ```
@@ -113,7 +113,7 @@ Because both map to `SceneData`, scene editing and rendering never know which fo
 |---------|--------|-----------|
 | Runtime | .NET 10; **editor JIT**, Core + games Native AOT | Tooling can use native UI libs; players still get a native game |
 | MonoGame backend | DesktopGL | Matches the game; WindowsDX is still banned for AOT consumers |
-| UI | ImGui menu bar + inspector + overlay commands | Menus are primary for File/Edit/Object ([E7](./epics/07-editor-ui.md)); `/` remains a fallback |
+| UI | ImGui menu bar + inspector | File / Edit / Object / View / Settings ([E7](./epics/07-editor-ui.md)); no command overlay |
 | World storage | C# source, edited via Roslyn syntax APIs | Compile-checked world data; consumers reference nothing ([spike](./spikes/roslyn-aot.md)) |
 | Asset preview | Source assets, not built `.xnb` | Works on a fresh clone, no MonoGame version coupling, avoids the AOT content-reader problem ([design](./asset-preview.md)) |
 | Content registration | Text append to `Content.mgcb` | No MSBuild or MGCB API needed; same preserve-and-verify discipline as world files |

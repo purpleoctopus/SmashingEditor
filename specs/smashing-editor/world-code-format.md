@@ -67,6 +67,7 @@ Property initializers are used rather than constructor arguments because they ar
 | Object entry | Object creation with an initializer of `Name = value` assignments |
 | `Id`, `Asset` | String literal |
 | `Kind` | Member access on the kind enum, e.g. `WorldObjectKind.Mesh` |
+| `Shape` | Optional `WorldMeshShape.Sphere` (omit = cube). Scaffolded types include `WorldMeshShape`. |
 | `Position`, `Rotation`, `Scale` | `new Vector3(x, y, z)` with three numeric literals, optionally negated |
 | `Layer` | Integer literal |
 | `Visible`, `Billboard` | `true` / `false` |

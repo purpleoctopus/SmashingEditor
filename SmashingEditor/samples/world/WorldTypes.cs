@@ -4,6 +4,8 @@ namespace SmashingEditor.SampleWorld;
 
 public enum WorldObjectKind { Mesh, Sprite }
 
+public enum WorldMeshShape { Cube, Sphere }
+
 public sealed class WorldSettings
 {
     public float GroundY { get; init; }
@@ -21,6 +23,7 @@ public sealed class WorldObject
 {
     public required string Id { get; init; }
     public WorldObjectKind Kind { get; init; }
+    public WorldMeshShape Shape { get; init; }
     public string Asset { get; init; } = string.Empty;
     public Vector3 Position { get; init; }
     public Vector3 Rotation { get; init; }

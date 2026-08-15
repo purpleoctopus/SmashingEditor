@@ -40,6 +40,12 @@ public static class SceneEquivalence
                 return false;
             }
 
+            if (left.Shape != right.Shape)
+            {
+                mismatch = $"'{left.Id}' shape {left.Shape} != {right.Shape}";
+                return false;
+            }
+
             if (left.Asset != right.Asset)
             {
                 mismatch = $"'{left.Id}' asset mismatch";

@@ -4,7 +4,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace SmashingEditor.App;
 
 /// <summary>
-/// Draws editor state and key bindings over the viewport. Text sits on a translucent panel so it
+/// Draws editor state over the viewport. Text sits on a translucent panel so it
 /// stays readable against both the grid and any placed objects.
 /// </summary>
 public sealed class StatusOverlay : IDisposable
@@ -25,7 +25,7 @@ public sealed class StatusOverlay : IDisposable
         _panelTexture.SetData([Color.White]);
     }
 
-    public void Draw(SpriteBatch spriteBatch, IReadOnlyList<string> lines)
+    public void Draw(SpriteBatch spriteBatch, IReadOnlyList<string> lines, int top = 0)
     {
         if (lines.Count == 0)
         {
@@ -42,7 +42,7 @@ public sealed class StatusOverlay : IDisposable
 
         Rectangle panel = new(
             0,
-            0,
+            top,
             (int)MathF.Ceiling(width + Padding.X * 2f),
             (int)MathF.Ceiling(lines.Count * lineHeight + Padding.Y * 2f));
 
@@ -51,7 +51,7 @@ public sealed class StatusOverlay : IDisposable
 
         for (int i = 0; i < lines.Count; i++)
         {
-            Vector2 position = new(Padding.X, Padding.Y + i * lineHeight);
+            Vector2 position = new(Padding.X, top + Padding.Y + i * lineHeight);
             spriteBatch.DrawString(_font, lines[i], position, TextColor);
         }
 

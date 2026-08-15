@@ -41,7 +41,12 @@ internal static class PropertyPanel
         string asset = selected.Asset;
         if (ImGui.InputText("Asset", ref asset, 256) && asset != selected.Asset)
         {
-            scene.TrySetSelectedAsset(asset);
+            scene.TrySetSelectedAsset(asset, "inspector-asset");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
         }
 
         if (manifest.Entries.Count > 0 && ImGui.BeginCombo("Manifest", string.IsNullOrEmpty(selected.Asset) ? "(pick)" : selected.Asset))
@@ -69,25 +74,45 @@ internal static class PropertyPanel
         Vector3 position = ToNumerics(selected.Transform.Position);
         if (ImGui.DragFloat3("Position", ref position, 0.05f))
         {
-            scene.TrySetSelectedPosition(FromNumerics(position));
+            scene.TrySetSelectedPosition(FromNumerics(position), "inspector-position");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
         }
 
         Vector3 rotation = ToNumerics(selected.Transform.Rotation);
         if (ImGui.DragFloat3("Rotation", ref rotation, 0.5f))
         {
-            scene.TrySetSelectedRotation(FromNumerics(rotation));
+            scene.TrySetSelectedRotation(FromNumerics(rotation), "inspector-rotation");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
         }
 
         Vector3 scale = ToNumerics(selected.Transform.Scale);
         if (ImGui.DragFloat3("Scale", ref scale, 0.01f))
         {
-            scene.TrySetSelectedScale(FromNumerics(scale));
+            scene.TrySetSelectedScale(FromNumerics(scale), "inspector-scale");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
         }
 
         int layer = selected.Render.Layer;
         if (ImGui.InputInt("Layer", ref layer))
         {
-            scene.TrySetSelectedLayer(layer);
+            scene.TrySetSelectedLayer(layer, "inspector-layer");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
         }
 
         bool visible = selected.Render.Visible;
