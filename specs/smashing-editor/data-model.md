@@ -54,16 +54,18 @@ Because every project publishes with Native AOT, the model must stay **source-ge
 
 ### `kind` values (MVP)
 
-| Value | Meaning | Editor placeholder |
+| Value | Meaning | Editor fallback when the asset cannot be loaded |
 |-------|---------|-------------------|
 | `mesh` | 3D object | Colored cube |
 | `sprite` | 2D element in world space | Colored quad |
+
+From E8 onward the editor renders the real asset and falls back to these shapes only when one is missing or unsupported ([asset-preview.md](./asset-preview.md)).
 
 Serialized as a string-backed enum using the generic `JsonStringEnumConverter<SceneObjectKind>`. New kinds are added to the enum and to the editor's explicit `switch` — never resolved dynamically by type name, which AOT would trim.
 
 ### `asset` field
 
-Opaque string. SmashingEditor stores whatever the author types. Each **consumer** maps it to its content system, for example:
+Opaque string. SmashingEditor stores whatever the author types or imports. Each **consumer** maps it to its content system, for example:
 
 | Consumer | Example resolution |
 |----------|-------------------|
@@ -71,6 +73,12 @@ Opaque string. SmashingEditor stores whatever the author types. Each **consumer*
 | Another project | Addressables key, custom path, etc. |
 
 Empty `asset` → editor and consumers use built-in placeholders (until real assets assigned).
+
+**Recommended naming convention.** For MGCB consumers, the string is the asset's path relative to the content root, with forward slashes and no extension — `props/crate`, not `Content/props/crate.gltf`. That is exactly what `Content.Load` expects, so no translation layer is needed, and it is what the editor's asset resolution (E8) and import (E9) both produce. The convention is a consumer contract, not part of the format: the editor stores the string unchanged either way.
+
+### Sprite sizing
+
+**Undecided — owned by E8-T01.** Whether a sprite's on-screen size comes from `transform.scale` or from its texture's pixel dimensions at a pixels-per-unit ratio must be settled here before real sprite preview is built, and **every consumer must apply the same rule**. A mismatch between editor and game silently misplaces or misscales every sprite in every world.
 
 ### `tags`
 

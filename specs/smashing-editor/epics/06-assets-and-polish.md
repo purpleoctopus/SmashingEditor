@@ -17,7 +17,7 @@
 
 - [ ] Text input for `asset` (command or panel).
 - [ ] Empty → placeholder rendering in editor.
-- [ ] No `Content.Load` in SmashingEditor for game assets (MVP).
+- [ ] Typing a name that E8 can resolve previews it; this story is the text input, not the loading.
 
 ---
 
@@ -26,6 +26,8 @@
 **As a** level designer  
 **I want** to load a user-provided manifest JSON listing asset ids  
 **So that** I get autocomplete without game coupling.
+
+Reconsider once E8 exists: the project profile already names an asset root, so scanning it may make a hand-maintained manifest redundant.
 
 **Acceptance criteria**
 

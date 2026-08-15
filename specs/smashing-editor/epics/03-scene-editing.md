@@ -5,6 +5,8 @@
 **Outcome:** Authors add, select, move, and remove mesh/sprite placeholders in the viewport.  
 **Tasks:** [../tasks/03-scene-editing.md](../tasks/03-scene-editing.md)
 
+Placeholders are what MVP renders, and they remain the permanent fallback for an asset that cannot be loaded. Real sprites and models arrive in [E8](./08-asset-preview.md), which replaces the visuals without changing the editing model built here.
+
 ## User stories
 
 ### E3-US1 — In-memory scene

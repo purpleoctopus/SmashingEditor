@@ -13,7 +13,9 @@ Implementation-level breakdown of every epic and user story in [../epics/](../ep
 | E5 — 2.5D authoring conventions | [05-25d-conventions.md](./05-25d-conventions.md) | 9 | |
 | E6 — Asset strings & polish | [06-assets-and-polish.md](./06-assets-and-polish.md) | 12 | |
 | E7 — AOT publishing & verification | [07-aot-publishing.md](./07-aot-publishing.md) | 9 | |
-| Consumer — SuperSmasher.Client | [consumers-supersmasher.md](./consumers-supersmasher.md) | 15 | Reworked: world project, no editor reference |
+| E8 — Real asset preview | [08-asset-preview.md](./08-asset-preview.md) | 14 | Specced |
+| E9 — Asset import & content registration | [09-asset-import.md](./09-asset-import.md) | 11 | Specced |
+| Consumer — SuperSmasher.Client | [consumers-supersmasher.md](./consumers-supersmasher.md) | 17 | Reworked: world project, no editor reference |
 
 ## Task ID scheme
 

@@ -60,10 +60,11 @@ The repo instructions still say .NET 9. Update the framework, add the AOT publis
 
 **Story:** CS-US1 · **Depends on:** CS-T03 · **Size:** S
 
-Class library at `SuperSmasher.Client/SuperSmasher.World/` on the same baseline, referenced by `SuperSmasher.Client`. It holds world data and its types, nothing else — no rendering, no content loading.
+Class library at `SuperSmasher.Client/SuperSmasher.World/` on the same baseline, referenced by `SuperSmasher.Client`. It holds world data and its types, nothing else — no rendering, no content loading, and no `Content.mgcb`. Assets stay in the client's existing pipeline; see [../asset-preview.md](../asset-preview.md).
 
 **Done when**
 - [ ] Client compiles against the World project.
+- [ ] World project builds without invoking MGCB and carries no asset files.
 - [ ] No reference to `SmashingEditor.Core`, `SmashingEditor.WorldCode`, or Roslyn anywhere in the client's dependency graph.
 - [ ] AOT publish stays warning-free apart from the documented MonoGame `IL2104`.
 
@@ -176,6 +177,32 @@ The hard-coded rotating sphere in `Game1.cs` predates authored worlds. Put it be
 **Done when**
 - [ ] Default run renders only world-driven objects.
 - [ ] Demo still reachable via an explicit flag, or deleted deliberately.
+
+## Asset conventions for preview and import
+
+### CS-T16 — Commit a project profile
+
+**Story:** CS-US6 · **Depends on:** CS-T07, E8-T03 · **Size:** S
+
+Add the profile beside the client's world file naming the asset root and `Content/Content.mgcb`, included as `None` so it never compiles into the game. This is what lets the editor preview this game's art without referencing it.
+
+**Done when**
+- [ ] Editor previews the client's assets from a fresh clone, with no per-machine setup.
+- [ ] Profile excluded from compilation and committed to the repo.
+- [ ] `SuperSmasher.World` still contains no assets and no `Content.mgcb`.
+
+---
+
+### CS-T17 — Adopt glTF as the authored model format
+
+**Story:** CS-US6 · **Depends on:** E8-T05 · **Size:** M
+
+Standardise the client's models on glTF 2.0 / GLB and register them in `Content.mgcb` with the importer and processor from the documented table. Confirm MGCB builds the format before converting any real assets — if it cannot, agree a conversion step rather than changing the editor's format.
+
+**Done when**
+- [ ] At least one real model loads in the game and previews in the editor.
+- [ ] Any pipeline scale or axis correction is documented so editor and game agree.
+- [ ] Consequence for preview recorded in [../asset-preview.md](../asset-preview.md).
 
 ## Verification
 

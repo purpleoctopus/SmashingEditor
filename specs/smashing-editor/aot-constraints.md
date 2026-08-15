@@ -101,6 +101,16 @@ Mitigations:
 
 `WarningsNotAsErrors` is used rather than `NoWarn` so the warning stays visible in publish logs. This is the **only** accepted IL warning; our own assemblies must publish clean, and the AOT analyzers enabled by `IsAotCompatible` still fail the build on any IL warning we introduce.
 
+## Asset loading (affects Epics E8, E9)
+
+Preview deliberately loads **source** assets rather than built `.xnb`, and that choice is partly an AOT decision: the content-reader lookup described above is the most fragile part of MonoGame under AOT, and reading a PNG or a glTF file skips it entirely. See [asset-preview.md](./asset-preview.md).
+
+- `Texture2D.FromStream` needs no content pipeline. DesktopGL's image handling is already exercised under AOT by the editor's `--screenshot` path, so decoding is expected to work — confirm it in a published binary rather than assuming.
+- Model loaders must be **managed-only**. A native importer such as Assimp means shipping per-RID native binaries, which conflicts with the single-file AOT story.
+- Any loader that parses JSON (glTF) must use source-generated or manual readers, never reflection-based `JsonSerializer` overloads.
+- If built-content preview is adopted (E8-US6), every content type needs its reader registered at the editor's compile time, and `Model` pulls in more readers than `SpriteFont` did. Expect the same generic-reader-name mismatch, and recover the same mechanical way: the exception names the string to register.
+- `Process.Start` for the optional content build (E9-US5) has no AOT implications — the child process is unrelated to the editor's publish settings.
+
 ## Globalization
 
 `InvariantGlobalization=true` keeps the published binary small and removes ICU. Consequences:
@@ -131,6 +141,7 @@ Before adding any package, confirm it is AOT-safe:
 | `System.Text.Json` | Supported | Source generation required |
 | ImGui bindings (E6) | **Verify** | P/Invoke to native cimgui is usually fine; confirm no reflection-based marshalling before adopting |
 | File dialog library (E4) | **Verify** | Prefer SDL-provided dialogs or a thin P/Invoke wrapper over reflection-heavy toolkits |
+| glTF loader (E8) | **Verify — spike required (E8-T05)** | Format is settled as glTF 2.0/GLB; the library is not. Must be managed-only, and its JSON handling must not use reflection-based `System.Text.Json` overloads. Fallback is a minimal GLB reader over a source-generated context. Assimp-based loaders are rejected: native interop per RID, unmaintained bindings |
 
 Packages that emit IL trim/AOT warnings are rejected unless the warnings can be resolved locally.
 

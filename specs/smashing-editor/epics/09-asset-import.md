@@ -1,0 +1,91 @@
+# Epic E9 — Asset import & content registration
+
+**Priority:** Should  
+**Depends on:** E8 (preview), E4 (file chooser, atomic write discipline)  
+**Outcome:** A **Load model** / **Load sprite** command brings an asset into the world, into the game's asset folder, and into its `Content.mgcb`, so the placed object renders both in the editor and in the running game.  
+**Tasks:** [../tasks/09-asset-import.md](../tasks/09-asset-import.md)
+
+Design, file format details, and the safety rules for editing a content project: [../asset-pipeline-integration.md](../asset-pipeline-integration.md).
+
+Registration is **opt-in per project**: a game that does not use MGCB skips it and every other part of import still works.
+
+## User stories
+
+### E9-US1 — Import an asset into the scene
+
+**As a** level designer  
+**I want** to pick a model or image file and have it appear in the world  
+**So that** adding new content does not mean hand-editing files.
+
+**Acceptance criteria**
+
+- [ ] Command opens the editor's own file chooser (shared with E4) or accepts a dropped file.
+- [ ] Extension classified as sprite or model from the profile's lists; unknown extensions refused with a message.
+- [ ] A new object is created with the derived asset name, placed in view, and selected.
+- [ ] The object previews from the source file immediately (E8).
+- [ ] Import is a single undoable-in-spirit step: a failure part-way leaves no scene object and no partial file.
+
+---
+
+### E9-US2 — Copy the asset into the game's asset folder
+
+**As a** level designer  
+**I want** files from outside the repo brought in  
+**So that** the content build can actually find them.
+
+**Acceptance criteria**
+
+- [ ] A file already under `assetRoot` is registered in place, never duplicated.
+- [ ] A file from elsewhere is copied into a subfolder the author chooses.
+- [ ] An existing file at the destination is never overwritten silently.
+- [ ] Sibling files a model needs (`.bin`, textures referenced by an OBJ/MTL or glTF) are copied alongside it, or the author is told what is missing.
+
+---
+
+### E9-US3 — Register the asset in `Content.mgcb`
+
+**As a** level designer  
+**I want** the editor to add the pipeline entry  
+**So that** the game builds the asset without me editing the content project.
+
+**Acceptance criteria**
+
+- [ ] Entry appended with importer and processor from the documented default table, overridable per extension in the profile.
+- [ ] Everything else in the file is byte-identical afterwards, including global properties and comments.
+- [ ] Already-registered paths report as such; no duplicate `#begin` is ever written (MGCB fails the build on duplicates).
+- [ ] Write is atomic, then re-read and verified.
+- [ ] Unrecognised file structure is refused — import still adds and previews the object, only registration is skipped.
+- [ ] The lines to be added are shown for confirmation before the first write to a given content project.
+
+---
+
+### E9-US4 — Asset name matches what the game loads
+
+**As a** level designer  
+**I want** the `asset` string to be exactly what `Content.Load` expects  
+**So that** the game finds the asset with no translation layer.
+
+**Acceptance criteria**
+
+- [ ] Name is the path relative to `assetRoot`, forward slashes, extension dropped.
+- [ ] Convention documented in [../data-model.md](../data-model.md) and honoured by the reference consumer.
+- [ ] The world file stores that string unchanged; `asset` stays opaque to the format.
+
+---
+
+### E9-US5 — Build content on demand
+
+**As a** level designer  
+**I want** to run the content build from the editor  
+**So that** the game is immediately runnable after an import.
+
+**Acceptance criteria**
+
+- [ ] Explicit command only; never triggered automatically by an import.
+- [ ] Runs the game's content build as a child process and streams its output into the editor log.
+- [ ] Missing tool manifest or SDK is reported as such, not as an opaque failure.
+- [ ] Editor stays responsive while it runs, and a failed build changes nothing in the scene.
+
+## Definition of done (epic)
+
+Importing a model into a game with a configured profile produces: the file in the asset folder, one new `Content.mgcb` entry, a placed object previewing its real geometry, and a game that renders the same object after a content build — with the content project otherwise untouched.

@@ -14,7 +14,8 @@ All projects — editor, core library, and consumers — target **.NET 10 (`net1
 | **Generic scene format** | The world-code subset and the JSON schema are both game-agnostic; `asset` paths are opaque strings interpreted by each consumer. |
 | **Portable folder** | Everything needed to build the editor lives under `SmashingEditor/` and can move to its own repository later. |
 | **Zero consumer dependency** | A game using world code references nothing from SmashingEditor; the editor edits a source file by path. Referencing `SmashingEditor.Core` is opt-in, only for reading `.scene.json`. |
-| **Editor never reformats** | Writing into a game's source file must preserve everything the editor did not change, and refuse files it cannot round-trip. |
+| **Editor never reformats** | Writing into a game's source file must preserve everything the editor did not change, and refuse files it cannot round-trip. The same rule applies to a game's `Content.mgcb`. |
+| **Assets by path, not by reference** | Preview and import read a game's assets through a per-project profile the user configures. No profile still means a working editor. |
 | **AOT-clean core** | `SmashingEditor.Core` ships zero trim/AOT warnings so any consumer can publish Native AOT without extra work. |
 
 ## Repository layout
@@ -28,6 +29,8 @@ SuperSmasher2.5D/
 │   ├── README.md
 │   ├── samples/                  # *.scene.json fixtures
 │   ├── SmashingEditor.Core/      # Scene model + JSON (no MonoGame)
+│   ├── SmashingEditor.WorldCode/ # C# world file read/write (Roslyn lives here)
+│   ├── SmashingEditor.Assets/    # Asset resolution, loaders, Content.mgcb (E8/E9)
 │   ├── SmashingEditor.App/       # MonoGame DesktopGL editor executable
 │   └── SmashingEditor.AotProbe/  # Console harness for the AOT smoke test
 ├── SuperSmasher.Client/          # First consumer (separate track)
@@ -46,7 +49,7 @@ SuperSmasher2.5D/
 ## SmashingEditor non-goals (MVP)
 
 - Unity-style gizmos, undo/redo, prefabs.
-- Binding to one game’s Content Pipeline or asset catalog.
+- **Compile-time** binding to one game’s Content Pipeline. Asset preview (E8) and `Content.mgcb` registration (E9) integrate with a game's assets by *configured path*, so the editor still references no game assembly and still runs with no project profile at all. MVP itself renders placeholders; real assets arrive in E8.
 - In-editor play mode or physics.
 - Runtime plugin/extension loading (incompatible with AOT).
 
@@ -61,6 +64,8 @@ SuperSmasher2.5D/
 | E5 | [2.5D authoring conventions](./epics/05-25d-conventions.md) | Should | Layers, camera presets, billboards | [9](./tasks/05-25d-conventions.md) |
 | E6 | [Asset strings & polish](./epics/06-assets-and-polish.md) | Could | Asset field UX, property panel | [12](./tasks/06-assets-and-polish.md) |
 | E7 | [AOT publishing & verification](./epics/07-aot-publishing.md) | MVP | Publish pipeline, warning gate | [9](./tasks/07-aot-publishing.md) |
+| E8 | [Real asset preview](./epics/08-asset-preview.md) | Should | Load and render the game's actual sprites and models | [14](./tasks/08-asset-preview.md) |
+| E9 | [Asset import & content registration](./epics/09-asset-import.md) | Should | Load-model command, copy into content, `Content.mgcb` entry | [11](./tasks/09-asset-import.md) |
 
 Implementation-level breakdown for every story lives in [tasks/](./tasks/README.md).
 
@@ -80,9 +85,11 @@ flowchart LR
   E4 --> E7
   E7 --> E5
   E5 --> E6
+  E4 --> E8
+  E8 --> E9
 ```
 
-Build **E1 → E4** for a usable standalone editor, then **E7** to lock in AOT publishing. E5–E6 improve 2.5D workflows. SuperSmasher integration can start after E1 (Core exists) and is validated after E4.
+Build **E1 → E4** for a usable standalone editor, then **E7** to lock in AOT publishing. E5–E6 improve 2.5D workflows. **E8 → E9** turn the editor from a layout tool into one that shows and imports real art; both follow E4 because they need a world opened by path and E4's atomic-write discipline. E8 also settles the sprite sizing rule that E5 documents. SuperSmasher integration can start after E1 (Core exists) and is validated after E4.
 
 E7 sits at the end as a *gate*, but its publish smoke test should be run opportunistically from E2 onward — AOT breakage is much cheaper to find early than after E4.
 
@@ -95,11 +102,14 @@ E7 sits at the end as a *gate*, but its publish smoke test should be run opportu
 | Location | author's choice inside the game's project | author's choice |
 | Samples | `SmashingEditor/samples/world/` | `SmashingEditor/samples/*.scene.json` |
 
+A `GameName.World` project holds world files and their types only — **no `Content.mgcb` and no assets.** Assets stay in the game's existing content project, which is what the editor previews from (E8) and appends entries to (E9); the project the editor rewrites contains nothing but data and compiles without a content build.
+
 ## Related docs
 
 - [Architecture](./architecture.md)
 - [World code format](./world-code-format.md) · [Roslyn AOT spike](./spikes/roslyn-aot.md)
 - [Data model](./data-model.md)
+- [Asset preview](./asset-preview.md) · [Asset import & pipeline integration](./asset-pipeline-integration.md)
 - [.NET 10 & Native AOT constraints](./aot-constraints.md)
 - [Tasks](./tasks/README.md)
 - [Backlog](./backlog.md)

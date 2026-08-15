@@ -70,6 +70,23 @@ The client shares the platform baseline: **`net10.0` + Native AOT**, per [aot-co
 - [ ] Any content type failing under AOT registered via `ContentTypeReaderManager.AddTypeCreator(...)` in the `Game1` constructor.
 - [ ] Empty `Asset` uses placeholder mesh/sprite matching editor visuals.
 - [ ] Mapping logic stays in Client, not in SmashingEditor and not in the World project.
+- [ ] `Asset` strings follow the content-relative naming convention in [../data-model.md](../data-model.md), so no translation table is needed.
+- [ ] Sprite sizing applies the **same rule** the editor uses (decided in E8-T01) — a mismatch misplaces every sprite.
+
+---
+
+### CS-US6 — Agree on the asset conventions the editor previews
+
+**As a** developer  
+**I want** the client's assets laid out the way the editor expects  
+**So that** preview and import work against this game without editor changes.
+
+**Acceptance criteria**
+
+- [ ] Models authored as glTF 2.0 / GLB, and MGCB confirmed able to build that format on MonoGame 3.8.5.1 — otherwise the game cannot load what the editor previews ([../asset-preview.md](../asset-preview.md)).
+- [ ] A project profile committed beside the world file, naming the asset root and `Content/Content.mgcb`, and excluded from compilation.
+- [ ] `Content.mgcb` stays in `SuperSmasher.Client`, not in `SuperSmasher.World` — the World project holds no assets.
+- [ ] Entries the editor appends (E9) are reviewed in `git diff` like any other change.
 
 ---
 

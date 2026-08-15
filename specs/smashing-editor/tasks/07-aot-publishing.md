@@ -60,9 +60,12 @@ Confirm `TreatWarningsAsErrors` is in force for every project and that publish l
 
 Document the sequence in `SmashingEditor/README.md`: publish, launch, open the `samples/world/` world file, move an object, save, reopen, confirm the change persisted and that `git diff` shows only the edited object's lines. Keep it short enough that running it is never skipped.
 
+From E8 onward the sample must include a real texture and model, since image decoding and any model loader are exactly the kind of dependency that works under `dotnet run` and fails in a published binary.
+
 **Done when**
 - [ ] Procedure documented as numbered steps with expected results.
 - [ ] Runnable by someone who has not read the specs.
+- [ ] Covers loading a real sprite and model once E8 lands.
 
 ---
 

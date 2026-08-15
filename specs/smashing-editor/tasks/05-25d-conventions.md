@@ -109,6 +109,8 @@ Add quick actions to snap the selection's Y to ground, ground + 0.01, and ground
 
 Write the authoring rules consumers must honour into [../data-model.md](../data-model.md): sprite sort order, billboard default, ground offset conventions, and how `settings.camera` should be interpreted.
 
+Reference the **sprite sizing** rule decided in [E8-T01](./08-asset-preview.md) rather than restating it — one definition, in [../data-model.md](../data-model.md).
+
 **Done when**
 - [ ] Each rule stated unambiguously enough for a consumer to implement without reading editor code.
 - [ ] Consumer spec links to the section.

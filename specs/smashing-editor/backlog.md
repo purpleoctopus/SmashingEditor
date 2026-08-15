@@ -20,16 +20,22 @@ Future work for the **standalone editor**. SuperSmasher-specific items live in [
 - macOS (`osx-arm64`) AOT publish target
 - Binary size / startup-time budget tracked per release
 
-## Project profiles (optional)
+## Project profiles
 
-- `.smashing-project.json` beside a game repo: default asset root hint, camera preset labels, tag vocabulary
-- Editor loads profile when user opens a folder — still no hard reference to a specific game assembly
+Promoted to [Epic E8](./epics/08-asset-preview.md) — the profile carries asset roots, extensions, and the content project path. Still open here:
+
+- Camera preset labels and tag vocabulary in the same profile
+- Editor loads a profile when opening a folder rather than a single file
 
 ## Assets
 
-- Asset manifest file (user-provided JSON list) for picker dropdown
-- Thumbnail previews from folder scan
-- Drag-from-list into viewport
+Preview and import are now [E8](./epics/08-asset-preview.md) and [E9](./epics/09-asset-import.md). Still backlog:
+
+- Asset browser panel with thumbnails from an asset-root scan, superseding the E6-US2 manifest
+- Drag-from-browser into the viewport
+- Hot reload: re-resolve a preview when its file changes on disk
+- Material and animation preview (explicitly out of E8's scope)
+- Removing or renaming a `Content.mgcb` entry, not just appending one
 
 ## Quality
 

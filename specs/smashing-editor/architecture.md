@@ -22,6 +22,13 @@ SmashingEditor/
 │   ├── WorldCodeWriter.cs          # SceneData      -> edits applied in place
 │   ├── WorldFileLayout.cs          # Type names and member nodes discovered per file
 │   └── SmashingEditor.WorldCode.csproj
+├── SmashingEditor.Assets/          # net10.0 class library; MonoGame + asset loaders (E8/E9)
+│   ├── ProjectProfile.cs           # Asset roots, extensions, pixels-per-unit
+│   ├── AssetResolver.cs            # Opaque asset string -> file on disk
+│   ├── TextureLoader.cs            # PNG/JPEG via Texture2D.FromStream
+│   ├── ModelLoader.cs              # Source geometry (format decided in E8-T05)
+│   ├── ContentProjectFile.cs       # Content.mgcb read/append (E9)
+│   └── SmashingEditor.Assets.csproj
 └── SmashingEditor.App/             # net10.0 MonoGame DesktopGL WinExe, PublishAot
     ├── EditorGame.cs
     ├── Viewport/                   # Camera, grid, picking
@@ -55,19 +62,21 @@ Every project targets **`net10.0`**. `Directory.Build.props` at the solution roo
 
 ```
 SmashingEditor.App       ──►  SmashingEditor.WorldCode  ──►  SmashingEditor.Core
+SmashingEditor.App       ──►  SmashingEditor.Assets     ──►  SmashingEditor.Core
 SmashingEditor.App       ──►  SmashingEditor.Core
 SmashingEditor.WorldCode ──►  Microsoft.CodeAnalysis.CSharp
+SmashingEditor.Assets    ──►  MonoGame.Framework.DesktopGL (+ a model loader, pending E8-T05)
 SmashingEditor.Core      ──►  (BCL only)
 ```
 
-Roslyn is confined to `SmashingEditor.WorldCode` so that Core stays dependency-free and cheap to reference. Consumers of the world-code workflow reference **nothing**:
+Heavy or risky dependencies are each confined to one project: Roslyn to `WorldCode`, MonoGame and asset loaders to `Assets`. Core stays dependency-free and cheap to reference. Consumers of the world-code workflow reference **nothing**:
 
 ```
 SuperSmasher.Client  ──►  (nothing from SmashingEditor)   # world data is its own compiled C#
 FutureGame.Client    ──►  SmashingEditor.Core             # only if it prefers loading .scene.json
 ```
 
-The editor never references a consumer project. It reads and writes a consumer's *source file* by path, which is not a build-time dependency in either direction.
+The editor never references a consumer project. It reads and writes a consumer's *source file* by path, which is not a build-time dependency in either direction. The same holds for assets: the editor loads a game's source art and may append entries to its `Content.mgcb`, both by configured path — coupling to a file format, never to a game assembly ([asset-pipeline-integration.md](./asset-pipeline-integration.md)).
 
 ## Extraction path
 
@@ -86,7 +95,7 @@ Because Core is AOT-clean and depends only on the BCL, a consumer can be `net10.
 - **World space:** right-handed, Y-up (MonoGame default).
 - **Ground plane:** `settings.groundY` (default `0`).
 - **Mesh objects:** full position, Euler rotation, scale.
-- **Sprite objects:** world-space transform; preview mode configurable in E5.
+- **Sprite objects:** world-space transform; preview mode configurable in E5. On-screen size follows the single rule decided in E8-T01 and documented in [data-model.md](./data-model.md).
 
 Camera presets in the editor are **authoring aids**. Consumers define their own runtime camera; optional `settings.camera` in JSON can document intended gameplay view (see [data-model.md](./data-model.md)).
 
@@ -118,6 +127,8 @@ Because both map to `SceneData`, scene editing and rendering never know which fo
 | UI (MVP) | Keyboard shortcuts + on-screen overlay | No extra UI framework, nothing reflection-based |
 | UI (later) | ImGui bindings, pending AOT check | Property panels without WPF |
 | World storage | C# source, edited via Roslyn syntax APIs | Compile-checked world data; consumers reference nothing ([spike](./spikes/roslyn-aot.md)) |
+| Asset preview | Source assets, not built `.xnb` | Works on a fresh clone, no MonoGame version coupling, avoids the AOT content-reader problem ([design](./asset-preview.md)) |
+| Content registration | Text append to `Content.mgcb` | No MSBuild or MGCB API needed; same preserve-and-verify discipline as world files |
 | Serialization | `System.Text.Json` source generation | Zero extra deps, AOT-safe |
 | Picking (MVP) | Ray vs ground plane + nearest hit radius | Simple, game-agnostic |
 

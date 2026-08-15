@@ -71,7 +71,7 @@ Bind a key (document it in the overlay) that adds a `kind: mesh` object at the g
 
 **Story:** E3-US3 · **Depends on:** E3-T04 · **Size:** M
 
-Extend the placeholder renderer with a vertical unit quad for sprites, oriented to face the camera (billboard) by default. Keep the billboard maths in one place — E5 makes it configurable.
+Extend the placeholder renderer with a vertical unit quad for sprites, oriented to face the camera (billboard) by default. Keep the billboard maths in one place — E5 makes it configurable, and E8 may draw a real texture on this quad.
 
 **Done when**
 - [ ] Sprite placeholders visually distinct from mesh cubes.

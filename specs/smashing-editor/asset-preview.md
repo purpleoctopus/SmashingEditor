@@ -1,0 +1,89 @@
+# Asset preview
+
+The editor renders a world's **real sprites and models**, not placeholders. Placeholders remain only as the fallback for an asset that is missing, unresolvable, or in a format the editor cannot read.
+
+Scheduled as [Epic E8](./epics/08-asset-preview.md). Importing new assets and registering them with a game's content pipeline is the companion epic, [E9](./epics/09-asset-import.md) — design in [asset-pipeline-integration.md](./asset-pipeline-integration.md).
+
+## Source-first, with a fidelity caveat
+
+Two things could be loaded: the **source asset** an artist produced (`crate.png`, `crate.gltf`) or the **built `.xnb`** the game's MGCB produces from it. The editor loads sources by default:
+
+- No dependency on the game having been built, so a fresh clone previews immediately.
+- No MonoGame version coupling between editor and game, and no `.xnb` format drift.
+- No AOT content-reader problem — the fragile part of MonoGame under AOT is exactly the reader lookup this avoids ([aot-constraints.md](./aot-constraints.md)).
+- Assets appear the moment they are saved, without a content build.
+
+The cost is that **preview is a close approximation, not a pixel-exact match**, because the pipeline transforms assets on the way to `.xnb`. The known differences are worth naming, since each one produces a specific visual mismatch:
+
+| Pipeline behaviour | Effect if the editor ignores it | Editor's obligation |
+|---|---|---|
+| `TextureProcessor` premultiplies alpha by default | Transparent edges look brighter or haloed | Premultiply after decoding, matching the default |
+| Textures may be resized to power-of-two or compressed (DXT) | Slight blur or colour banding in game, not in editor | Accept; document as expected |
+| `ModelProcessor` may apply a scale or generate tangent frames | Model appears at a different size than in game | Read the pipeline scale from the content project when present |
+| Exporter axis conventions (Z-up vs Y-up) | Model lies on its side | Detect nothing automatically; surface a rotation control and document it |
+| Materials, custom shaders, effects | Editor shows flat lit geometry | Out of scope — preview uses `BasicEffect` only |
+
+An author verifies once against the running game rather than trusting the editor for final appearance. That trade is deliberate: layout fidelity is what the editor is for, and it buys a preview that always works.
+
+For final-fidelity checks there is an optional built-content path, kept as a strictly secondary mode — see [Loading built content](#loading-built-content).
+
+## Sprites
+
+`Texture2D.FromStream` decodes PNG and JPEG with no content pipeline involved. DesktopGL's image path is already exercised under Native AOT by the `--screenshot` mode's `SaveAsPng`, so decoding is expected to work — confirm it in a published binary before relying on it, since that is inference rather than measurement.
+
+**Sizing.** A real texture forces a decision the placeholder quad hides: does a sprite's on-screen size come from its transform `Scale`, or from the image's pixel dimensions at a pixels-per-unit ratio? The rule is decided in E8-T01 and written into [data-model.md](./data-model.md), because **the editor and every consumer must apply the same one** or authored layouts will not match at runtime. Whichever is chosen, non-square art must not silently distort.
+
+## Models
+
+MonoGame has no runtime model importer, so the editor needs a loader it owns.
+
+**Decided: glTF 2.0 / GLB is the authored format.** It is self-contained, widely exported, and its JSON-plus-binary structure is something we can parse ourselves if a library proves unsuitable. FBX is rejected as a source format: the pipeline reads it through native Assimp, which is a poor AOT dependency, so an FBX project could only ever preview through built content.
+
+What remains open is the **loader**, not the format (E8-T05):
+
+| Option | Verdict |
+|---|---|
+| Managed glTF library (e.g. SharpGLTF) | Preferred if it publishes AOT-clean. Spike it the way Roslyn was spiked. |
+| Hand-written minimal GLB reader | Viable fallback: parse the JSON chunk through a source-generated context and read vertex data from the binary chunk as spans. Positions, indices, normals, UVs, and a diffuse texture only. |
+| OBJ | Optional extra later; not needed once glTF works. |
+
+There is one **risk on the game's side**, not the editor's: MGCB must also be able to *build* glTF for the consumer to load it at runtime. Its Assimp-based importer is expected to handle glTF 2.0, but that has to be verified on MonoGame 3.8.5.1 early — if the pipeline cannot build the format the editor reads, the choice collapses and the project needs a conversion step.
+
+Loaded geometry renders with `BasicEffect` and a fixed light rig. The editor reads positions, indices, normals, and a diffuse texture — not materials, animation, skinning, or morph targets.
+
+## Loading built content
+
+Optional secondary mode for authors who need to see exactly what the game sees, and the only route for FBX. It works because the editor is itself MonoGame and can read `.xnb` the game already built, but the constraints do not go away:
+
+- The game must be built first; stale output silently shows stale art.
+- MonoGame versions must match between editor and game, and the content profile must be DesktopGL.
+- Under Native AOT the editor can only load content types whose readers exist at **its own** compile time. `Texture2D`, `SpriteFont`, and `Model` can be registered; any custom content type a game invents is permanently unloadable. Expect the same generic-reader-name problem documented for `ListReader<char>` in [aot-constraints.md](./aot-constraints.md), and budget for `Model` pulling in more readers than a font did.
+
+## Resolution and configuration
+
+Preview needs to know where assets live. That is editor-side configuration, so it lives in a profile committed alongside the game but **not compiled** into it, so teammates opening the same world get the same preview:
+
+```json
+{
+  "assetRoot": "SuperSmasher.Client/Content",
+  "contentProject": "SuperSmasher.Client/Content/Content.mgcb",
+  "builtContentRoot": "SuperSmasher.Client/bin/Debug/net10.0/Content",
+  "spriteExtensions": [".png", ".jpg"],
+  "modelExtensions": [".gltf", ".glb", ".obj"],
+  "pixelsPerUnit": 100,
+  "preferBuiltContent": false
+}
+```
+
+Paths resolve relative to the profile file, so it is machine-independent. Every field is optional; an absent profile means placeholders and a message saying why. It is read through the source-generated JSON context like all other JSON the editor touches.
+
+An `Asset` string resolves as `<assetRoot>/<asset>.<ext>`, probing the configured extensions in order — the same name the game passes to `Content.Load`, which is why the convention is documented in [data-model.md](./data-model.md). `Asset` itself stays **opaque in the scene model and the world file**: resolution is a convention layered on top, never baked into the format.
+
+## Rules
+
+1. **Preview never affects what is saved.** Rendering is downstream of the scene model; no preview code path writes to it. A world saved with every asset missing must produce a byte-identical file to one saved with them all present.
+2. **Every failure degrades to a placeholder** plus a one-line reason in the overlay. No crash, no modal, and each failure reported once per asset rather than every frame.
+3. **Loading never blocks the frame.** A large texture or mesh loads off the update path; the object shows a placeholder until it is ready.
+4. **The editor compiles nothing and loads no game assembly.** Unchanged and non-negotiable under AOT.
+5. **Assets are cached by resolved path**, shared between objects referencing the same asset, disposed when the world closes, and capped with a documented eviction rule.
+6. **Resolution cannot escape the asset root.** Paths come from a file the editor did not write, so `..` traversal is refused.

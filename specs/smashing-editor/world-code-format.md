@@ -126,6 +126,8 @@ The editor scaffolds this file once when creating a new world and never touches 
 
 Type names are read from the file being opened, so a project may rename `WorldObject` or the kind enum. For new files the names above are the defaults.
 
+A world project contains these types and its world files, and nothing else — in particular **no `Content.mgcb` and no assets.** `Asset` stays an opaque string that the consuming game resolves through its own content pipeline; the editor draws a labelled placeholder for it. Optionally rendering the real art is designed in [asset-preview.md](./asset-preview.md) and does not change this format.
+
 ## Relationship to `SmashingEditor.Core`
 
 Core's `SceneData` remains the editor's **in-memory** model. The world file is parsed into `SceneData` and written back from it, so scene editing, validation, and rendering are unaffected by the change of storage format.
