@@ -12,9 +12,10 @@ Product specs live in [`../specs/smashing-editor/`](../specs/smashing-editor/REA
 |------|-------|
 | E1 — Core library & standalone solution | Done |
 | E2 — Editor shell & viewport | Done |
-| E3–E7 | Not started |
+| E3 — Scene editing | Done |
+| E4–E7 | Not started |
 
-The editor window opens with an orbit camera over a reference grid. Placing and editing objects arrives in E3; opening and saving scene files in E4.
+The editor window opens with an orbit camera over a reference grid. Place mesh and sprite placeholders, select, nudge, and delete them in memory. Opening and saving world files arrives in E4.
 
 ## Requirements
 
@@ -42,6 +43,7 @@ Run from this folder.
 | Build | `dotnet build SmashingEditor.sln` |
 | Run the editor | `dotnet run --project SmashingEditor.App` |
 | Capture one frame and exit | `dotnet run --project SmashingEditor.App -- --screenshot frame.png` |
+| Capture a demo scene (mesh + sprite) | `dotnet run --project SmashingEditor.App -- --demo --screenshot frame.png` |
 | Self-test (JIT) | `dotnet run --project SmashingEditor.AotProbe -- --selftest` |
 | Round-trip a scene | `dotnet run --project SmashingEditor.AotProbe -- samples/empty.scene.json` |
 | Regenerate blank sample | `dotnet run --project SmashingEditor.AotProbe -- --write-empty samples/empty.scene.json` |
@@ -53,12 +55,20 @@ Native AOT **cannot cross-compile**: publish `win-x64` on Windows and `linux-x64
 
 | Input | Action |
 |-------|--------|
+| `1` / `2` | Place a mesh cube / sprite quad on the ground under the cursor |
+| Left click | Select the nearest object under the cursor, or clear selection if the click hits nothing |
+| Left drag on RGB arrows | Move the selection along that world axis |
+| `Tab` / `Shift+Tab` | Cycle selection forward / back |
+| Arrow keys | Nudge selection on world X/Z; `Shift` for 0.1 steps |
+| `Ctrl+Up` / `Ctrl+Down` | Nudge selection on Y |
+| `Enter` or `/` | Open the command line (`pos x y z` sets the selection's position) |
+| `Delete` | Remove the selected object |
 | Right mouse drag | Orbit around the camera target |
 | Middle mouse drag | Pan the target across the view plane |
 | Mouse wheel | Zoom (clamped to 1.5–150 units) |
-| `Esc` | Quit |
+| `Esc` | Cancel the command line if it is open; otherwise quit |
 
-Orbit and pan are proportional to mouse displacement, so a given drag produces the same movement at any frame rate.
+Orbit and pan are proportional to mouse displacement, so a given drag produces the same movement at any frame rate. Placement, nudge, and delete all go through `EditorSceneState`, which is what E4 will use to know the scene is dirty.
 
 ## AOT smoke test
 

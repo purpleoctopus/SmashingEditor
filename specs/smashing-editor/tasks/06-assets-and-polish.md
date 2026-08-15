@@ -83,26 +83,17 @@ Scale the selection wireframe to the object's actual bounds instead of a fixed-s
 
 ---
 
-### E6-T09 — Axis helper lines
+### E6-T09 — Axis helper lines — **superseded by [E3-T16](./03-scene-editing.md)**
+
+E3 now draws a draggable RGB translate gizmo on the selection. A second set of non-interactive axis lines would duplicate it. ID kept as a pointer.
 
 **Story:** E6-US4 · **Depends on:** E6-T08 · **Size:** S
 
-Draw short colour-coded X/Y/Z lines at the selection origin as an orientation aid. This is deliberately not a draggable gizmo — dragging stays out of scope.
-
-**Done when**
-- [ ] Axis lines drawn with conventional colours and consistent screen-space length.
-
 ---
 
-### E6-T10 — Click empty space to deselect
+### E6-T10 — Click empty space to deselect — **moved to [E3-T19](./03-scene-editing.md)**
 
-**Story:** E6-US4 · **Depends on:** E3-T08 · **Size:** S
-
-A left-click that hits no object clears the selection, distinguished from a camera drag by a small movement threshold so an accidental drag does not deselect.
-
-**Done when**
-- [ ] Clicking empty space clears selection.
-- [ ] Camera drags do not clear selection.
+Clearing selection on an empty click is part of being able to use the translate gizmo, so it moved into E3. ID kept as a pointer.
 
 ## Preferences
 

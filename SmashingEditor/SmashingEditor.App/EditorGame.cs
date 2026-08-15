@@ -17,29 +17,44 @@ public sealed class EditorGame : Game
     private const float OrbitRadiansPerPixel = 0.007f;
 
     private const int WheelUnitsPerNotch = 120;
+    private const float CoarseNudge = 1f;
+    private const float FineNudge = 0.1f;
 
     private readonly GraphicsDeviceManager _graphics;
     private readonly EditorCamera _camera = new();
+    private readonly EditorSceneState _scene = EditorSceneState.CreateUntitled();
+    private readonly CommandPrompt _command = new();
     private readonly List<string> _statusLines = [];
 
     private SpriteBatch _spriteBatch = null!;
     private GridRenderer _grid = null!;
+    private PlaceholderRenderer _placeholders = null!;
+    private TranslateGizmo _gizmo = null!;
     private StatusOverlay _overlay = null!;
 
-    // Replaced by an editable scene state object in E3; file tracking arrives with saving in E4.
-    private readonly SceneData _scene = SceneData.CreateEmpty("untitled");
     private readonly string? _screenshotPath;
+    private Vector3 _gizmoDragOrigin;
 
     private MouseState _previousMouse;
+    private KeyboardState _previousKeyboard;
     private int _framesDrawn;
 
     /// <param name="screenshotPath">
     /// When set, the editor saves one rendered frame to this path and exits. Rendering bugs are
     /// otherwise invisible to automation, including the AOT publish smoke test.
     /// </param>
-    public EditorGame(string? screenshotPath = null)
+    /// <param name="demoScene">
+    /// Places one mesh and one sprite so a screenshot can verify placeholder rendering without input.
+    /// </param>
+    public EditorGame(string? screenshotPath = null, bool demoScene = false)
     {
         _screenshotPath = screenshotPath;
+
+        if (demoScene)
+        {
+            _scene.Place(SceneObjectKind.Mesh, new Vector3Data(0f, 0f, 0f));
+            _scene.Place(SceneObjectKind.Sprite, new Vector3Data(2f, 0f, 0f));
+        }
 
         RegisterContentTypeReaders();
 
@@ -57,6 +72,7 @@ public sealed class EditorGame : Game
     {
         Window.Title = "SmashingEditor";
         Window.AllowUserResizing = true;
+        Window.TextInput += OnTextInput;
 
         base.Initialize();
     }
@@ -65,24 +81,40 @@ public sealed class EditorGame : Game
     {
         _spriteBatch = new SpriteBatch(GraphicsDevice);
         _grid = new GridRenderer(GraphicsDevice);
+        _placeholders = new PlaceholderRenderer(GraphicsDevice);
+        _gizmo = new TranslateGizmo(GraphicsDevice);
         _overlay = new StatusOverlay(GraphicsDevice, Content.Load<SpriteFont>("EditorFont"));
     }
 
     protected override void Update(GameTime gameTime)
     {
+        KeyboardState keyboard = Keyboard.GetState();
         MouseState mouse = Mouse.GetState();
 
-        if (Keyboard.GetState().IsKeyDown(Keys.Escape))
+        if (_command.IsOpen)
         {
-            Exit();
+            UpdateCommand(keyboard);
+            if (IsActive)
+            {
+                UpdateCamera(mouse);
+            }
         }
-
-        if (IsActive)
+        else
         {
-            UpdateCamera(mouse);
+            if (keyboard.IsKeyDown(Keys.Escape))
+            {
+                Exit();
+            }
+
+            if (IsActive)
+            {
+                UpdateCamera(mouse);
+                UpdateEditing(keyboard, mouse);
+            }
         }
 
         _previousMouse = mouse;
+        _previousKeyboard = keyboard;
 
         base.Update(gameTime);
     }
@@ -103,6 +135,9 @@ public sealed class EditorGame : Game
 
     protected override void UnloadContent()
     {
+        Window.TextInput -= OnTextInput;
+        _gizmo.Dispose();
+        _placeholders.Dispose();
         _grid.Dispose();
         _overlay.Dispose();
         _spriteBatch.Dispose();
@@ -134,6 +169,23 @@ public sealed class EditorGame : Game
         Matrix projection = _camera.GetProjection(GraphicsDevice.Viewport.AspectRatio);
 
         _grid.Draw(GraphicsDevice, view, projection, _scene.Settings.GroundY);
+        _placeholders.Draw(
+            GraphicsDevice,
+            _scene.Objects,
+            _scene.SelectedId,
+            _camera.Position,
+            view,
+            projection);
+
+        if (_scene.SelectedObject is SceneObject selected)
+        {
+            _gizmo.Draw(
+                GraphicsDevice,
+                ObjectTransform.ToXna(selected.Transform.Position),
+                _camera.Position,
+                view,
+                projection);
+        }
 
         BuildStatusLines();
         _overlay.Draw(_spriteBatch, _statusLines);
@@ -180,14 +232,260 @@ public sealed class EditorGame : Game
         }
     }
 
+    private void UpdateEditing(KeyboardState keyboard, MouseState mouse)
+    {
+        if (Pressed(keyboard, Keys.Enter) || Pressed(keyboard, Keys.OemQuestion))
+        {
+            _command.Open();
+            return;
+        }
+
+        if (Pressed(keyboard, Keys.D1) || Pressed(keyboard, Keys.NumPad1))
+        {
+            TryPlace(SceneObjectKind.Mesh, mouse);
+        }
+
+        if (Pressed(keyboard, Keys.D2) || Pressed(keyboard, Keys.NumPad2))
+        {
+            TryPlace(SceneObjectKind.Sprite, mouse);
+        }
+
+        if (Pressed(keyboard, Keys.Delete))
+        {
+            _gizmo.EndDrag();
+            _scene.RemoveSelected();
+        }
+
+        if (Pressed(keyboard, Keys.Tab))
+        {
+            _gizmo.EndDrag();
+            bool reverse = keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
+            _scene.CycleSelection(reverse ? -1 : 1);
+        }
+
+        UpdateGizmo(mouse);
+
+        if (_gizmo.Dragging == GizmoAxis.None)
+        {
+            UpdateNudge(keyboard);
+            if (_gizmo.Hovered == GizmoAxis.None)
+            {
+                UpdateClickSelect(mouse);
+            }
+        }
+    }
+
+    private void UpdateCommand(KeyboardState keyboard)
+    {
+        if (Pressed(keyboard, Keys.Escape))
+        {
+            _command.Cancel();
+            return;
+        }
+
+        if (Pressed(keyboard, Keys.Enter))
+        {
+            string? text = _command.Submit();
+            if (text is not null)
+            {
+                _command.Feedback = EditorCommands.Execute(text, _scene);
+            }
+
+            return;
+        }
+
+        if (Pressed(keyboard, Keys.Back))
+        {
+            _command.Backspace();
+        }
+    }
+
+    private void OnTextInput(object? sender, TextInputEventArgs e)
+    {
+        if (!_command.IsOpen)
+        {
+            return;
+        }
+
+        char c = e.Character;
+        if (char.IsControl(c))
+        {
+            return;
+        }
+
+        // Opening with `/` can also deliver that character; keep the prompt empty until the user types.
+        if (_command.Text.Length == 0 && c is '/' or '?')
+        {
+            return;
+        }
+
+        _command.Append(c);
+    }
+
+    private void TryPlace(SceneObjectKind kind, MouseState mouse)
+    {
+        Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), GraphicsDevice.Viewport);
+        if (!GroundPicker.TryHit(ray, _scene.Settings.GroundY, out Vector3 hit))
+        {
+            _command.Feedback = "no ground under cursor";
+            return;
+        }
+
+        _scene.Place(kind, ObjectTransform.FromXna(hit));
+        _gizmo.EndDrag();
+        _command.Feedback = null;
+    }
+
+    private void UpdateGizmo(MouseState mouse)
+    {
+        SceneObject? selected = _scene.SelectedObject;
+        if (selected is null)
+        {
+            _gizmo.EndDrag();
+            _gizmo.SetHover(GizmoAxis.None);
+            return;
+        }
+
+        Vector3 origin = ObjectTransform.ToXna(selected.Transform.Position);
+        Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), GraphicsDevice.Viewport);
+
+        if (_gizmo.Dragging != GizmoAxis.None)
+        {
+            if (mouse.LeftButton == ButtonState.Released)
+            {
+                _gizmo.EndDrag();
+                return;
+            }
+
+            if (_gizmo.TryContinueDrag(ray, _gizmoDragOrigin, out Vector3 position))
+            {
+                _scene.TrySetSelectedPosition(ObjectTransform.FromXna(position));
+            }
+
+            return;
+        }
+
+        _gizmo.SetHover(_gizmo.HitTest(ray, origin, _camera.Position));
+
+        if (mouse.LeftButton != ButtonState.Pressed || _previousMouse.LeftButton != ButtonState.Released)
+        {
+            return;
+        }
+
+        if (_gizmo.TryBeginDrag(ray, origin, _camera.Position, out float axisParameter))
+        {
+            _gizmoDragOrigin = origin;
+            _gizmo.CaptureDragParameter(axisParameter);
+        }
+    }
+
+    private void UpdateNudge(KeyboardState keyboard)
+    {
+        bool shift = keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
+        bool ctrl = keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl);
+        float step = shift ? FineNudge : CoarseNudge;
+
+        if (ctrl)
+        {
+            if (Pressed(keyboard, Keys.Up))
+            {
+                _scene.TryNudgeSelected(0f, step, 0f);
+            }
+
+            if (Pressed(keyboard, Keys.Down))
+            {
+                _scene.TryNudgeSelected(0f, -step, 0f);
+            }
+
+            return;
+        }
+
+        if (Pressed(keyboard, Keys.Left))
+        {
+            _scene.TryNudgeSelected(-step, 0f, 0f);
+        }
+
+        if (Pressed(keyboard, Keys.Right))
+        {
+            _scene.TryNudgeSelected(step, 0f, 0f);
+        }
+
+        if (Pressed(keyboard, Keys.Up))
+        {
+            _scene.TryNudgeSelected(0f, 0f, step);
+        }
+
+        if (Pressed(keyboard, Keys.Down))
+        {
+            _scene.TryNudgeSelected(0f, 0f, -step);
+        }
+    }
+
+    private void UpdateClickSelect(MouseState mouse)
+    {
+        if (mouse.LeftButton != ButtonState.Pressed || _previousMouse.LeftButton != ButtonState.Released)
+        {
+            return;
+        }
+
+        if (!GraphicsDevice.Viewport.Bounds.Contains(mouse.X, mouse.Y))
+        {
+            return;
+        }
+
+        Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), GraphicsDevice.Viewport);
+        if (ObjectPicker.TryPick(ray, _scene.Objects, _camera.Position, out string id))
+        {
+            _scene.Select(id);
+        }
+        else
+        {
+            _scene.Select(null);
+        }
+    }
+
+    private bool Pressed(KeyboardState keyboard, Keys key) =>
+        keyboard.IsKeyDown(key) && _previousKeyboard.IsKeyUp(key);
+
     private void BuildStatusLines()
     {
         _statusLines.Clear();
-        _statusLines.Add("file      Unsaved");
+
+        string dirty = _scene.IsDirty ? "  dirty" : string.Empty;
+        _statusLines.Add($"file      Unsaved{dirty}");
         _statusLines.Add($"scene     {_scene.Name}   objects {_scene.Objects.Count}   groundY {_scene.Settings.GroundY:0.##}");
         _statusLines.Add($"camera    dist {_camera.Distance:0.0}   yaw {MathHelper.ToDegrees(_camera.Yaw):0}   pitch {MathHelper.ToDegrees(_camera.Pitch):0}");
+        _statusLines.Add(SelectionLine());
         _statusLines.Add(string.Empty);
-        _statusLines.Add("RMB drag  orbit      MMB drag  pan      wheel  zoom");
+        _statusLines.Add("1         mesh       2         sprite       LMB  select/clear Tab  cycle");
+        _statusLines.Add("LMB drag  gizmo XYZ  arrows    nudge XZ     Ctrl+Up/Dn Y      Shift  0.1");
+        _statusLines.Add("Enter /   command    pos x y z              Del  delete");
+        _statusLines.Add("RMB drag  orbit      MMB drag  pan          wheel  zoom");
         _statusLines.Add("Esc       quit");
+
+        if (_command.IsOpen)
+        {
+            _statusLines.Add(string.Empty);
+            _statusLines.Add($"> {_command.Text}_");
+        }
+        else if (_command.Feedback is string feedback)
+        {
+            _statusLines.Add(string.Empty);
+            _statusLines.Add(feedback);
+        }
+    }
+
+    private string SelectionLine()
+    {
+        SceneObject? selected = _scene.SelectedObject;
+        if (selected is null)
+        {
+            return "selected  (none)";
+        }
+
+        Vector3Data p = selected.Transform.Position;
+        string kind = selected.Kind == SceneObjectKind.Mesh ? "mesh" : "sprite";
+        string drag = _gizmo.Dragging == GizmoAxis.None ? string.Empty : $"   drag {_gizmo.Dragging}";
+        return $"selected  {selected.Id}   {kind}   ({p.X:0.##}, {p.Y:0.##}, {p.Z:0.##}){drag}";
     }
 }

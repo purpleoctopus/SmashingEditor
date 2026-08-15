@@ -1,6 +1,7 @@
 # Epic E3 — Scene editing
 
 **Priority:** MVP  
+**Status:** Complete — see [../tasks/03-scene-editing.md](../tasks/03-scene-editing.md) for verification evidence.  
 **Depends on:** E2  
 **Outcome:** Authors add, select, move, and remove mesh/sprite placeholders in the viewport.  
 **Tasks:** [../tasks/03-scene-editing.md](../tasks/03-scene-editing.md)
@@ -17,9 +18,9 @@ Placeholders are what MVP renders, and they remain the permanent fallback for an
 
 **Acceptance criteria**
 
-- [ ] Editor owns `SceneData` (empty default or sample load).
-- [ ] Mutations update model immediately.
-- [ ] Dirty flag when differs from last saved file.
+- [x] Editor owns `SceneData` (empty default or sample load).
+- [x] Mutations update model immediately.
+- [x] Dirty flag when differs from last saved file.
 
 ---
 
@@ -31,9 +32,9 @@ Placeholders are what MVP renders, and they remain the permanent fallback for an
 
 **Acceptance criteria**
 
-- [ ] Action spawns `kind: mesh` with unique generated `id`.
-- [ ] Position from raycast to `groundY`.
-- [ ] Renders as distinct colored cube (1×1×1 default).
+- [x] Action spawns `kind: mesh` with unique generated `id`.
+- [x] Position from raycast to `groundY`.
+- [x] Renders as distinct colored cube (1×1×1 default).
 
 ---
 
@@ -45,9 +46,9 @@ Placeholders are what MVP renders, and they remain the permanent fallback for an
 
 **Acceptance criteria**
 
-- [ ] Separate action spawns `kind: sprite`.
-- [ ] Renders as quad/billboard distinct from mesh.
-- [ ] World-space transform stored in JSON.
+- [x] Separate action spawns `kind: sprite`.
+- [x] Renders as quad/billboard distinct from mesh.
+- [x] World-space transform stored in JSON.
 
 ---
 
@@ -59,9 +60,10 @@ Placeholders are what MVP renders, and they remain the permanent fallback for an
 
 **Acceptance criteria**
 
-- [ ] Left-click picks nearest object under cursor.
-- [ ] Visible selection highlight.
-- [ ] Single selection (MVP).
+- [x] Left-click picks nearest object under cursor.
+- [x] Visible selection highlight.
+- [x] Single selection (MVP).
+- [x] Clicking empty space clears the selection (gizmo hits do not).
 
 ---
 
@@ -73,9 +75,9 @@ Placeholders are what MVP renders, and they remain the permanent fallback for an
 
 **Acceptance criteria**
 
-- [ ] Arrows move on X/Z; modifier for Y.
-- [ ] Step size default 1.0; shift for 0.1 (or documented).
-- [ ] Updates `SceneData` same frame.
+- [x] Arrows move on X/Z; modifier for Y.
+- [x] Step size default 1.0; shift for 0.1 (or documented).
+- [x] Updates `SceneData` same frame.
 
 ---
 
@@ -87,9 +89,9 @@ Placeholders are what MVP renders, and they remain the permanent fallback for an
 
 **Acceptance criteria**
 
-- [ ] MVP: command line e.g. `pos 1.5 0 -2` in overlay input.
-- [ ] Invalid input rejected with feedback.
-- [ ] Parsing uses `CultureInfo.InvariantCulture` (required by `InvariantGlobalization`).
+- [x] MVP: command line e.g. `pos 1.5 0 -2` in overlay input.
+- [x] Invalid input rejected with feedback.
+- [x] Parsing uses `CultureInfo.InvariantCulture` (required by `InvariantGlobalization`).
 
 ---
 
@@ -101,7 +103,7 @@ Placeholders are what MVP renders, and they remain the permanent fallback for an
 
 **Acceptance criteria**
 
-- [ ] Object removed from `objects`; selection cleared; scene dirty.
+- [x] Object removed from `objects`; selection cleared; scene dirty.
 
 ---
 
@@ -113,9 +115,26 @@ Placeholders are what MVP renders, and they remain the permanent fallback for an
 
 **Acceptance criteria**
 
-- [ ] Overlay shows count + selected `id`.
-- [ ] Optional Tab to cycle selection.
+- [x] Overlay shows count + selected `id`.
+- [x] Optional Tab to cycle selection.
+
+---
+
+### E3-US9 — Translate gizmo
+
+**As a** level designer  
+**I want** to drag X/Y/Z arrows on the selection  
+**So that** I can move an object with the mouse instead of only nudging it.
+
+**Acceptance criteria**
+
+- [x] Selected object shows colour-coded arrows (X red, Y green, Z blue) at its origin.
+- [x] Dragging an arrow moves the object only along that world axis.
+- [x] Arrow size stays readable as the camera zooms; arrows draw on top of the object.
+- [x] Clicking an arrow does not change which object is selected.
+- [x] Releasing the mouse ends the drag; the scene is dirty.
+- [x] Hovered and active axes are visually distinct.
 
 ## Definition of done (epic)
 
-Place mesh + sprite, select, nudge, delete, see selection in overlay — all without saving yet.
+Place mesh + sprite, select, nudge or gizmo-drag, delete, see selection in overlay — all without saving yet.

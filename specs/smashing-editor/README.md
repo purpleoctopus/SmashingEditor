@@ -48,7 +48,7 @@ SuperSmasher2.5D/
 
 ## SmashingEditor non-goals (MVP)
 
-- Unity-style gizmos, undo/redo, prefabs.
+- Unity-style rotate/scale gizmos, undo/redo, prefabs. A **translate** gizmo (drag X/Y/Z arrows) is in E3; rotate and scale handles are not.
 - **Compile-time** binding to one game’s Content Pipeline. Asset preview (E8) and `Content.mgcb` registration (E9) integrate with a game's assets by *configured path*, so the editor still references no game assembly and still runs with no project profile at all. MVP itself renders placeholders; real assets arrive in E8.
 - In-editor play mode or physics.
 - Runtime plugin/extension loading (incompatible with AOT).
@@ -59,7 +59,7 @@ SuperSmasher2.5D/
 |---|------|----------|-------|-------|
 | E1 | [Core library & standalone solution](./epics/01-shared-core.md) | MVP | `SmashingEditor.Core`, `SmashingEditor.sln`, source-generated JSON | [15](./tasks/01-shared-core.md) |
 | E2 | [Editor shell & viewport](./epics/02-editor-viewport.md) | MVP | App bootstrap, camera, grid | [12](./tasks/02-editor-viewport.md) |
-| E3 | [Scene editing](./epics/03-scene-editing.md) | MVP | Place, select, transform objects | [15](./tasks/03-scene-editing.md) |
+| E3 | [Scene editing](./epics/03-scene-editing.md) | MVP | Place, select, transform objects, translate gizmo | [19](./tasks/03-scene-editing.md) |
 | E4 | [World code persistence](./epics/04-scene-persistence.md) | MVP | Read/write C# world files, validation | [14](./tasks/04-scene-persistence.md) |
 | E5 | [2.5D authoring conventions](./epics/05-25d-conventions.md) | Should | Layers, camera presets, billboards | [9](./tasks/05-25d-conventions.md) |
 | E6 | [Asset strings & polish](./epics/06-assets-and-polish.md) | Could | Manifest autocomplete, property panel, picking | [10](./tasks/06-assets-and-polish.md) |

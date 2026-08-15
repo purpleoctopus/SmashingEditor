@@ -53,8 +53,8 @@ Reconsider once E8 exists: the project profile already names an asset root, so s
 **Acceptance criteria**
 
 - [ ] Selection bounds scale with object.
-- [ ] Optional axis helper lines on selection.
-- [ ] Click empty clears selection.
+- [ ] Axis helper lines — done as the E3 translate gizmo; this bullet is kept so the story id stays stable.
+- [x] Click empty clears selection — implemented as [E3-T19](./03-scene-editing.md).
 
 ---
 

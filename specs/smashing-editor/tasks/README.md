@@ -8,7 +8,7 @@ Implementation-level breakdown of every epic and user story in [../epics/](../ep
 |------|-------|-------|-------|
 | E1 — Core library & standalone solution | [01-shared-core.md](./01-shared-core.md) | 15 | Complete |
 | E2 — Editor shell & viewport | [02-editor-viewport.md](./02-editor-viewport.md) | 12 | Complete |
-| E3 — Scene editing | [03-scene-editing.md](./03-scene-editing.md) | 15 | Next |
+| E3 — Scene editing | [03-scene-editing.md](./03-scene-editing.md) | 19 | Complete + translate gizmo |
 | E4 — World code persistence | [04-scene-persistence.md](./04-scene-persistence.md) | 14 | Reworked around C# world files |
 | E5 — 2.5D authoring conventions | [05-25d-conventions.md](./05-25d-conventions.md) | 9 | |
 | E6 — Asset strings & polish | [06-assets-and-polish.md](./06-assets-and-polish.md) | 10 | T01–T02 moved to E8 |
