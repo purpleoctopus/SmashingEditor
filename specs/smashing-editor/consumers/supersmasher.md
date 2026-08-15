@@ -1,0 +1,104 @@
+# Reference consumer — SuperSmasher.Client
+
+SuperSmasher 2.5D is the **first consumer** of SmashingEditor. Its world data lives in a `SuperSmasher.World` project as compiled C#, which the editor opens and rewrites by path. The client references **no** SmashingEditor assembly, and SmashingEditor never references the client.
+
+**Not part of SmashingEditor MVP.** The editor is complete at Epic E4; this track validates the format in a real game.
+
+The client shares the platform baseline: **`net10.0` + Native AOT**, per [aot-constraints.md](../aot-constraints.md). World format: [world-code-format.md](../world-code-format.md).
+
+**Tasks:** [../tasks/consumers-supersmasher.md](../tasks/consumers-supersmasher.md)
+
+## User stories
+
+### CS-US0 — Migrate the client to .NET 10 + AOT
+
+**As a** SuperSmasher developer  
+**I want** `SuperSmasher.Client` on `net10.0` with `PublishAot`  
+**So that** the game and editor share one platform baseline.
+
+**Acceptance criteria**
+
+- [ ] `SuperSmasher.Client.csproj` retargeted from `net9.0` to `net10.0`.
+- [ ] `PublishAot=true`, `InvariantGlobalization=true`; DesktopGL retained (not WindowsDX).
+- [ ] MonoGame packages verified to build and run under `net10.0` (already proven for 3.8.5.1 by the editor).
+- [ ] `dotnet publish -r <rid> -c Release` produces a runnable native binary, with no IL warnings beyond the documented MonoGame `IL2104`.
+- [ ] Content loading works in the published build; register readers per the MGCB/.NET 10 note in [aot-constraints.md](../aot-constraints.md).
+- [ ] Existing sphere demo still renders in the published build.
+- [ ] Root `AGENTS.md` updated: .NET 10, AOT publish command, DesktopGL-only note.
+
+---
+
+### CS-US1 — Add the `SuperSmasher.World` project
+
+**As a** SuperSmasher developer  
+**I want** world data in its own project as compiled C#  
+**So that** layout is compile-checked and the game depends on no editor code.
+
+**Acceptance criteria**
+
+- [ ] `SuperSmasher.World/` class library on the same baseline, referenced by `SuperSmasher.Client`.
+- [ ] Owns its `WorldObject`, `WorldObjectKind`, and `WorldSettings` types; `Vector3` is MonoGame's.
+- [ ] No reference to `SmashingEditor.Core`, `SmashingEditor.WorldCode`, or Roslyn — verified in the client's publish output.
+- [ ] Contains at least one world file carrying the `// <smashing-editor world="1">` marker.
+
+---
+
+### CS-US2 — Consume compiled world data
+
+**As a** developer  
+**I want** the client to read world objects directly from the World project  
+**So that** startup involves no parsing, no file IO, and no failure path.
+
+**Acceptance criteria**
+
+- [ ] Client iterates the world's `Objects` array at startup — no deserialization.
+- [ ] Selecting which world to load is a compile-time choice or an explicit `switch`, not reflection.
+- [ ] Removing a world file or renaming a property breaks the **build**, not the run.
+
+---
+
+### CS-US3 — Map assets to MonoGame Content
+
+**As a** developer  
+**I want** SuperSmasher-specific asset resolution  
+**So that** `Asset` strings load MGCB content in the game only.
+
+**Acceptance criteria**
+
+- [ ] `SuperSmasherWorldRuntime` (or similar) in Client maps `Asset` → `Content.Load`.
+- [ ] Mapping is an explicit `switch`/dictionary of known assets — no `Type.GetType` or `Activator.CreateInstance` (AOT).
+- [ ] Any content type failing under AOT registered via `ContentTypeReaderManager.AddTypeCreator(...)` in the `Game1` constructor.
+- [ ] Empty `Asset` uses placeholder mesh/sprite matching editor visuals.
+- [ ] Mapping logic stays in Client, not in SmashingEditor and not in the World project.
+
+---
+
+### CS-US4 — Render mesh and sprite objects
+
+**As a** player  
+**I want** objects at authored transforms  
+**So that** the level matches the editor layout.
+
+**Acceptance criteria**
+
+- [ ] All visible objects drawn with their authored transform.
+- [ ] `Layer` sort order documented for sprites.
+- [ ] Ground plane aligns with `Settings.GroundY`.
+
+---
+
+### CS-US5 — Document round-trip test
+
+**As a** developer  
+**I want** a manual test procedure  
+**So that** editor ↔ game parity is regression-checked.
+
+**Acceptance criteria**
+
+- [ ] Steps: open the client's world file in SmashingEditor → move an object → save → rebuild and run the client → position matches.
+- [ ] Confirm `git diff` on the world file shows only the changed object's lines.
+- [ ] Test performed against **AOT-published** builds of both editor and client, not just `dotnet run`.
+
+## Definition of done
+
+SuperSmasher, published as a `net10.0` Native AOT binary, renders a world authored in SmashingEditor at correct transforms, with no reference from the game to any SmashingEditor assembly and no changes to SmashingEditor source.

@@ -1,0 +1,137 @@
+# World code format
+
+SmashingEditor's save target is a **C# source file** inside the consuming game's own project (by convention `GameName.World`). The editor reads that file, renders it, and writes edits back into it.
+
+Feasibility, performance, and round-trip fidelity were measured before adopting this: see [spikes/roslyn-aot.md](./spikes/roslyn-aot.md).
+
+## Why code instead of data
+
+| Benefit | Consequence |
+|---------|-------------|
+| The game references **nothing** — no `SmashingEditor.Core`, no JSON parsing, no file IO at startup | World data is compiled in, so it cannot drift from the code that uses it |
+| Asset names, object kinds, and tags are checked by the C# compiler | A typo fails the build instead of failing in front of a player |
+| World data diffs and merges as source in code review | Editor writes must preserve formatting, or every save becomes an unreadable diff |
+
+The cost is accepted deliberately: the editor grows by roughly 11.5 MB (Roslyn), and the file is only *editable* while it stays declarative.
+
+## The declarative subset
+
+The editor owns two members, located by name, and treats everything else in the file as untouchable:
+
+- `Settings` — a single object initializer.
+- `Objects` — a collection expression of object initializers.
+
+```csharp
+// <smashing-editor world="1">
+// The Objects list below is maintained by SmashingEditor. Keep it declarative: literal values only.
+// Comments and formatting outside the edited members are preserved across saves.
+namespace SuperSmasher.World;
+
+public static class DemoWorld
+{
+    public static WorldSettings Settings { get; } = new()
+    {
+        GroundY = 0f,
+    };
+
+    public static WorldObject[] Objects { get; } =
+    [
+        // The crate the player spawns behind.
+        new WorldObject
+        {
+            Id = "crate_01",
+            Kind = WorldObjectKind.Mesh,
+            Asset = "props/crate",
+            Position = new Vector3(2f, 0f, -3f),
+            Scale = new Vector3(1.5f, 1f, 1f),
+            Tags = ["solid"],
+        },
+        new WorldObject
+        {
+            Id = "poster_01",
+            Kind = WorldObjectKind.Sprite,
+            Asset = "decals/poster",
+            Position = new Vector3(-1.5f, 0f, 4.25f),
+            Layer = 2,
+            Billboard = true,
+        },
+    ];
+}
+```
+
+Property initializers are used rather than constructor arguments because they are order-independent, self-describing, and readable in a diff.
+
+### What the editor accepts
+
+| Element | Accepted form |
+|---------|---------------|
+| Object entry | Object creation with an initializer of `Name = value` assignments |
+| `Id`, `Asset` | String literal |
+| `Kind` | Member access on the kind enum, e.g. `WorldObjectKind.Mesh` |
+| `Position`, `Rotation`, `Scale` | `new Vector3(x, y, z)` with three numeric literals, optionally negated |
+| `Layer` | Integer literal |
+| `Visible`, `Billboard` | `true` / `false` |
+| `Tags` | Collection expression of string literals, e.g. `["solid", "breakable"]` |
+
+Omitted properties take their default. The editor writes only values that differ from the default, except `Id`, `Kind`, and `Position`, which are always written so every entry is identifiable at a glance.
+
+### What the editor refuses
+
+Anything that is not a literal: constants, arithmetic, method calls, loops, conditionals, or objects added outside the `Objects` member. A world built by a `for` loop parses as valid C# but its positions cannot be shown or edited, so opening it must fail with a message naming the file, the line, and the construct — never with a partial or silently emptied scene.
+
+This is the honest boundary of the approach: the edited members hold data, and logic belongs in game code that consumes them.
+
+## Preservation rules
+
+A save must change only what the author changed in the editor:
+
+1. Usings, namespace, type declarations, attributes, and every member other than `Settings` and `Objects` are byte-identical afterwards.
+2. Comments and blank lines inside the edited members survive, including comments attached to individual entries.
+3. Unchanged entries are left byte-identical rather than re-serialized.
+4. New entries adopt the indentation of their siblings. Whole-file reformatting is forbidden, because the editor does not own that file's style.
+5. Writes are atomic — write a temporary file, then move it into place — because the target is a source file the author may have unsaved work in.
+
+After writing, the editor re-parses its own output and compares it to the in-memory scene. A mismatch is reported as a save failure, since a silently corrupted source file is the worst outcome this design can produce.
+
+## Type ownership
+
+The game owns the types; the editor only reads and writes the *shape*. A world project therefore contains a small hand-owned types file:
+
+```csharp
+namespace SuperSmasher.World;
+
+public enum WorldObjectKind { Mesh, Sprite }
+
+public sealed class WorldSettings
+{
+    public float GroundY { get; init; }
+}
+
+public sealed class WorldObject
+{
+    public required string Id { get; init; }
+    public WorldObjectKind Kind { get; init; }
+    public string Asset { get; init; } = string.Empty;
+    public Vector3 Position { get; init; }
+    public Vector3 Rotation { get; init; }
+    public Vector3 Scale { get; init; } = Vector3.One;
+    public int Layer { get; init; }
+    public bool Visible { get; init; } = true;
+    public bool Billboard { get; init; }
+    public string[] Tags { get; init; } = [];
+}
+```
+
+The editor scaffolds this file once when creating a new world and never touches it again. The game is free to add members, methods, or interfaces to these types; the editor only requires that the property names it writes exist. `Vector3` is whatever the file has in scope — `Microsoft.Xna.Framework.Vector3` for a MonoGame consumer.
+
+Type names are read from the file being opened, so a project may rename `WorldObject` or the kind enum. For new files the names above are the defaults.
+
+## Relationship to `SmashingEditor.Core`
+
+Core's `SceneData` remains the editor's **in-memory** model. The world file is parsed into `SceneData` and written back from it, so scene editing, validation, and rendering are unaffected by the change of storage format.
+
+`SceneSerializer` and the JSON format stay in Core as an interchange and debugging format, and for games that prefer loading data at runtime. Core keeps zero dependencies: **Roslyn lives only in `SmashingEditor.WorldCode`**, which the app references and consumers never do.
+
+## Versioning
+
+The header marker `// <smashing-editor world="1">` records the format the file was written with. A file without the marker is still opened if it fits the subset. When the subset changes incompatibly the number increments, and the editor refuses newer files rather than guessing.

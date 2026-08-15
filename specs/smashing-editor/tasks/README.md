@@ -1,0 +1,61 @@
+# Tasks — SmashingEditor
+
+Implementation-level breakdown of every epic and user story in [../epics/](../epics/). Epics describe *what* and *why*; these files describe *what to actually do*.
+
+## Index
+
+| Epic | Tasks | Count | State |
+|------|-------|-------|-------|
+| E1 — Core library & standalone solution | [01-shared-core.md](./01-shared-core.md) | 15 | Complete |
+| E2 — Editor shell & viewport | [02-editor-viewport.md](./02-editor-viewport.md) | 12 | Complete |
+| E3 — Scene editing | [03-scene-editing.md](./03-scene-editing.md) | 15 | Next |
+| E4 — World code persistence | [04-scene-persistence.md](./04-scene-persistence.md) | 14 | Reworked around C# world files |
+| E5 — 2.5D authoring conventions | [05-25d-conventions.md](./05-25d-conventions.md) | 9 | |
+| E6 — Asset strings & polish | [06-assets-and-polish.md](./06-assets-and-polish.md) | 12 | |
+| E7 — AOT publishing & verification | [07-aot-publishing.md](./07-aot-publishing.md) | 9 | |
+| Consumer — SuperSmasher.Client | [consumers-supersmasher.md](./consumers-supersmasher.md) | 15 | Reworked: world project, no editor reference |
+
+## Task ID scheme
+
+`<epic>-T<nn>` — for example `E1-T07`, `E4-T03`, `CS-T12`. IDs are stable: never renumber a task, append new ones at the end of the file.
+
+Each task states the user story it serves, so traceability runs both ways:
+
+```
+Epic E1 → E1-US3 (serialize AOT-safely) → E1-T07, E1-T08, E1-T09
+```
+
+## Task format
+
+```
+### E1-T07 — Add source-generated JSON context
+
+**Story:** E1-US3 · **Depends on:** E1-T06 · **Size:** M
+
+One or two sentences of concrete guidance, including file paths and API shape.
+
+**Done when**
+- [ ] Verifiable outcome
+- [ ] Verifiable outcome
+```
+
+## Size legend
+
+| Size | Meaning |
+|------|---------|
+| **S** | Under an hour; single file, mechanical |
+| **M** | Half a day; a few files or non-trivial logic |
+| **L** | A day or more; new subsystem, or spike with unknown outcome |
+| **?** | Spike — timebox it, outcome is a decision plus notes |
+
+## Working rules
+
+1. **Read [../aot-constraints.md](../aot-constraints.md) first.** Native AOT bans reflection-based patterns; several tasks exist only because of it.
+2. **Build after every task.** `dotnet build SmashingEditor.sln` must stay green with warnings-as-errors.
+3. **Publish periodically.** From E2 onward, run the AOT smoke test (`E7-T05`) at least once per epic — AOT breakage does not appear under `dotnet run`.
+4. **No game references.** Nothing under `SmashingEditor/` may reference `SuperSmasher.Client`.
+5. **Spikes produce written decisions.** `?`-sized tasks are done when the decision and rationale are recorded in the relevant spec doc, not when code exists.
+
+## Suggested first slice
+
+`E1-T01` → `E1-T15` gives a compiling, AOT-verified Core with sample JSON and no UI. That is the smallest useful milestone and de-risks the JSON-under-AOT question before any rendering work starts.

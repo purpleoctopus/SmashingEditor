@@ -1,0 +1,106 @@
+# SmashingEditor — Product Specs
+
+**SmashingEditor** is a standalone desktop **scene editor** for MonoGame-style projects. Authors place 2D and 3D objects in a viewport, and the editor writes the layout back into the game's own **C# world file** — so world data is compiled into the game and checked by the compiler, and the game references nothing from the editor. A `.scene.json` format is retained for interchange and for consumers that prefer runtime data. SuperSmasher 2.5D is the first reference consumer, not a hard dependency.
+
+## Platform baseline
+
+All projects — editor, core library, and consumers — target **.NET 10 (`net10.0`)** and must publish with **Native AOT**. This constrains serialization, content loading, and dependency choices, so read [aot-constraints.md](./aot-constraints.md) before implementing any epic.
+
+## Independence principles
+
+| Rule | Meaning |
+|------|---------|
+| **No game coupling** | SmashingEditor projects must not reference `SuperSmasher.Client` or game-specific code. |
+| **Generic scene format** | The world-code subset and the JSON schema are both game-agnostic; `asset` paths are opaque strings interpreted by each consumer. |
+| **Portable folder** | Everything needed to build the editor lives under `SmashingEditor/` and can move to its own repository later. |
+| **Zero consumer dependency** | A game using world code references nothing from SmashingEditor; the editor edits a source file by path. Referencing `SmashingEditor.Core` is opt-in, only for reading `.scene.json`. |
+| **Editor never reformats** | Writing into a game's source file must preserve everything the editor did not change, and refuse files it cannot round-trip. |
+| **AOT-clean core** | `SmashingEditor.Core` ships zero trim/AOT warnings so any consumer can publish Native AOT without extra work. |
+
+## Repository layout
+
+```
+SuperSmasher2.5D/
+├── SmashingEditor/               # Standalone tool (extractable)
+│   ├── SmashingEditor.sln
+│   ├── Directory.Build.props     # net10.0 + AOT settings for all projects
+│   ├── .config/                  # dotnet-mgcb tool manifest (content build)
+│   ├── README.md
+│   ├── samples/                  # *.scene.json fixtures
+│   ├── SmashingEditor.Core/      # Scene model + JSON (no MonoGame)
+│   ├── SmashingEditor.App/       # MonoGame DesktopGL editor executable
+│   └── SmashingEditor.AotProbe/  # Console harness for the AOT smoke test
+├── SuperSmasher.Client/          # First consumer (separate track)
+└── specs/smashing-editor/        # Product specs (this folder)
+```
+
+## SmashingEditor MVP goals
+
+- Launch SmashingEditor as its own desktop app.
+- Navigate a 3D viewport (orbit / pan / zoom) with a ground grid.
+- Place placeholder mesh and sprite objects; select, move, delete.
+- Open a game's C# world file, edit it, and save the changes back into it without disturbing anything else in the file.
+- Ship sample world and scene files under `SmashingEditor/samples/`.
+- Publish as a Native AOT binary that runs without a .NET runtime installed.
+
+## SmashingEditor non-goals (MVP)
+
+- Unity-style gizmos, undo/redo, prefabs.
+- Binding to one game’s Content Pipeline or asset catalog.
+- In-editor play mode or physics.
+- Runtime plugin/extension loading (incompatible with AOT).
+
+## Epics (SmashingEditor)
+
+| # | Epic | Priority | Scope | Tasks |
+|---|------|----------|-------|-------|
+| E1 | [Core library & standalone solution](./epics/01-shared-core.md) | MVP | `SmashingEditor.Core`, `SmashingEditor.sln`, source-generated JSON | [15](./tasks/01-shared-core.md) |
+| E2 | [Editor shell & viewport](./epics/02-editor-viewport.md) | MVP | App bootstrap, camera, grid | [12](./tasks/02-editor-viewport.md) |
+| E3 | [Scene editing](./epics/03-scene-editing.md) | MVP | Place, select, transform objects | [15](./tasks/03-scene-editing.md) |
+| E4 | [World code persistence](./epics/04-scene-persistence.md) | MVP | Read/write C# world files, validation | [14](./tasks/04-scene-persistence.md) |
+| E5 | [2.5D authoring conventions](./epics/05-25d-conventions.md) | Should | Layers, camera presets, billboards | [9](./tasks/05-25d-conventions.md) |
+| E6 | [Asset strings & polish](./epics/06-assets-and-polish.md) | Could | Asset field UX, property panel | [12](./tasks/06-assets-and-polish.md) |
+| E7 | [AOT publishing & verification](./epics/07-aot-publishing.md) | MVP | Publish pipeline, warning gate | [9](./tasks/07-aot-publishing.md) |
+
+Implementation-level breakdown for every story lives in [tasks/](./tasks/README.md).
+
+## Reference consumer (SuperSmasher)
+
+Proving the format in a real game is tracked separately — not required for SmashingEditor to be “done”:
+
+→ [SuperSmasher consumer integration](./consumers/supersmasher.md)
+
+## Delivery order
+
+```mermaid
+flowchart LR
+  E1 --> E2
+  E2 --> E3
+  E3 --> E4
+  E4 --> E7
+  E7 --> E5
+  E5 --> E6
+```
+
+Build **E1 → E4** for a usable standalone editor, then **E7** to lock in AOT publishing. E5–E6 improve 2.5D workflows. SuperSmasher integration can start after E1 (Core exists) and is validated after E4.
+
+E7 sits at the end as a *gate*, but its publish smoke test should be run opportunistically from E2 onward — AOT breakage is much cheaper to find early than after E4.
+
+## File conventions
+
+| | World code (primary) | JSON (interchange) |
+|---|---|---|
+| Extension | `.cs` in a `GameName.World` project | `.scene.json` |
+| Version marker | `// <smashing-editor world="1">` header | top-level `version` field |
+| Location | author's choice inside the game's project | author's choice |
+| Samples | `SmashingEditor/samples/world/` | `SmashingEditor/samples/*.scene.json` |
+
+## Related docs
+
+- [Architecture](./architecture.md)
+- [World code format](./world-code-format.md) · [Roslyn AOT spike](./spikes/roslyn-aot.md)
+- [Data model](./data-model.md)
+- [.NET 10 & Native AOT constraints](./aot-constraints.md)
+- [Tasks](./tasks/README.md)
+- [Backlog](./backlog.md)
+- [SuperSmasher consumer](./consumers/supersmasher.md) · [tasks](./tasks/consumers-supersmasher.md)
