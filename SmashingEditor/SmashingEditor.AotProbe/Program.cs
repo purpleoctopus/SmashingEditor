@@ -132,6 +132,15 @@ static int SelfTest()
     Expect(reloaded.Version == SceneData.CurrentVersion, "version preserved", failures);
     Expect(reloaded.Settings.GroundY == 0.5f, "groundY preserved", failures);
     Expect(reloaded.Settings.Camera?.FovDegrees == 60f, "camera preset preserved", failures);
+    Expect(SceneSerializer.FromJson(SceneSerializer.ToJson(SceneData.CreateEmpty("empty"))).Settings.Camera is null, "absent camera stays null", failures);
+
+    SceneObject farSprite = SceneObject.CreateSprite("far", new Vector3Data(0f, 0f, 10f));
+    SceneObject nearSprite = SceneObject.CreateSprite("near", new Vector3Data(0f, 0f, 1f));
+    SceneObject highLayer = SceneObject.CreateSprite("high", new Vector3Data(0f, 0f, 10f));
+    highLayer.Render.Layer = 1;
+    Vector3Data origin = Vector3Data.Zero;
+    Expect(SpriteDrawOrder.Compare(farSprite, nearSprite, origin) < 0, "farther sprite sorts before nearer", failures);
+    Expect(SpriteDrawOrder.Compare(farSprite, highLayer, origin) < 0, "lower layer sorts before higher", failures);
     Expect(reloaded.Objects.Count == 2, "object count preserved", failures);
 
     SceneObject mesh = reloaded.Objects[0];

@@ -99,7 +99,7 @@ The client shares the platform baseline: **`net10.0` + Native AOT**, per [aot-co
 **Acceptance criteria**
 
 - [ ] All visible objects drawn with their authored transform.
-- [ ] `Layer` sort order documented for sprites.
+- [ ] `Layer` sort order matches the [2.5D authoring contract](../data-model.md#sprite-draw-order).
 - [ ] Ground plane aligns with `Settings.GroundY`.
 
 ---

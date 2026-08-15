@@ -168,6 +168,8 @@ public sealed class EditorGame : Game
     {
         GraphicsDevice.Clear(Background);
 
+        SyncCameraPreset();
+
         Matrix view = _camera.View;
         Matrix projection = _camera.GetProjection(GraphicsDevice.Viewport.AspectRatio);
 
@@ -297,6 +299,21 @@ public sealed class EditorGame : Game
             return;
         }
 
+        if (Pressed(keyboard, Keys.V))
+        {
+            ToggleCameraMode();
+            return;
+        }
+
+        if (Pressed(keyboard, Keys.G))
+        {
+            float offset = ctrl ? 0.1f : shift ? 0.01f : 0f;
+            _command.Feedback = _scene.TrySnapSelectedY(offset)
+                ? $"Y {(_scene.Settings.GroundY + offset).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}"
+                : "nothing selected";
+            return;
+        }
+
         bool overWorldList = _worldList.Contains(mouse.X, mouse.Y);
 
         if (!overWorldList && (Pressed(keyboard, Keys.D1) || Pressed(keyboard, Keys.NumPad1)))
@@ -360,7 +377,7 @@ public sealed class EditorGame : Game
             string? text = _command.Submit();
             if (text is not null)
             {
-                _command.Feedback = EditorCommands.Execute(text, _scene);
+                _command.Feedback = EditorCommands.Execute(text, _scene, _camera);
             }
 
             return;
@@ -537,11 +554,13 @@ public sealed class EditorGame : Game
 
         _statusLines.Add($"file      {FileLabel()}{dirty}");
         _statusLines.Add($"scene     {_scene.Name}   objects {_scene.Objects.Count}   groundY {_scene.Settings.GroundY:0.##}");
-        _statusLines.Add($"camera    dist {_camera.Distance:0.0}   yaw {MathHelper.ToDegrees(_camera.Yaw):0}   pitch {MathHelper.ToDegrees(_camera.Pitch):0}");
+        _statusLines.Add(CameraLine());
         _statusLines.Add(SelectionLine());
         _statusLines.Add(string.Empty);
         _statusLines.Add("1         mesh       2         sprite       LMB  select/clear Tab  cycle");
         _statusLines.Add("LMB drag  gizmo XYZ  arrows    nudge XZ     Ctrl+Up/Dn Y      Shift  0.1");
+        _statusLines.Add("G         Y=ground   Shift+G +0.01          Ctrl+G +0.1");
+        _statusLines.Add("V         camera free/preset   camerapreset / layer n / billboard / ground y");
         _statusLines.Add("Enter /   command    pos / open / save / saveall / new / world / export");
         _statusLines.Add("Ctrl+O    open       Ctrl+S save    Ctrl+Shift+S saveall    Ctrl+N new    Ctrl+E export");
         _statusLines.Add("[ ]       prev/next world");
@@ -586,7 +605,51 @@ public sealed class EditorGame : Game
 
         Vector3Data p = selected.Transform.Position;
         string kind = selected.Kind == SceneObjectKind.Mesh ? "mesh" : "sprite";
+        string billboard = selected.Kind == SceneObjectKind.Sprite
+            ? (selected.Render.Billboard ? "   billboard" : "   world-rot")
+            : string.Empty;
         string drag = _gizmo.Dragging == GizmoAxis.None ? string.Empty : $"   drag {_gizmo.Dragging}";
-        return $"selected  {selected.Id}   {kind}   ({p.X:0.##}, {p.Y:0.##}, {p.Z:0.##}){drag}";
+        return $"selected  {selected.Id}   {kind}   layer {selected.Render.Layer}   ({p.X:0.##}, {p.Y:0.##}, {p.Z:0.##}){billboard}{drag}";
+    }
+
+    private string CameraLine()
+    {
+        if (_camera.UsingPreset)
+        {
+            return "camera    preset";
+        }
+
+        return $"camera    free   dist {_camera.Distance:0.0}   yaw {MathHelper.ToDegrees(_camera.Yaw):0}   pitch {MathHelper.ToDegrees(_camera.Pitch):0}";
+    }
+
+    private void SyncCameraPreset()
+    {
+        if (!_camera.UsingPreset)
+        {
+            return;
+        }
+
+        if (_scene.Settings.Camera is CameraSettings preset)
+        {
+            _camera.ApplyPreset(preset);
+        }
+        else
+        {
+            _camera.ExitPreset();
+        }
+    }
+
+    private void ToggleCameraMode()
+    {
+        if (_camera.UsingPreset)
+        {
+            _camera.ExitPreset();
+            _command.Feedback = "camera free";
+            return;
+        }
+
+        _command.Feedback = _camera.TryEnterPreset(_scene.Settings.Camera)
+            ? "camera preset"
+            : "no camera preset; use camerapreset to capture this view";
     }
 }

@@ -28,6 +28,17 @@ public static class WorldCodeSelfTest
         string unchanged = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
         Check(unchanged == original, "no-op rewrite is byte-identical");
 
+        read.Scene.Settings.Camera = new CameraSettings
+        {
+            Position = new Vector3Data(0f, 5f, 10f),
+            Target = Vector3Data.Zero,
+            FovDegrees = 50f
+        };
+        string withCamera = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        WorldReadResult cameraRead = WorldCodeReader.Read(withCamera, sampleWorldPath);
+        Check(cameraRead.Scene.Settings.Camera?.FovDegrees == 50f, "camera preset round-trips in world file");
+        read.Scene.Settings.Camera = null;
+
         SceneObject crate = read.Scene.Objects[0];
         crate.Transform.Position = new Vector3Data(10f, 0f, 10f);
         string moved = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);

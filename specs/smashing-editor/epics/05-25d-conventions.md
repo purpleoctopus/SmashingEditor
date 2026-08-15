@@ -1,6 +1,7 @@
 # Epic E5 — 2.5D authoring conventions
 
 **Priority:** Should (post-MVP)  
+**Status:** Complete — see [../tasks/05-25d-conventions.md](../tasks/05-25d-conventions.md).  
 **Depends on:** E4  
 **Outcome:** SmashingEditor supports 2.5D-friendly authoring without coupling to one game’s runtime camera.  
 **Tasks:** [../tasks/05-25d-conventions.md](../tasks/05-25d-conventions.md)
@@ -15,9 +16,9 @@
 
 **Acceptance criteria**
 
-- [ ] Toggle between free camera and preset from `settings.camera` in scene JSON.
-- [ ] Edit preset stored in scene file (not hard-coded to SuperSmasher).
-- [ ] Consumers may adopt or ignore preset metadata.
+- [x] Toggle between free camera and preset from `settings.camera` in scene JSON.
+- [x] Edit preset stored in scene file (not hard-coded to SuperSmasher).
+- [x] Consumers may adopt or ignore preset metadata.
 
 ---
 
@@ -29,8 +30,8 @@
 
 **Acceptance criteria**
 
-- [ ] Layer editable on selection (integer, default 0).
-- [ ] Persisted in JSON; editor preview sorts sprites by layer.
+- [x] Layer editable on selection (integer, default 0).
+- [x] Persisted in JSON; editor preview sorts sprites by layer.
 
 ---
 
@@ -42,8 +43,8 @@
 
 **Acceptance criteria**
 
-- [ ] `render.billboard` on sprite objects (default true).
-- [ ] Preview respects flag in free and preset camera modes.
+- [x] `render.billboard` on sprite objects (default true).
+- [x] Preview respects flag in free and preset camera modes.
 
 ---
 
@@ -55,8 +56,8 @@
 
 **Acceptance criteria**
 
-- [ ] Snap presets for Y (ground, +0.01, +0.1) on selected object.
-- [ ] `settings.groundY` editable per scene.
+- [x] Snap presets for Y (ground, +0.01, +0.1) on selected object.
+- [x] `settings.groundY` editable per scene.
 
 ## Definition of done (epic)
 

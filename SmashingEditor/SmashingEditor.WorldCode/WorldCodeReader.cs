@@ -84,12 +84,14 @@ public static class WorldCodeReader
         }
 
         float groundY = 0f;
+        CameraSettings? camera = null;
+        string cameraTypeName = WorldFileLayout.DefaultCameraTypeName;
         foreach (ExpressionSyntax expression in settingsInitializer.Expressions)
         {
             if (expression is not AssignmentExpressionSyntax assignment
                 || assignment.Left is not IdentifierNameSyntax name)
             {
-                throw Fail(path, LineOf(expression), "Settings entries must be `Name = literal` assignments.");
+                throw Fail(path, LineOf(expression), "Settings entries must be `Name = value` assignments.");
             }
 
             if (name.Identifier.Text == "GroundY")
@@ -99,12 +101,25 @@ public static class WorldCodeReader
                     throw Fail(path, LineOf(assignment.Right), "GroundY must be a numeric literal.");
                 }
             }
+            else if (name.Identifier.Text == "Camera")
+            {
+                if (!WorldLiterals.TryReadCamera(assignment.Right, out CameraSettings parsed, out cameraTypeName))
+                {
+                    throw Fail(
+                        path,
+                        LineOf(assignment.Right),
+                        "Camera must be `new CameraSettings { Position = new Vector3(...), Target = new Vector3(...), FovDegrees = n }`.");
+                }
+
+                camera = parsed;
+                CaptureVectorTypeFromCamera(assignment.Right, ref vectorTypeName);
+            }
         }
 
         SceneData scene = new()
         {
             Name = worldClass.Identifier.Text,
-            Settings = new SceneSettings { GroundY = groundY },
+            Settings = new SceneSettings { GroundY = groundY, Camera = camera },
             Objects = objects
         };
 
@@ -124,6 +139,7 @@ public static class WorldCodeReader
                 KindEnumName = kindEnumName,
                 SettingsTypeName = settingsTypeName,
                 VectorTypeName = vectorTypeName,
+                CameraTypeName = cameraTypeName,
                 ClassName = worldClass.Identifier.Text,
                 NamespaceName = namespaceName,
                 NewLine = newLine
@@ -282,6 +298,31 @@ public static class WorldCodeReader
         if (expression is ObjectCreationExpressionSyntax creation)
         {
             vectorTypeName = creation.Type.ToString();
+        }
+    }
+
+    private static void CaptureVectorTypeFromCamera(ExpressionSyntax expression, ref string vectorTypeName)
+    {
+        InitializerExpressionSyntax? initializer = expression switch
+        {
+            ObjectCreationExpressionSyntax creation => creation.Initializer,
+            ImplicitObjectCreationExpressionSyntax implicitCreation => implicitCreation.Initializer,
+            _ => null
+        };
+
+        if (initializer is null)
+        {
+            return;
+        }
+
+        foreach (ExpressionSyntax entry in initializer.Expressions)
+        {
+            if (entry is AssignmentExpressionSyntax assignment
+                && assignment.Left is IdentifierNameSyntax name
+                && (name.Identifier.Text is "Position" or "Target"))
+            {
+                CaptureVectorType(assignment.Right, ref vectorTypeName);
+            }
         }
     }
 

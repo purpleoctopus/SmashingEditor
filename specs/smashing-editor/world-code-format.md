@@ -71,6 +71,8 @@ Property initializers are used rather than constructor arguments because they ar
 | `Layer` | Integer literal |
 | `Visible`, `Billboard` | `true` / `false` |
 | `Tags` | Collection expression of string literals, e.g. `["solid", "breakable"]` |
+| `Settings.GroundY` | Numeric literal |
+| `Settings.Camera` | Optional `new CameraSettings { Position = new Vector3(...), Target = new Vector3(...), FovDegrees = n }` |
 
 Omitted properties take their default. The editor writes only values that differ from the default, except `Id`, `Kind`, and `Position`, which are always written so every entry is identifiable at a glance.
 
@@ -104,6 +106,14 @@ public enum WorldObjectKind { Mesh, Sprite }
 public sealed class WorldSettings
 {
     public float GroundY { get; init; }
+    public CameraSettings? Camera { get; init; }
+}
+
+public sealed class CameraSettings
+{
+    public Vector3 Position { get; init; }
+    public Vector3 Target { get; init; }
+    public float FovDegrees { get; init; } = 45f;
 }
 
 public sealed class WorldObject

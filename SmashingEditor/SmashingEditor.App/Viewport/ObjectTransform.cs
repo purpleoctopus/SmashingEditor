@@ -5,7 +5,7 @@ namespace SmashingEditor.App;
 
 /// <summary>
 /// Converts Core transform data into MonoGame matrices and bounds. Billboard math lives here so
-/// the renderer, the picker, and (later) E5/E8 share one definition.
+/// the renderer, the picker, and asset preview share one definition.
 /// </summary>
 public static class ObjectTransform
 {

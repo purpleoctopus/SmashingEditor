@@ -111,6 +111,77 @@ internal static class WorldLiterals
         return true;
     }
 
+    public static bool TryReadCamera(ExpressionSyntax expression, out CameraSettings camera, out string typeName)
+    {
+        camera = new CameraSettings();
+        typeName = WorldFileLayout.DefaultCameraTypeName;
+
+        InitializerExpressionSyntax? initializer;
+        if (expression is ObjectCreationExpressionSyntax creation)
+        {
+            typeName = creation.Type.ToString();
+            initializer = creation.Initializer;
+        }
+        else if (expression is ImplicitObjectCreationExpressionSyntax implicitCreation)
+        {
+            initializer = implicitCreation.Initializer;
+        }
+        else
+        {
+            return false;
+        }
+
+        if (initializer is null)
+        {
+            return true;
+        }
+
+        foreach (ExpressionSyntax entry in initializer.Expressions)
+        {
+            if (entry is not AssignmentExpressionSyntax assignment
+                || assignment.Left is not IdentifierNameSyntax name)
+            {
+                return false;
+            }
+
+            switch (name.Identifier.Text)
+            {
+                case "Position":
+                    if (!TryReadVector(assignment.Right, out Vector3Data position))
+                    {
+                        return false;
+                    }
+
+                    camera.Position = position;
+                    break;
+                case "Target":
+                    if (!TryReadVector(assignment.Right, out Vector3Data target))
+                    {
+                        return false;
+                    }
+
+                    camera.Target = target;
+                    break;
+                case "FovDegrees":
+                    if (!TryReadFloat(assignment.Right, out float fov))
+                    {
+                        return false;
+                    }
+
+                    camera.FovDegrees = fov;
+                    break;
+            }
+        }
+
+        return true;
+    }
+
+    public static ExpressionSyntax CameraExpression(string cameraTypeName, string vectorTypeName, CameraSettings camera)
+    {
+        return SyntaxFactory.ParseExpression(
+            $"new {cameraTypeName} {{ Position = {VectorExpression(vectorTypeName, camera.Position).ToFullString()}, Target = {VectorExpression(vectorTypeName, camera.Target).ToFullString()}, FovDegrees = {FormatFloat(camera.FovDegrees)} }}");
+    }
+
     public static string FormatFloat(float value)
     {
         if (value == 0f)

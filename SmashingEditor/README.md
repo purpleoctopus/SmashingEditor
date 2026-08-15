@@ -14,7 +14,8 @@ Product specs live in [`../specs/smashing-editor/`](../specs/smashing-editor/REA
 | E2 — Editor shell & viewport | Done |
 | E3 — Scene editing | Done |
 | E4 — World code persistence | Done |
-| E5–E7 | Not started |
+| E5 — 2.5D authoring conventions | Done |
+| E6–E7 | Not started |
 
 The editor opens a game's `GameName.World` class library, lets you place and move placeholders, and writes only the `Settings` and `Objects` members back into the current world file. File picking is the command line (`open <path>`) so it stays AOT-safe.
 
@@ -72,8 +73,14 @@ Native AOT **cannot cross-compile**: publish `win-x64` on Windows and `linux-x64
 | `world <index or name>` / `worlds` | Switch worlds (edits stay in memory), or list them |
 | `export <path.scene.json>` | One-way JSON interchange export |
 | `pos x y z` | Set the selection's position |
+| `layer <n>` | Set the selection's render layer |
+| `billboard` | Toggle Y-axis billboard on a sprite |
+| `ground <y>` | Set the scene ground plane |
+| `camerapreset` / `camerapreset!` | Capture the current view as `settings.camera` (`!` replaces) |
 | `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` / `Ctrl+N` / `Ctrl+E` | open / save / saveall / new / export |
 | `[` / `]` | Previous / next world in the open project |
+| `V` | Toggle free orbit and the scene camera preset |
+| `G` / `Shift+G` / `Ctrl+G` | Snap selection Y to ground / +0.01 / +0.1 |
 | `Delete` | Remove the selected object |
 | Right mouse drag | Orbit around the camera target |
 | Middle mouse drag | Pan the target across the view plane |

@@ -10,6 +10,7 @@ public sealed class WorldFileLayout
     public const string DefaultKindEnumName = "WorldObjectKind";
     public const string DefaultSettingsTypeName = "WorldSettings";
     public const string DefaultVectorTypeName = "Vector3";
+    public const string DefaultCameraTypeName = "CameraSettings";
     public const string SettingsMemberName = "Settings";
     public const string ObjectsMemberName = "Objects";
 
@@ -20,6 +21,8 @@ public sealed class WorldFileLayout
     public required string SettingsTypeName { get; init; }
 
     public required string VectorTypeName { get; init; }
+
+    public string CameraTypeName { get; init; } = DefaultCameraTypeName;
 
     public required string ClassName { get; init; }
 

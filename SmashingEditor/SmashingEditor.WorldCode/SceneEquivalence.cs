@@ -12,6 +12,12 @@ public static class SceneEquivalence
             return false;
         }
 
+        if (!CamerasEqual(a.Settings.Camera, b.Settings.Camera))
+        {
+            mismatch = "camera preset mismatch";
+            return false;
+        }
+
         if (a.Objects.Count != b.Objects.Count)
         {
             mismatch = $"object count {a.Objects.Count} != {b.Objects.Count}";
@@ -75,6 +81,23 @@ public static class SceneEquivalence
 
         mismatch = string.Empty;
         return true;
+    }
+
+    private static bool CamerasEqual(CameraSettings? a, CameraSettings? b)
+    {
+        if (a is null && b is null)
+        {
+            return true;
+        }
+
+        if (a is null || b is null)
+        {
+            return false;
+        }
+
+        return VectorsEqual(a.Position, b.Position)
+               && VectorsEqual(a.Target, b.Target)
+               && MathF.Abs(a.FovDegrees - b.FovDegrees) <= 1e-4f;
     }
 
     private static bool VectorsEqual(Vector3Data a, Vector3Data b) =>

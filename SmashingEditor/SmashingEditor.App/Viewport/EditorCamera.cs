@@ -1,11 +1,12 @@
 using Microsoft.Xna.Framework;
+using SmashingEditor.Core.Scenes;
 using XnaViewport = Microsoft.Xna.Framework.Graphics.Viewport;
 
 namespace SmashingEditor.App;
 
 /// <summary>
 /// Orbit camera for the editor viewport: rotates around <see cref="Target"/> at a given
-/// yaw, pitch, and distance.
+/// yaw, pitch, and distance. Can also lock to a scene <see cref="CameraSettings"/> preset.
 /// </summary>
 public sealed class EditorCamera
 {
@@ -15,9 +16,20 @@ public sealed class EditorCamera
     private const float NearPlane = 0.1f;
     private const float FarPlane = 500f;
     private const float ZoomPerNotch = 1.15f;
+    private const float MinFovDegrees = 1f;
+    private const float MaxFovDegrees = 179f;
 
     /// <summary>Kept just short of vertical so the view matrix never degenerates against world up.</summary>
     private const float PitchLimit = MathHelper.PiOver2 - 0.05f;
+
+    private Vector3 _presetPosition;
+    private Vector3 _presetTarget;
+    private Vector3 _savedTarget;
+    private float _savedYaw;
+    private float _savedPitch;
+    private float _savedDistance;
+    private float _savedFov;
+    private bool _hasSavedFree;
 
     public Vector3 Target { get; set; } = Vector3.Zero;
 
@@ -29,9 +41,13 @@ public sealed class EditorCamera
 
     public float FieldOfView { get; set; } = MathHelper.PiOver4;
 
-    public Vector3 Position => Target + Offset * Distance;
+    public bool UsingPreset { get; private set; }
 
-    public Matrix View => Matrix.CreateLookAt(Position, Target, Vector3.Up);
+    public Vector3 LookAt => UsingPreset ? _presetTarget : Target;
+
+    public Vector3 Position => UsingPreset ? _presetPosition : Target + Offset * Distance;
+
+    public Matrix View => Matrix.CreateLookAt(Position, LookAt, Vector3.Up);
 
     private Vector3 Offset => new(
         MathF.Cos(Pitch) * MathF.Sin(Yaw),
@@ -44,6 +60,11 @@ public sealed class EditorCamera
     /// <summary>Rotates around the target. Deltas are in radians, derived from mouse displacement.</summary>
     public void Orbit(float yawDelta, float pitchDelta)
     {
+        if (UsingPreset)
+        {
+            return;
+        }
+
         Yaw = MathHelper.WrapAngle(Yaw + yawDelta);
         Pitch = Math.Clamp(Pitch + pitchDelta, -PitchLimit, PitchLimit);
     }
@@ -54,7 +75,7 @@ public sealed class EditorCamera
     /// </summary>
     public void Pan(float rightPixels, float upPixels, int viewportHeight)
     {
-        if (viewportHeight <= 0)
+        if (UsingPreset || viewportHeight <= 0)
         {
             return;
         }
@@ -71,8 +92,62 @@ public sealed class EditorCamera
     /// <summary>Zooms toward the target. Multiplicative so each notch feels equal at any distance.</summary>
     public void Zoom(float notches)
     {
+        if (UsingPreset)
+        {
+            return;
+        }
+
         Distance = Math.Clamp(Distance * MathF.Pow(ZoomPerNotch, -notches), MinDistance, MaxDistance);
     }
+
+    public bool TryEnterPreset(CameraSettings? preset)
+    {
+        if (preset is null)
+        {
+            return false;
+        }
+
+        if (!UsingPreset)
+        {
+            SaveFree();
+        }
+
+        ApplyPreset(preset);
+        return true;
+    }
+
+    public void ApplyPreset(CameraSettings preset)
+    {
+        _presetPosition = ObjectTransform.ToXna(preset.Position);
+        _presetTarget = ObjectTransform.ToXna(preset.Target);
+        FieldOfView = MathHelper.ToRadians(Math.Clamp(preset.FovDegrees, MinFovDegrees, MaxFovDegrees));
+        UsingPreset = true;
+    }
+
+    public void ExitPreset()
+    {
+        if (!UsingPreset)
+        {
+            return;
+        }
+
+        UsingPreset = false;
+        if (_hasSavedFree)
+        {
+            Target = _savedTarget;
+            Yaw = _savedYaw;
+            Pitch = _savedPitch;
+            Distance = _savedDistance;
+            FieldOfView = _savedFov;
+        }
+    }
+
+    public CameraSettings Capture() => new()
+    {
+        Position = ObjectTransform.FromXna(Position),
+        Target = ObjectTransform.FromXna(LookAt),
+        FovDegrees = MathHelper.ToDegrees(FieldOfView)
+    };
 
     public Ray ScreenPointToRay(Point screenPoint, XnaViewport viewport)
     {
@@ -83,5 +158,15 @@ public sealed class EditorCamera
         Vector3 far = viewport.Unproject(new Vector3(screenPoint.X, screenPoint.Y, 1f), projection, view, Matrix.Identity);
 
         return new Ray(near, Vector3.Normalize(far - near));
+    }
+
+    private void SaveFree()
+    {
+        _savedTarget = Target;
+        _savedYaw = Yaw;
+        _savedPitch = Pitch;
+        _savedDistance = Distance;
+        _savedFov = FieldOfView;
+        _hasSavedFree = true;
     }
 }

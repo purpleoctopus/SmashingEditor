@@ -62,6 +62,14 @@ public static class WorldScaffolder
             public sealed class WorldSettings
             {
                 public float GroundY { get; init; }
+                public CameraSettings? Camera { get; init; }
+            }
+
+            public sealed class CameraSettings
+            {
+                public Vector3 Position { get; init; }
+                public Vector3 Target { get; init; }
+                public float FovDegrees { get; init; } = 45f;
             }
 
             public sealed class WorldObject

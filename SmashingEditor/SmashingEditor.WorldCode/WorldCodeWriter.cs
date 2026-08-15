@@ -25,7 +25,7 @@ public static class WorldCodeWriter
             .First(property => property.Identifier.Text == WorldFileLayout.ObjectsMemberName);
 
         bool changed = false;
-        PropertyDeclarationSyntax newSettings = UpdateSettings(settingsProperty, scene.Settings.GroundY, layout, path, ref changed);
+        PropertyDeclarationSyntax newSettings = UpdateSettings(settingsProperty, scene.Settings, layout, path, ref changed);
         PropertyDeclarationSyntax newObjects = UpdateObjects(objectsProperty, scene.Objects, layout, path, ref changed);
 
         if (!changed)
@@ -55,7 +55,7 @@ public static class WorldCodeWriter
 
     private static PropertyDeclarationSyntax UpdateSettings(
         PropertyDeclarationSyntax property,
-        float groundY,
+        SceneSettings settings,
         WorldFileLayout layout,
         string path,
         ref bool changed)
@@ -76,7 +76,15 @@ public static class WorldCodeWriter
         InitializerExpressionSyntax updated = SetAssignment(
             initializer,
             "GroundY",
-            ShouldWriteFloat(groundY, 0f) ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(groundY)) : null,
+            ShouldWriteFloat(settings.GroundY, 0f) ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(settings.GroundY)) : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Camera",
+            settings.Camera is CameraSettings camera
+                ? WorldLiterals.CameraExpression(layout.CameraTypeName, layout.VectorTypeName, camera)
+                : null,
             layout,
             ref changed);
 
@@ -429,6 +437,12 @@ public static class WorldCodeWriter
             return VectorsEqual(ev, nv);
         }
 
+        if (WorldLiterals.TryReadCamera(existing, out CameraSettings ec, out _)
+            && WorldLiterals.TryReadCamera(next, out CameraSettings nc, out _))
+        {
+            return CamerasEqual(ec, nc);
+        }
+
         if (WorldLiterals.TryReadStringArray(existing, out string[] ea) && WorldLiterals.TryReadStringArray(next, out string[] na))
         {
             return ea.SequenceEqual(na);
@@ -481,6 +495,11 @@ public static class WorldCodeWriter
 
     private static bool IsOne(Vector3Data value) =>
         MathF.Abs(value.X - 1f) <= 1e-5f && MathF.Abs(value.Y - 1f) <= 1e-5f && MathF.Abs(value.Z - 1f) <= 1e-5f;
+
+    private static bool CamerasEqual(CameraSettings a, CameraSettings b) =>
+        VectorsEqual(a.Position, b.Position)
+        && VectorsEqual(a.Target, b.Target)
+        && MathF.Abs(a.FovDegrees - b.FovDegrees) <= 1e-5f;
 
     private static bool VectorsEqual(Vector3Data a, Vector3Data b) =>
         MathF.Abs(a.X - b.X) <= 1e-5f && MathF.Abs(a.Y - b.Y) <= 1e-5f && MathF.Abs(a.Z - b.Z) <= 1e-5f;

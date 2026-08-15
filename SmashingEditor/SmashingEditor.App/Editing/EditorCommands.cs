@@ -9,7 +9,7 @@ namespace SmashingEditor.App;
 /// </summary>
 public static class EditorCommands
 {
-    public static string Execute(string raw, EditorSceneState scene)
+    public static string Execute(string raw, EditorSceneState scene, EditorCamera camera)
     {
         string command = raw.Trim();
         if (command.Length == 0)
@@ -25,12 +25,17 @@ public static class EditorCommands
             return ApplyPos(parts, scene);
         }
 
+        if (AuthoringCommands.IsAuthoringVerb(verb))
+        {
+            return AuthoringCommands.Execute(parts, scene, camera);
+        }
+
         if (WorldFileCommands.IsWorldVerb(verb))
         {
             return WorldFileCommands.Execute(parts, scene);
         }
 
-        return "unknown command (try: pos, open, save, saveall, saveas, new, newworld, world, worlds, export)";
+        return "unknown command (try: pos, layer, billboard, ground, camerapreset, open, save, saveall, new, world)";
     }
 
     private static string ApplyPos(string[] parts, EditorSceneState scene)

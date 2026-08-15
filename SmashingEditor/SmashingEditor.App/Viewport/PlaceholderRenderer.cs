@@ -28,6 +28,7 @@ public sealed class PlaceholderRenderer : IDisposable
     private readonly BasicEffect _litEffect;
     private readonly BasicEffect _lineEffect;
     private readonly VertexPositionColor[] _selectionLines = new VertexPositionColor[24];
+    private readonly List<SceneObject> _sprites = [];
 
     public PlaceholderRenderer(GraphicsDevice graphicsDevice)
     {
@@ -76,6 +77,7 @@ public sealed class PlaceholderRenderer : IDisposable
         _lineEffect.World = Matrix.Identity;
 
         SceneObject? selected = null;
+        _sprites.Clear();
 
         for (int i = 0; i < objects.Count; i++)
         {
@@ -90,20 +92,26 @@ public sealed class PlaceholderRenderer : IDisposable
                 selected = obj;
             }
 
-            _litEffect.World = ObjectTransform.WorldMatrix(obj, cameraPosition);
-
             if (obj.Kind == SceneObjectKind.Sprite)
             {
-                _litEffect.DiffuseColor = SpriteColor.ToVector3();
-                graphicsDevice.RasterizerState = RasterizerState.CullNone;
-                DrawIndexed(graphicsDevice, _litEffect, _quadVertices, _quadIndices, 2);
+                _sprites.Add(obj);
+                continue;
             }
-            else
-            {
-                _litEffect.DiffuseColor = MeshColor.ToVector3();
-                graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
-                DrawIndexed(graphicsDevice, _litEffect, _cubeVertices, _cubeIndices, 12);
-            }
+
+            _litEffect.World = ObjectTransform.WorldMatrix(obj, cameraPosition);
+            _litEffect.DiffuseColor = MeshColor.ToVector3();
+            graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+            DrawIndexed(graphicsDevice, _litEffect, _cubeVertices, _cubeIndices, 12);
+        }
+
+        Vector3Data camera = ObjectTransform.FromXna(cameraPosition);
+        _sprites.Sort((left, right) => SpriteDrawOrder.Compare(left, right, camera));
+        graphicsDevice.RasterizerState = RasterizerState.CullNone;
+        _litEffect.DiffuseColor = SpriteColor.ToVector3();
+        for (int i = 0; i < _sprites.Count; i++)
+        {
+            _litEffect.World = ObjectTransform.WorldMatrix(_sprites[i], cameraPosition);
+            DrawIndexed(graphicsDevice, _litEffect, _quadVertices, _quadIndices, 2);
         }
 
         if (selected is not null)

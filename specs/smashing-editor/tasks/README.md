@@ -10,7 +10,7 @@ Implementation-level breakdown of every epic and user story in [../epics/](../ep
 | E2 — Editor shell & viewport | [02-editor-viewport.md](./02-editor-viewport.md) | 12 | Complete |
 | E3 — Scene editing | [03-scene-editing.md](./03-scene-editing.md) | 19 | Complete + translate gizmo |
 | E4 — World code persistence | [04-scene-persistence.md](./04-scene-persistence.md) | 18 | Complete |
-| E5 — 2.5D authoring conventions | [05-25d-conventions.md](./05-25d-conventions.md) | 9 | |
+| E5 — 2.5D authoring conventions | [05-25d-conventions.md](./05-25d-conventions.md) | 9 | Complete |
 | E6 — Asset strings & polish | [06-assets-and-polish.md](./06-assets-and-polish.md) | 10 | T01–T02 moved to E8 |
 | E7 — AOT publishing & verification | [07-aot-publishing.md](./07-aot-publishing.md) | 9 | |
 | E8 — Real asset preview | [08-asset-preview.md](./08-asset-preview.md) | 16 | Specced; absorbed E6-US1 |

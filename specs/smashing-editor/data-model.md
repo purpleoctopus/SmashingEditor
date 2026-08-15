@@ -29,7 +29,34 @@ Because every project publishes with Native AOT, the model must stay **source-ge
 }
 ```
 
-`settings.camera` is optional authoring metadata. SmashingEditor can use it for a “game view” preset (E5). Consumers may ignore it or adopt it as a default gameplay camera.
+`settings.camera` is optional authoring metadata. SmashingEditor uses it as a “game view” preset (E5). Consumers may ignore it or adopt it as a default gameplay camera.
+
+## 2.5D authoring contract
+
+These rules are how SmashingEditor previews a scene. A consumer that wants editor/game parity must apply the same ones. They are generic — nothing here is SuperSmasher-specific.
+
+### `settings.camera`
+
+When present, this is the intended gameplay framing: world-space `position`, look-at `target`, and vertical `fovDegrees`. The editor can look through it (`V` toggles free orbit). A game may copy it into its runtime camera or ignore it. Absence means there is no agreed view, not “use a hidden default”.
+
+### Sprite draw order
+
+Visible sprites are drawn **after** all visible meshes, sorted by:
+
+1. `render.layer` ascending (higher layer on top)
+2. Euclidean distance from `transform.position` to the camera, descending (nearer sprite on top when layers match)
+
+Hidden objects (`render.visible == false`) are skipped. The comparer is `SpriteDrawOrder.Compare` in `SmashingEditor.Core`.
+
+### Billboard default
+
+Sprites default to `render.billboard: true`. That is a Y-axis (cylindrical) billboard: the quad stays vertical and yaws to face the camera. `false` uses `transform.rotation` as Euler degrees (X/Y/Z = pitch/yaw/roll). Meshes ignore the flag.
+
+### Ground height
+
+`settings.groundY` is the placement plane. Objects sitting on the floor use `position.y == groundY`. To avoid z-fighting with the ground or overlapping quads, floating decals commonly sit at `groundY + 0.01` or `groundY + 0.1`.
+
+Sprite sizing is owned by E8-T01; see [Sprite sizing](#sprite-sizing) below. Do not invent a second rule here.
 
 ## Scene object
 

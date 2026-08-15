@@ -187,9 +187,72 @@ public sealed class EditorSceneState
         }
 
         selected.Transform.Position = position;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetSelectedLayer(int layer)
+    {
+        SceneObject? selected = SelectedObject;
+        if (selected is null)
+        {
+            return false;
+        }
+
+        selected.Render.Layer = layer;
+        Touch();
+        return true;
+    }
+
+    public bool TryToggleSelectedBillboard()
+    {
+        SceneObject? selected = SelectedObject;
+        if (selected is null || selected.Kind != SceneObjectKind.Sprite)
+        {
+            return false;
+        }
+
+        selected.Render.Billboard = !selected.Render.Billboard;
+        Touch();
+        return true;
+    }
+
+    public bool TrySnapSelectedY(float offsetFromGround)
+    {
+        SceneObject? selected = SelectedObject;
+        if (selected is null)
+        {
+            return false;
+        }
+
+        Vector3Data p = selected.Transform.Position;
+        selected.Transform.Position = new Vector3Data(p.X, _active.Scene.Settings.GroundY + offsetFromGround, p.Z);
+        Touch();
+        return true;
+    }
+
+    public void SetGroundY(float groundY)
+    {
+        _active.Scene.Settings.GroundY = groundY;
+        Touch();
+    }
+
+    public bool TrySetCameraPreset(CameraSettings preset, bool overwrite)
+    {
+        if (!overwrite && _active.Scene.Settings.Camera is not null)
+        {
+            return false;
+        }
+
+        _active.Scene.Settings.Camera = preset;
+        Touch();
+        return true;
+    }
+
+    private void Touch()
+    {
         _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
         _active.IsDirty = true;
-        return true;
     }
 
     public void LoadWorld(WorldReadResult result, string filePath, WorldProjectSession? project = null)
