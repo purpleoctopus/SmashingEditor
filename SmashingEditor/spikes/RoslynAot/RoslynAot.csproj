@@ -1,0 +1,17 @@
+<!--
+Spike, not a product project: answers whether an AOT-published editor could read and rewrite
+C# world files. Deliberately outside SmashingEditor.sln. Findings are recorded in
+specs/smashing-editor/spikes/roslyn-aot.md; delete this folder once the decision is acted on.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <PublishAot>true</PublishAot>
+        <StripSymbols>true</StripSymbols>
+        <AssemblyName>RoslynAot</AssemblyName>
+        <RootNamespace>RoslynAot</RootNamespace>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.*"/>
+    </ItemGroup>
+</Project>
