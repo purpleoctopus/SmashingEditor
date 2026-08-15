@@ -89,6 +89,23 @@ Assets are loaded from **source files** (PNG, glTF, OBJ), not from built `.xnb`,
 
 ---
 
+### E8-US7 — Assign an asset to an object
+
+**As a** level designer  
+**I want** to set an object's `asset` string in the editor  
+**So that** attaching art does not mean hand-editing the world file.
+
+**Moved from E6-US1.** Preview is close to useless without it: E8 renders whatever a world already names, but nothing in E3, E4, or E8 otherwise lets an author name anything, so assigning art would mean editing the `.cs` in a text editor and reopening.
+
+**Acceptance criteria**
+
+- [ ] Command sets and clears `asset` on the selection; the value is stored verbatim.
+- [ ] Setting a resolvable name previews it immediately; an unresolvable one shows the placeholder and says why.
+- [ ] Objects with an assigned asset are visually distinguishable from unassigned ones at working zoom.
+- [ ] Value persists through save and reopen.
+
+---
+
 ### E8-US6 — Built-content preview (Could, decision pending)
 
 **As a** level designer  

@@ -7,17 +7,9 @@
 
 ## User stories
 
-### E6-US1 — Edit asset string on object
+### E6-US1 — Edit asset string on object — **moved to [E8-US7](./08-asset-preview.md)**
 
-**As a** level designer  
-**I want** to set the `asset` field on selection  
-**So that** consumers know which content to spawn.
-
-**Acceptance criteria**
-
-- [ ] Text input for `asset` (command or panel).
-- [ ] Empty → placeholder rendering in editor.
-- [ ] Typing a name that E8 can resolve previews it; this story is the text input, not the loading.
+Assigning an asset turned out to be a prerequisite for real preview being useful at all, not a polish item: E8 renders whatever a world names, and nothing else in the editor lets an author name anything. The ID stays here as a pointer per the no-renumbering rule; `E6-T01` and `E6-T02` moved to `E8-T15` and `E8-T16`.
 
 ---
 

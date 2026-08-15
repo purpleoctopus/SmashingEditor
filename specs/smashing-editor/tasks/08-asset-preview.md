@@ -2,7 +2,7 @@
 
 Epic: [../epics/08-asset-preview.md](../epics/08-asset-preview.md) · Design: [../asset-preview.md](../asset-preview.md)
 
-14 tasks. Two decisions come first (E8-T01 sizing, E8-T05 model format) because both change what the rest of the work looks like. Every task must leave the editor fully usable with no profile and no assets present — placeholders stay the fallback forever.
+16 tasks. Two decisions come first (E8-T01 sizing, E8-T05 model format) because both change what the rest of the work looks like. Every task must leave the editor fully usable with no profile and no assets present — placeholders stay the fallback forever.
 
 ## Decisions and foundations
 
@@ -188,3 +188,30 @@ Only if the decision in E8-US6 is yes: point a `ContentManager` at `builtContent
 - [ ] Both types load in an AOT-published editor.
 - [ ] Version or profile mismatch produces a message naming the cause.
 - [ ] If the decision is no, this task is marked cancelled with the rationale linked.
+
+## Assigning assets
+
+Moved here from E6. Without these two, preview only shows art that a world already names, and naming would mean hand-editing the `.cs` file — so they belong with the epic that makes names meaningful.
+
+### E8-T15 — Set the `asset` field on the selection
+
+**Story:** E8-US7 · **Depends on:** E3-T12, E8-T04 · **Size:** S
+
+Was E6-T01. An `asset <name>` command (and bare `asset` to clear) writes the string verbatim to the selected object and marks the scene dirty. Re-resolve and load immediately so the author sees the result rather than guessing, and report an unresolvable name with the path that was tried.
+
+**Done when**
+- [ ] Value set, cleared, persisted through save/reopen, and shown in the overlay.
+- [ ] A resolvable name previews without reopening the world.
+- [ ] An unresolvable name names the path it looked for.
+
+---
+
+### E8-T16 — Show which objects have an asset
+
+**Story:** E8-US7 · **Depends on:** E8-T15 · **Size:** S
+
+Was E6-T02. Badge or tint objects still rendering a placeholder, so an unassigned object is not mistaken for a broken one.
+
+**Done when**
+- [ ] Unassigned, assigned-but-missing, and loaded objects are visually distinct.
+- [ ] Distinction readable at typical working zoom.

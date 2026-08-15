@@ -4,27 +4,9 @@ Epic: [../epics/06-assets-and-polish.md](../epics/06-assets-and-polish.md)
 
 ## Asset strings
 
-### E6-T01 — Edit the `asset` field
+### E6-T01, E6-T02 — **moved to [E8-T15 and E8-T16](./08-asset-preview.md)**
 
-**Story:** E6-US1 · **Depends on:** E3-T12 · **Size:** S
-
-Add an `asset <path>` command (and `asset` with no argument to clear) writing to the selected object. The editor stores the string verbatim and never tries to load it — resolution is each consumer's job.
-
-**Done when**
-- [ ] Value set, cleared, persisted, and shown in the overlay.
-- [ ] No `Content.Load` call is made for game assets in the editor.
-
----
-
-### E6-T02 — Distinguish assigned vs placeholder objects
-
-**Story:** E6-US1 · **Depends on:** E6-T01 · **Size:** S
-
-Tint or badge objects that have a non-empty `asset` so authors can see at a glance which placeholders are still unassigned.
-
-**Done when**
-- [ ] Assigned and unassigned objects are visually distinct.
-- [ ] Distinction visible at typical working zoom levels.
+Editing the `asset` field and distinguishing assigned objects moved to E8, where the string actually resolves to something the editor can render. IDs retained as pointers; do not reuse them.
 
 ## Asset manifest
 

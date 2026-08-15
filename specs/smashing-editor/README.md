@@ -62,9 +62,9 @@ SuperSmasher2.5D/
 | E3 | [Scene editing](./epics/03-scene-editing.md) | MVP | Place, select, transform objects | [15](./tasks/03-scene-editing.md) |
 | E4 | [World code persistence](./epics/04-scene-persistence.md) | MVP | Read/write C# world files, validation | [14](./tasks/04-scene-persistence.md) |
 | E5 | [2.5D authoring conventions](./epics/05-25d-conventions.md) | Should | Layers, camera presets, billboards | [9](./tasks/05-25d-conventions.md) |
-| E6 | [Asset strings & polish](./epics/06-assets-and-polish.md) | Could | Asset field UX, property panel | [12](./tasks/06-assets-and-polish.md) |
+| E6 | [Asset strings & polish](./epics/06-assets-and-polish.md) | Could | Manifest autocomplete, property panel, picking | [10](./tasks/06-assets-and-polish.md) |
 | E7 | [AOT publishing & verification](./epics/07-aot-publishing.md) | MVP | Publish pipeline, warning gate | [9](./tasks/07-aot-publishing.md) |
-| E8 | [Real asset preview](./epics/08-asset-preview.md) | Should | Load and render the game's actual sprites and models | [14](./tasks/08-asset-preview.md) |
+| E8 | [Real asset preview](./epics/08-asset-preview.md) | Should | Assign, load, and render the game's actual sprites and models | [16](./tasks/08-asset-preview.md) |
 | E9 | [Asset import & content registration](./epics/09-asset-import.md) | Should | Load-model command, copy into content, `Content.mgcb` entry | [11](./tasks/09-asset-import.md) |
 
 Implementation-level breakdown for every story lives in [tasks/](./tasks/README.md).
