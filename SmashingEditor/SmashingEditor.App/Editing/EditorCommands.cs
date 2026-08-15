@@ -25,7 +25,12 @@ public static class EditorCommands
             return ApplyPos(parts, scene);
         }
 
-        return $"unknown command '{verb}' (try: pos <x> <y> <z>)";
+        if (WorldFileCommands.IsWorldVerb(verb))
+        {
+            return WorldFileCommands.Execute(parts, scene);
+        }
+
+        return "unknown command (try: pos, open, save, saveall, saveas, new, newworld, world, worlds, export)";
     }
 
     private static string ApplyPos(string[] parts, EditorSceneState scene)

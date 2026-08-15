@@ -1,6 +1,6 @@
 # SmashingEditor
 
-A standalone scene editor for MonoGame-style projects. Authors place 2D and 3D objects and save layout data to `.scene.json`; any game can read those files by referencing `SmashingEditor.Core`.
+A standalone scene editor for MonoGame-style projects. Authors place 2D and 3D objects and save the layout back into a game's own C# world file. JSON remains an interchange export.
 
 This folder is self-contained and can be moved to its own repository. Nothing here references a game project.
 
@@ -13,9 +13,10 @@ Product specs live in [`../specs/smashing-editor/`](../specs/smashing-editor/REA
 | E1 — Core library & standalone solution | Done |
 | E2 — Editor shell & viewport | Done |
 | E3 — Scene editing | Done |
-| E4–E7 | Not started |
+| E4 — World code persistence | Done |
+| E5–E7 | Not started |
 
-The editor window opens with an orbit camera over a reference grid. Place mesh and sprite placeholders, select, nudge, and delete them in memory. Opening and saving world files arrives in E4.
+The editor opens a game's `GameName.World` class library, lets you place and move placeholders, and writes only the `Settings` and `Objects` members back into the current world file. File picking is the command line (`open <path>`) so it stays AOT-safe.
 
 ## Requirements
 
@@ -28,8 +29,10 @@ The editor window opens with an orbit camera over a reference grid. Place mesh a
 | Project | Purpose |
 |---------|---------|
 | `SmashingEditor.Core` | Scene model, JSON serialization, validation. BCL only — no MonoGame. |
+| `SmashingEditor.WorldCode` | C# world file read/write. The only project that references Roslyn. |
 | `SmashingEditor.App` | The editor itself: MonoGame DesktopGL window, viewport, camera, overlay. |
 | `SmashingEditor.AotProbe` | Console harness proving Core works when published with Native AOT. |
+| `SmashingEditor.SampleWorld` | Compiling sample world under `samples/world/`. |
 
 Platform settings (`net10.0`, nullable, AOT analyzers, warnings-as-errors) are centralized in `Directory.Build.props`, so individual projects do not declare a target framework.
 
@@ -44,12 +47,12 @@ Run from this folder.
 | Run the editor | `dotnet run --project SmashingEditor.App` |
 | Capture one frame and exit | `dotnet run --project SmashingEditor.App -- --screenshot frame.png` |
 | Capture a demo scene (mesh + sprite) | `dotnet run --project SmashingEditor.App -- --demo --screenshot frame.png` |
-| Self-test (JIT) | `dotnet run --project SmashingEditor.AotProbe -- --selftest` |
+| World-file self-test | `dotnet run --project SmashingEditor.App -- --world-selftest` |
 | Round-trip a scene | `dotnet run --project SmashingEditor.AotProbe -- samples/empty.scene.json` |
 | Regenerate blank sample | `dotnet run --project SmashingEditor.AotProbe -- --write-empty samples/empty.scene.json` |
 | Publish Native AOT | `dotnet publish SmashingEditor.App -r linux-x64 -c Release` |
 
-Native AOT **cannot cross-compile**: publish `win-x64` on Windows and `linux-x64` on Linux.
+Native AOT **cannot cross-compile**: publish `win-x64` on Windows and `linux-x64` on Linux. Content is built with `mgcb.dll` via `dotnet exec` because the SDK's `dotnet mgcb` local-tool command is broken on .NET 10; `dotnet tool restore` still has to run once so that package is in the cache.
 
 ## Editor controls
 
@@ -61,14 +64,23 @@ Native AOT **cannot cross-compile**: publish `win-x64` on Windows and `linux-x64
 | `Tab` / `Shift+Tab` | Cycle selection forward / back |
 | Arrow keys | Nudge selection on world X/Z; `Shift` for 0.1 steps |
 | `Ctrl+Up` / `Ctrl+Down` | Nudge selection on Y |
-| `Enter` or `/` | Open the command line (`pos x y z` sets the selection's position) |
+| `Enter` or `/` | Open the command line |
+| `open <path>` / `open! <path>` | Open a world file or a `.csproj` (`!` discards unsaved changes) |
+| `save` / `saveall` / `saveas <folder or .cs>` | Write the current world, every dirty world, or scaffold a new class library |
+| `new <folder or .csproj> [Namespace]` | Scaffold a class library: csproj, types file, first world |
+| `newworld <Name>` | Add another world in memory; the `.cs` file and csproj entry are written on save |
+| `world <index or name>` / `worlds` | Switch worlds (edits stay in memory), or list them |
+| `export <path.scene.json>` | One-way JSON interchange export |
+| `pos x y z` | Set the selection's position |
+| `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` / `Ctrl+N` / `Ctrl+E` | open / save / saveall / new / export |
+| `[` / `]` | Previous / next world in the open project |
 | `Delete` | Remove the selected object |
 | Right mouse drag | Orbit around the camera target |
 | Middle mouse drag | Pan the target across the view plane |
 | Mouse wheel | Zoom (clamped to 1.5–150 units) |
 | `Esc` | Cancel the command line if it is open; otherwise quit |
 
-Orbit and pan are proportional to mouse displacement, so a given drag produces the same movement at any frame rate. Placement, nudge, and delete all go through `EditorSceneState`, which is what E4 will use to know the scene is dirty.
+Orbit and pan are proportional to mouse displacement, so a given drag produces the same movement at any frame rate. All scene mutations go through `EditorSceneState`.
 
 ## AOT smoke test
 
@@ -105,11 +117,12 @@ The binary must exit zero and write a PNG showing the grid and overlay text. A p
 
 ## Samples
 
-| File | Contents |
+| Path | Contents |
 |------|----------|
 | `samples/empty.scene.json` | Blank scene, generated by the serializer so it cannot drift from its output |
+| `samples/world/` | Compiling `SmashingEditor.SampleWorld` class library: `DemoWorld.cs` (one mesh, one sprite) and `EmptyWorld.cs` |
 
-`samples/demo.scene.json` (one mesh, one sprite) is authored in the editor during E4.
+Open the sample project from this folder with `open samples/world/SmashingEditor.SampleWorld.csproj`. The sidebar lists both worlds; click or `[` / `]` to switch.
 
 ## Content
 

@@ -21,6 +21,8 @@ SmashingEditor/
 │   ├── WorldCodeReader.cs          # C# world file  -> SceneData
 │   ├── WorldCodeWriter.cs          # SceneData      -> edits applied in place
 │   ├── WorldFileLayout.cs          # Type names and member nodes discovered per file
+│   ├── WorldProject.cs             # World session; lists Scene Compile items from the csproj
+│   ├── WorldScaffolder.cs          # Class library + types + first world file
 │   └── SmashingEditor.WorldCode.csproj
 ├── SmashingEditor.Assets/          # net10.0 class library; MonoGame + asset loaders (E8/E9)
 │   ├── ProjectProfile.cs           # Asset roots, extensions, pixels-per-unit
@@ -83,7 +85,7 @@ The editor never references a consumer project. It reads and writes a consumer's
 To use SmashingEditor with another repo later:
 
 1. Copy or submodule the `SmashingEditor/` folder (or publish `SmashingEditor.Core` as NuGet).
-2. Add a `GameName.World` project with the types file from [world-code-format.md](./world-code-format.md) — or reference `SmashingEditor.Core` instead if that game prefers `.scene.json`.
+2. Add a `GameName.World` class library (`new path/GameName.World` in the editor, or the types file from [world-code-format.md](./world-code-format.md)) — or reference `SmashingEditor.Core` instead if that game prefers `.scene.json`.
 3. Map `asset` strings to that game’s content system in consumer code — not in the editor.
 
 No SmashingEditor code changes required for a new consumer unless the shared schema evolves (version bump in Core).

@@ -18,6 +18,15 @@ public sealed class CommandPrompt
         Feedback = null;
     }
 
+    public void OpenWith(string prefix)
+    {
+        Open();
+        foreach (char c in prefix)
+        {
+            Append(c);
+        }
+    }
+
     public void Cancel()
     {
         _buffer.Clear();

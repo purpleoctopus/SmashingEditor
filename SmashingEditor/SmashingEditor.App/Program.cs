@@ -1,4 +1,25 @@
 using SmashingEditor.App;
+using SmashingEditor.WorldCode;
+
+if (args is ["--world-selftest"] or ["--world-selftest", _])
+{
+    string sample = args.Length == 2
+        ? args[1]
+        : Path.Combine(AppContext.BaseDirectory, "samples", "world", "DemoWorld.cs");
+
+    if (!File.Exists(sample))
+    {
+        sample = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "..", "samples", "world", "DemoWorld.cs"));
+    }
+
+    int world = WorldCodeSelfTest.Run(sample);
+    if (world != 0)
+    {
+        Environment.Exit(world);
+    }
+
+    Environment.Exit(EditorSessionSelfTest.Run());
+}
 
 string? screenshotPath = null;
 bool demoScene = false;

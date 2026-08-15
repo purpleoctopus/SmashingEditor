@@ -7,5 +7,7 @@
         <IsAotCompatible>true</IsAotCompatible>
         <InvariantGlobalization>true</InvariantGlobalization>
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <!-- Keep in sync with .config/dotnet-tools.json. Used to locate mgcb.dll (see Directory.Build.targets). -->
+        <MgcbToolVersion>3.8.5.1</MgcbToolVersion>
     </PropertyGroup>
 </Project>

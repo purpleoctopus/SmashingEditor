@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <RootNamespace>SmashingEditor.SampleWorld</RootNamespace>
+        <AssemblyName>SmashingEditor.SampleWorld</AssemblyName>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="WorldTypes.cs" />
+        <Compile Include="DemoWorld.cs">
+            <Category>Scene</Category>
+        </Compile>
+        <Compile Include="EmptyWorld.cs">
+            <Category>Scene</Category>
+        </Compile>
+    </ItemGroup>
+</Project>

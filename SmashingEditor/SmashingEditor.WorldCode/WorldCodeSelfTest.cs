@@ -1,0 +1,228 @@
+using SmashingEditor.Core.Scenes;
+
+namespace SmashingEditor.WorldCode;
+
+public static class WorldCodeSelfTest
+{
+    public static int Run(string sampleWorldPath)
+    {
+        int failures = 0;
+        void Check(bool passed, string label)
+        {
+            Console.WriteLine($"  {(passed ? "ok  " : "FAIL")}  {label}");
+            if (!passed)
+            {
+                failures++;
+            }
+        }
+
+        Console.WriteLine("world code self-test");
+        string original = File.ReadAllText(sampleWorldPath);
+        WorldReadResult read = WorldCodeReader.Read(original, sampleWorldPath);
+        Check(read.Scene.Objects.Count == 2, $"sample has 2 objects (got {read.Scene.Objects.Count})");
+        Check(
+            read.Scene.Objects[0].Transform.Position is { X: 2f, Y: 0f, Z: -3f },
+            "crate position includes a negative Z");
+        Check(read.Scene.Objects[1].Render.Billboard, "poster is billboarded");
+
+        string unchanged = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        Check(unchanged == original, "no-op rewrite is byte-identical");
+
+        SceneObject crate = read.Scene.Objects[0];
+        crate.Transform.Position = new Vector3Data(10f, 0f, 10f);
+        string moved = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        Check(moved != original, "moving an object changes the file");
+        Check(moved.Contains("new Vector3(10f, 0f, 10f)", StringComparison.Ordinal), "new position written");
+        Check(moved.Contains("poster_01", StringComparison.Ordinal), "other object still present");
+        Check(
+            moved.Contains("// The crate the player spawns behind.", StringComparison.Ordinal),
+            "inline comment preserved");
+
+        string[] before = original.ReplaceLineEndings("\n").Split('\n');
+        string[] after = moved.ReplaceLineEndings("\n").Split('\n');
+        int changedLines = before.Length == after.Length
+            ? before.Where((line, i) => line != after[i]).Count()
+            : -1;
+        Check(changedLines == 1, $"exactly one line differs (changed: {changedLines})");
+
+        WorldReadResult movedRead = WorldCodeReader.Read(moved, sampleWorldPath);
+        Check(
+            SceneEquivalence.AreEquivalent(read.Scene, movedRead.Scene, out string mismatch),
+            string.IsNullOrEmpty(mismatch) ? "moved scene round-trips" : mismatch);
+
+        crate.Transform.Position = new Vector3Data(2f, 0f, -3f);
+
+        string procedural = """
+            using System.Numerics;
+            namespace T;
+            public static class TWorld
+            {
+                public static WorldSettings Settings { get; } = new() { GroundY = 0f };
+                public static WorldObject[] Objects { get; } =
+                [
+                    new WorldObject
+                    {
+                        Id = "bad",
+                        Kind = WorldObjectKind.Mesh,
+                        Position = new Vector3(MathF.Sin(1f), 0f, 0f),
+                    },
+                ];
+            }
+            """;
+
+        bool refused = false;
+        try
+        {
+            WorldCodeReader.Read(procedural, "bad.cs");
+        }
+        catch (WorldCodeFormatException exception)
+        {
+            refused = exception.Message.Contains("Position", StringComparison.Ordinal);
+            Check(exception.Line > 0, $"refusal names a line (line {exception.Line})");
+        }
+
+        Check(refused, "computed Position is refused");
+
+        string tempDir = Path.Combine(Path.GetTempPath(), "smashing-e4-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string newPath = Path.Combine(tempDir, "FreshWorld.cs");
+            WorldReadResult created = WorldPersistence.CreateNew(newPath, "Temp.World");
+            Check(File.Exists(newPath), "new world file written");
+            Check(File.Exists(WorldScaffolder.TypesPath(newPath)), "types file scaffolded");
+            Check(created.Scene.Objects.Count == 0, "new world is empty");
+            string typesBefore = File.ReadAllText(WorldScaffolder.TypesPath(newPath));
+            WorldPersistence.CreateNew(Path.Combine(tempDir, "OtherWorld.cs"), "Temp.World");
+            Check(
+                File.ReadAllText(WorldScaffolder.TypesPath(newPath)) == typesBefore,
+                "re-scaffold does not overwrite types");
+
+            string projectDir = Path.Combine(tempDir, "Fresh.World");
+            WorldOpenResult project = WorldPersistence.CreateProject(projectDir, "Fresh.World");
+            Check(File.Exists(project.Project!.ProjectPath), "new project writes a csproj");
+            Check(
+                File.ReadAllText(project.Project.ProjectPath).Contains("Microsoft.NET.Sdk", StringComparison.Ordinal),
+                "csproj is SDK-style");
+            Check(project.Project.WorldFiles.Count == 1, "new project has one world file");
+            Check(
+                Path.GetFileName(project.FilePath) == WorldScaffolder.DefaultWorldFileName,
+                "first world file is World.cs");
+            Check(
+                File.ReadAllText(project.Project.ProjectPath)
+                    .Contains("EnableDefaultCompileItems", StringComparison.Ordinal),
+                "csproj disables default compile items");
+            Check(
+                File.ReadAllText(project.Project.ProjectPath)
+                    .Contains($"<Category>{WorldProjectFile.SceneCategory}</Category>", StringComparison.Ordinal),
+                "first world is a Scene compile item");
+            string projectTypes = File.ReadAllText(Path.Combine(projectDir, WorldScaffolder.TypesFileName));
+
+            bool refusedExisting = false;
+            try
+            {
+                WorldPersistence.CreateProject(projectDir, "Fresh.World");
+            }
+            catch (WorldCodeFormatException exception)
+            {
+                refusedExisting = exception.Message.Contains("already exists", StringComparison.Ordinal);
+            }
+
+            Check(refusedExisting, "re-scaffold refuses to overwrite a csproj");
+
+            WorldOpenResult draft = WorldPersistence.DraftWorldFile(projectDir, "Cave", "Fresh.World");
+            Check(
+                !File.Exists(Path.Combine(projectDir, "Cave.cs")),
+                "drafting a world does not write a file");
+            Check(
+                !File.ReadAllText(project.Project.ProjectPath).Contains("Cave.cs", StringComparison.Ordinal),
+                "drafting a world does not register it in the csproj");
+            Check(draft.Read.Scene.Objects.Count == 0, "draft world is empty");
+
+            WorldOpenResult added = WorldPersistence.AddWorldFile(projectDir, "Arena", "Fresh.World");
+            Check(added.Project!.WorldFiles.Count == 2, "adding a world file lists both");
+            Check(
+                added.Project.WorldFiles.Any(file => Path.GetFileName(file) == "Arena.cs"),
+                "added world is Arena.cs");
+            Check(
+                File.ReadAllText(project.Project.ProjectPath).Contains("Arena.cs", StringComparison.Ordinal),
+                "adding a world registers it in the csproj");
+            Check(
+                File.ReadAllText(Path.Combine(projectDir, WorldScaffolder.TypesFileName)) == projectTypes,
+                "adding a world does not overwrite types");
+
+            string decoyPath = Path.Combine(projectDir, "Scaffolder.cs");
+            File.WriteAllText(
+                decoyPath,
+                "namespace Fresh.World;\npublic static class Scaffolder {\n  public static WorldObject[] Objects { get; } = [];\n}\n");
+            IReadOnlyList<string> listed = WorldProject.ListWorldFiles(projectDir);
+            Check(listed.Count == 2, $"decoy template is not listed (got {listed.Count})");
+            Check(
+                listed.All(file => Path.GetFileName(file) != "Scaffolder.cs"),
+                "files not listed as Scene compiles are not worlds");
+
+            string emptyDir = Path.Combine(tempDir, "Empty.World");
+            Directory.CreateDirectory(emptyDir);
+            string emptyCsproj = Path.Combine(emptyDir, "Empty.World.csproj");
+            File.WriteAllText(emptyCsproj, WorldScaffolder.ProjectFile("Empty.World", "Empty.World"));
+            bool refusedEmpty = false;
+            try
+            {
+                WorldProject.Load(emptyCsproj);
+            }
+            catch (WorldCodeFormatException exception)
+            {
+                refusedEmpty = exception.Message.Contains("No world files", StringComparison.Ordinal);
+            }
+
+            Check(refusedEmpty, "project with no Scene compiles is refused");
+
+            string hostDir = Path.Combine(tempDir, "Host.World");
+            WorldOpenResult host = WorldPersistence.CreateProject(hostDir, "Host.World");
+            string nestedDir = Path.Combine(hostDir, "SampleWorld");
+            WorldPersistence.CreateProject(nestedDir, "SampleWorld");
+            IReadOnlyList<string> hostList = WorldProject.ListWorldFiles(hostDir);
+            Check(hostList.Count == 1, $"nested project worlds are not listed (got {hostList.Count})");
+            Check(
+                Path.GetFileName(hostList[0]) == WorldScaffolder.DefaultWorldFileName,
+                "host project still lists its own World.cs");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+
+        string? sampleProject = WorldProject.FindCsprojNear(sampleWorldPath);
+        Check(sampleProject is not null, "sample world sits next to a csproj");
+        if (sampleProject is not null)
+        {
+            WorldProjectSession sample = WorldProject.Load(sampleProject);
+            Check(sample.WorldFiles.Count == 2, $"sample project lists 2 worlds (got {sample.WorldFiles.Count})");
+            Check(
+                sample.WorldFiles.All(file => Path.GetFileName(file) != WorldScaffolder.TypesFileName),
+                "types file is not listed as a world");
+            Check(
+                sample.WorldFiles.Any(file => Path.GetFileName(file) == "DemoWorld.cs"),
+                "sample lists DemoWorld.cs");
+            Check(
+                sample.WorldFiles.Any(file => Path.GetFileName(file) == "EmptyWorld.cs"),
+                "sample lists EmptyWorld.cs");
+        }
+
+        Console.WriteLine();
+        if (failures == 0)
+        {
+            Console.WriteLine("PASS: world code round-trip and refusals.");
+            return 0;
+        }
+
+        Console.WriteLine($"FAIL: {failures} check(s) failed.");
+        return 1;
+    }
+}

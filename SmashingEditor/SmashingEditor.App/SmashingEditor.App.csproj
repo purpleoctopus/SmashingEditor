@@ -18,5 +18,9 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\SmashingEditor.Core\SmashingEditor.Core.csproj"/>
+        <ProjectReference Include="..\SmashingEditor.WorldCode\SmashingEditor.WorldCode.csproj"/>
+    </ItemGroup>
+    <ItemGroup>
+        <None Include="..\samples\world\**\*" CopyToOutputDirectory="PreserveNewest" Link="samples\world\%(RecursiveDir)%(Filename)%(Extension)"/>
     </ItemGroup>
 </Project>

@@ -1,6 +1,6 @@
 # World code format
 
-SmashingEditor's save target is a **C# source file** inside the consuming game's own project (by convention `GameName.World`). The editor reads that file, renders it, and writes edits back into it.
+SmashingEditor's save target is a **C# source file** inside the consuming game's own **class library** (by convention `GameName.World`). One project holds any number of world files plus a types file. The editor opens the `.csproj` as a session, edits one world file at a time, and writes that file back in place.
 
 Feasibility, performance, and round-trip fidelity were measured before adopting this: see [spikes/roslyn-aot.md](./spikes/roslyn-aot.md).
 
@@ -22,7 +22,6 @@ The editor owns two members, located by name, and treats everything else in the 
 - `Objects` — a collection expression of object initializers.
 
 ```csharp
-// <smashing-editor world="1">
 // The Objects list below is maintained by SmashingEditor. Keep it declarative: literal values only.
 // Comments and formatting outside the edited members are preserved across saves.
 namespace SuperSmasher.World;
@@ -128,6 +127,10 @@ Type names are read from the file being opened, so a project may rename `WorldOb
 
 A world project contains these types and its world files, and nothing else — in particular **no `Content.mgcb` and no assets.** `Asset` stays an opaque string that the consuming game resolves through its own content pipeline; the editor draws a labelled placeholder for it. Optionally rendering the real art is designed in [asset-preview.md](./asset-preview.md) and does not change this format.
 
+The editor identifies world files from the opened `.csproj`: `Compile` items whose metadata `<Category>Scene</Category>` is set. `EnableDefaultCompileItems` is false so only listed files compile — `WorldTypes.cs` is included without that category and is never opened as a world. Nested folders with their own `.csproj` are irrelevant because they are not in this project's `Compile` list. World files carry no format header.
+
+`new` scaffolds the library as a folder you can drop into a game repo: `{Name}.csproj`, `WorldTypes.cs`, and a first `World.cs`. Adding the csproj to a parent `.sln` is left to the game author.
+
 ## Relationship to `SmashingEditor.Core`
 
 Core's `SceneData` remains the editor's **in-memory** model. The world file is parsed into `SceneData` and written back from it, so scene editing, validation, and rendering are unaffected by the change of storage format.
@@ -136,4 +139,4 @@ Core's `SceneData` remains the editor's **in-memory** model. The world file is p
 
 ## Versioning
 
-The header marker `// <smashing-editor world="1">` records the format the file was written with. A file without the marker is still opened if it fits the subset. When the subset changes incompatibly the number increments, and the editor refuses newer files rather than guessing.
+There is no format version header. A file is accepted when it fits the declarative subset and refused when it does not (computed values, missing `Objects`, unparseable C#, and so on). Old files that relied on a comment marker are not supported.

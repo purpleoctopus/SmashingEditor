@@ -1,33 +1,98 @@
 using SmashingEditor.Core.Scenes;
+using SmashingEditor.WorldCode;
 
 namespace SmashingEditor.App;
 
 /// <summary>
 /// Owns the in-memory scene and the only mutation path into it. E4 trusts <see cref="IsDirty"/>
 /// to mean "differs from the last successful save", so nothing outside this type may edit objects.
+/// An open project keeps a buffer per visited world so switching does not discard edits.
 /// </summary>
 public sealed class EditorSceneState
 {
-    private readonly SceneData _scene;
+    private readonly List<OpenWorldBuffer> _buffers = [];
+    private OpenWorldBuffer _active;
     private string? _selectedId;
 
-    public EditorSceneState(SceneData scene)
+    private EditorSceneState(OpenWorldBuffer active)
     {
-        _scene = scene;
+        _buffers.Add(active);
+        _active = active;
     }
 
-    public static EditorSceneState CreateUntitled() => new(SceneData.CreateEmpty("untitled"));
+    public static EditorSceneState CreateUntitled() =>
+        new(new OpenWorldBuffer
+        {
+            Scene = SceneData.CreateEmpty("untitled"),
+            IsDirty = false
+        });
 
-    public string Name => _scene.Name;
+    public string Name => _active.Scene.Name;
 
-    public SceneSettings Settings => _scene.Settings;
+    public SceneSettings Settings => _active.Scene.Settings;
 
-    public IReadOnlyList<SceneObject> Objects => _scene.Objects;
+    public IReadOnlyList<SceneObject> Objects => _active.Scene.Objects;
 
-    public bool IsDirty { get; private set; }
+    public bool IsDirty => _active.IsDirty;
 
-    /// <summary>Path of the last successful save. Null until E4 wires persistence.</summary>
-    public string? FilePath { get; private set; }
+    public bool HasUnsavedChanges => _buffers.Exists(buffer => buffer.IsDirty);
+
+    public int DirtyWorldCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (OpenWorldBuffer buffer in _buffers)
+            {
+                if (buffer.IsDirty)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+    }
+
+    public string? FilePath => _active.FilePath;
+
+    public string? SourceText => _active.SourceText;
+
+    public WorldFileLayout? Layout => _active.Layout;
+
+    public WorldProjectSession? Project { get; private set; }
+
+    /// <summary>
+    /// Disk Scene compiles plus in-memory worlds that have not been saved yet.
+    /// </summary>
+    public IReadOnlyList<string> WorldFiles
+    {
+        get
+        {
+            List<string> files = [];
+            HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+            if (Project is not null)
+            {
+                foreach (string path in Project.WorldFiles)
+                {
+                    files.Add(path);
+                    seen.Add(path);
+                }
+            }
+
+            foreach (OpenWorldBuffer buffer in _buffers)
+            {
+                if (buffer.FilePath is string path && seen.Add(path))
+                {
+                    files.Add(path);
+                }
+            }
+
+            return files;
+        }
+    }
+
+    public SceneData Peek() => _active.Scene;
 
     public string? SelectedId
     {
@@ -51,10 +116,10 @@ public sealed class EditorSceneState
             ? SceneObject.CreateMesh(id, position)
             : SceneObject.CreateSprite(id, position);
 
-        _scene.Objects.Add(obj);
-        _scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
+        _active.Scene.Objects.Add(obj);
+        _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
         _selectedId = id;
-        IsDirty = true;
+        _active.IsDirty = true;
         return obj;
     }
 
@@ -66,10 +131,10 @@ public sealed class EditorSceneState
             return false;
         }
 
-        _scene.Objects.Remove(selected);
-        _scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
+        _active.Scene.Objects.Remove(selected);
+        _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
         _selectedId = null;
-        IsDirty = true;
+        _active.IsDirty = true;
         return true;
     }
 
@@ -80,22 +145,22 @@ public sealed class EditorSceneState
 
     public void CycleSelection(int direction)
     {
-        if (_scene.Objects.Count == 0)
+        if (_active.Scene.Objects.Count == 0)
         {
             _selectedId = null;
             return;
         }
 
         int current = SelectedId is string id
-            ? _scene.Objects.FindIndex(o => o.Id == id)
+            ? _active.Scene.Objects.FindIndex(o => o.Id == id)
             : -1;
 
-        int count = _scene.Objects.Count;
+        int count = _active.Scene.Objects.Count;
         int next = current < 0
             ? (direction >= 0 ? 0 : count - 1)
             : ((current + direction) % count + count) % count;
 
-        _selectedId = _scene.Objects[next].Id;
+        _selectedId = _active.Scene.Objects[next].Id;
     }
 
     public bool TryNudgeSelected(float dx, float dy, float dz)
@@ -108,8 +173,8 @@ public sealed class EditorSceneState
 
         Vector3Data p = selected.Transform.Position;
         selected.Transform.Position = new Vector3Data(p.X + dx, p.Y + dy, p.Z + dz);
-        _scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
-        IsDirty = true;
+        _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
+        _active.IsDirty = true;
         return true;
     }
 
@@ -122,16 +187,115 @@ public sealed class EditorSceneState
         }
 
         selected.Transform.Position = position;
-        _scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
-        IsDirty = true;
+        _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
+        _active.IsDirty = true;
         return true;
     }
 
-    /// <summary>Called by E4 after a verified write. E3 never saves, so this stays unused for now.</summary>
-    public void MarkClean(string? filePath)
+    public void LoadWorld(WorldReadResult result, string filePath, WorldProjectSession? project = null)
     {
-        FilePath = filePath;
-        IsDirty = false;
+        Project = project;
+        _buffers.Clear();
+        OpenWorldBuffer buffer = BufferFrom(result, filePath, dirty: false);
+        _buffers.Add(buffer);
+        _active = buffer;
+        _selectedId = null;
+    }
+
+    public void LoadOpen(WorldOpenResult opened) =>
+        LoadWorld(opened.Read, opened.FilePath, opened.Project);
+
+    public void AddDraftWorld(WorldReadResult result, string filePath)
+    {
+        string fullPath = Path.GetFullPath(filePath);
+        if (ContainsWorld(fullPath))
+        {
+            throw new WorldCodeFormatException(fullPath, 0, "World already open in this project.");
+        }
+
+        OpenWorldBuffer buffer = BufferFrom(result, fullPath, dirty: true);
+        _buffers.Add(buffer);
+        Activate(buffer);
+    }
+
+    public void SwitchTo(string path)
+    {
+        string fullPath = Path.GetFullPath(path);
+        if (IsCurrentPath(fullPath))
+        {
+            return;
+        }
+
+        OpenWorldBuffer? buffer = FindBuffer(fullPath);
+        if (buffer is null)
+        {
+            WorldReadResult read = WorldPersistence.Open(fullPath);
+            buffer = BufferFrom(read, fullPath, dirty: false);
+            _buffers.Add(buffer);
+        }
+
+        Activate(buffer);
+    }
+
+    public bool IsCurrentPath(string path) =>
+        _active.FilePath is string current
+        && string.Equals(current, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+
+    public bool ContainsWorld(string path)
+    {
+        string fullPath = Path.GetFullPath(path);
+        foreach (string file in WorldFiles)
+        {
+            if (string.Equals(file, fullPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool IsWorldDirty(string path)
+    {
+        OpenWorldBuffer? buffer = FindBuffer(path);
+        return buffer is not null && buffer.IsDirty;
+    }
+
+    public int IndexOfWorld(string path)
+    {
+        string fullPath = Path.GetFullPath(path);
+        IReadOnlyList<string> files = WorldFiles;
+        for (int i = 0; i < files.Count; i++)
+        {
+            if (string.Equals(files[i], fullPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    public string SaveCurrent() => SaveBuffer(_active);
+
+    public IReadOnlyList<string> SaveAllDirty()
+    {
+        List<string> saved = [];
+        foreach (OpenWorldBuffer buffer in _buffers)
+        {
+            if (!buffer.IsDirty)
+            {
+                continue;
+            }
+
+            SaveBuffer(buffer);
+            if (buffer.FilePath is string path)
+            {
+                saved.Add(path);
+            }
+        }
+
+        return saved;
     }
 
     public string NextId(SceneObjectKind kind)
@@ -150,16 +314,102 @@ public sealed class EditorSceneState
         }
     }
 
-    private SceneObject? FindById(string id)
+    private string SaveBuffer(OpenWorldBuffer buffer)
     {
-        for (int i = 0; i < _scene.Objects.Count; i++)
+        if (buffer.FilePath is null || buffer.SourceText is null || buffer.Layout is null)
         {
-            if (_scene.Objects[i].Id == id)
+            throw new WorldCodeFormatException(
+                buffer.FilePath ?? string.Empty,
+                0,
+                "no world file open; use saveas <folder>");
+        }
+
+        string text = WorldPersistence.Save(buffer.FilePath, buffer.SourceText, buffer.Scene, buffer.Layout);
+        WorldReadResult read = WorldCodeReader.Read(text, buffer.FilePath);
+
+        if (Project is not null && !ListContainsPath(Project.WorldFiles, buffer.FilePath))
+        {
+            WorldProjectFile.AddSceneCompile(Project.ProjectPath, Path.GetFileName(buffer.FilePath));
+            Project = WorldProject.Load(Project.ProjectPath);
+        }
+
+        buffer.SourceText = text;
+        buffer.Layout = read.Layout;
+        buffer.IsDirty = false;
+
+        return text;
+    }
+
+    private void Activate(OpenWorldBuffer buffer)
+    {
+        _active.SelectedId = _selectedId;
+        _active = buffer;
+        _selectedId = buffer.SelectedId;
+    }
+
+    private OpenWorldBuffer? FindBuffer(string path)
+    {
+        string fullPath = Path.GetFullPath(path);
+        foreach (OpenWorldBuffer buffer in _buffers)
+        {
+            if (buffer.FilePath is string file
+                && string.Equals(file, fullPath, StringComparison.OrdinalIgnoreCase))
             {
-                return _scene.Objects[i];
+                return buffer;
             }
         }
 
         return null;
+    }
+
+    private static OpenWorldBuffer BufferFrom(WorldReadResult result, string filePath, bool dirty) =>
+        new()
+        {
+            FilePath = Path.GetFullPath(filePath),
+            Scene = result.Scene,
+            SourceText = result.Text,
+            Layout = result.Layout,
+            IsDirty = dirty
+        };
+
+    private static bool ListContainsPath(IReadOnlyList<string> files, string path)
+    {
+        foreach (string file in files)
+        {
+            if (string.Equals(file, path, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private SceneObject? FindById(string id)
+    {
+        for (int i = 0; i < _active.Scene.Objects.Count; i++)
+        {
+            if (_active.Scene.Objects[i].Id == id)
+            {
+                return _active.Scene.Objects[i];
+            }
+        }
+
+        return null;
+    }
+
+    private sealed class OpenWorldBuffer
+    {
+        public string? FilePath { get; init; }
+
+        public required SceneData Scene { get; init; }
+
+        public string? SourceText { get; set; }
+
+        public WorldFileLayout? Layout { get; set; }
+
+        public bool IsDirty { get; set; }
+
+        public string? SelectedId { get; set; }
     }
 }

@@ -86,7 +86,7 @@ Add the types file from [../world-code-format.md](../world-code-format.md): `Wor
 
 **Story:** CS-US1 · **Depends on:** CS-T06, E4-T11 · **Size:** S
 
-Create the world file through the editor rather than by hand, so the committed file is exactly what the writer produces. It must carry the `// <smashing-editor world="1">` marker.
+Create the world file through the editor rather than by hand, so the committed file is exactly what the writer produces.
 
 **Done when**
 - [ ] World file compiles as part of the World project.

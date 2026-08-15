@@ -1,0 +1,487 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using SmashingEditor.Core.Scenes;
+
+namespace SmashingEditor.WorldCode;
+
+public static class WorldCodeWriter
+{
+    public static string Apply(string originalText, SceneData scene, WorldFileLayout layout, string path)
+    {
+        SyntaxTree tree = CSharpSyntaxTree.ParseText(originalText, path: path);
+        CompilationUnitSyntax root = (CompilationUnitSyntax)tree.GetRoot();
+        ClassDeclarationSyntax worldClass = root.DescendantNodes()
+            .OfType<ClassDeclarationSyntax>()
+            .First(declaration => declaration.Identifier.Text == layout.ClassName
+                                  || declaration.Members.OfType<PropertyDeclarationSyntax>()
+                                      .Any(property => property.Identifier.Text == WorldFileLayout.ObjectsMemberName));
+
+        PropertyDeclarationSyntax settingsProperty = worldClass.Members
+            .OfType<PropertyDeclarationSyntax>()
+            .First(property => property.Identifier.Text == WorldFileLayout.SettingsMemberName);
+        PropertyDeclarationSyntax objectsProperty = worldClass.Members
+            .OfType<PropertyDeclarationSyntax>()
+            .First(property => property.Identifier.Text == WorldFileLayout.ObjectsMemberName);
+
+        bool changed = false;
+        PropertyDeclarationSyntax newSettings = UpdateSettings(settingsProperty, scene.Settings.GroundY, layout, path, ref changed);
+        PropertyDeclarationSyntax newObjects = UpdateObjects(objectsProperty, scene.Objects, layout, path, ref changed);
+
+        if (!changed)
+        {
+            return originalText;
+        }
+
+        ClassDeclarationSyntax newClass = worldClass.WithMembers(
+            SyntaxFactory.List(
+                worldClass.Members.Select(member =>
+                {
+                    if (member == settingsProperty)
+                    {
+                        return (MemberDeclarationSyntax)newSettings;
+                    }
+
+                    if (member == objectsProperty)
+                    {
+                        return newObjects;
+                    }
+
+                    return member;
+                })));
+
+        return root.ReplaceNode(worldClass, newClass).ToFullString();
+    }
+
+    private static PropertyDeclarationSyntax UpdateSettings(
+        PropertyDeclarationSyntax property,
+        float groundY,
+        WorldFileLayout layout,
+        string path,
+        ref bool changed)
+    {
+        ExpressionSyntax? value = property.Initializer?.Value;
+        InitializerExpressionSyntax? initializer = value switch
+        {
+            ObjectCreationExpressionSyntax creation => creation.Initializer,
+            ImplicitObjectCreationExpressionSyntax implicitCreation => implicitCreation.Initializer,
+            _ => null
+        };
+
+        if (initializer is null)
+        {
+            throw new WorldCodeFormatException(path, 1, "`Settings` lost its object initializer during save.");
+        }
+
+        InitializerExpressionSyntax updated = SetAssignment(
+            initializer,
+            "GroundY",
+            ShouldWriteFloat(groundY, 0f) ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(groundY)) : null,
+            layout,
+            ref changed);
+
+        if (updated == initializer)
+        {
+            return property;
+        }
+
+        ExpressionSyntax newValue = value switch
+        {
+            ObjectCreationExpressionSyntax creation => creation.WithInitializer(updated),
+            ImplicitObjectCreationExpressionSyntax implicitCreation => implicitCreation.WithInitializer(updated),
+            _ => value!
+        };
+
+        return property.WithInitializer(property.Initializer!.WithValue(newValue));
+    }
+
+    private static PropertyDeclarationSyntax UpdateObjects(
+        PropertyDeclarationSyntax property,
+        IReadOnlyList<SceneObject> objects,
+        WorldFileLayout layout,
+        string path,
+        ref bool changed)
+    {
+        if (property.Initializer?.Value is not CollectionExpressionSyntax collection)
+        {
+            throw new WorldCodeFormatException(path, 1, "`Objects` lost its collection expression during save.");
+        }
+
+        Dictionary<string, int> sceneIndex = [];
+        for (int i = 0; i < objects.Count; i++)
+        {
+            sceneIndex[objects[i].Id] = i;
+        }
+
+        SeparatedSyntaxList<CollectionElementSyntax> elements = collection.Elements;
+
+        for (int i = elements.Count - 1; i >= 0; i--)
+        {
+            string? id = ReadIdFromElement(elements[i]);
+            if (id is null || !sceneIndex.ContainsKey(id))
+            {
+                elements = elements.RemoveAt(i);
+                changed = true;
+            }
+        }
+
+        HashSet<string> present = [];
+        for (int i = 0; i < elements.Count; i++)
+        {
+            if (elements[i] is not ExpressionElementSyntax expressionElement
+                || expressionElement.Expression is not ObjectCreationExpressionSyntax creation)
+            {
+                continue;
+            }
+
+            string? id = ReadId(creation);
+            if (id is null || !sceneIndex.TryGetValue(id, out int index))
+            {
+                continue;
+            }
+
+            present.Add(id);
+            ObjectCreationExpressionSyntax updated = UpdateObject(creation, objects[index], layout, ref changed);
+            if (updated != creation)
+            {
+                elements = elements.Replace(expressionElement, expressionElement.WithExpression(updated));
+            }
+        }
+
+        foreach (SceneObject sceneObject in objects)
+        {
+            if (present.Contains(sceneObject.Id))
+            {
+                continue;
+            }
+
+            CollectionExpressionSyntax current = collection.WithElements(elements);
+            ExpressionElementSyntax added = CreateElement(
+                sceneObject,
+                layout,
+                current,
+                elements.Count > 0 ? elements[^1] : null);
+            elements = elements.Add(added);
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return property;
+        }
+
+        CollectionExpressionSyntax newCollection = collection.WithElements(elements);
+        return property.WithInitializer(property.Initializer!.WithValue(newCollection));
+    }
+
+    private static ObjectCreationExpressionSyntax UpdateObject(
+        ObjectCreationExpressionSyntax creation,
+        SceneObject sceneObject,
+        WorldFileLayout layout,
+        ref bool changed)
+    {
+        InitializerExpressionSyntax initializer = creation.Initializer!;
+        InitializerExpressionSyntax updated = initializer;
+        updated = SetAssignment(updated, "Id", WorldLiterals.StringExpression(sceneObject.Id), layout, ref changed);
+        updated = SetAssignment(
+            updated,
+            "Kind",
+            WorldLiterals.KindExpression(layout.KindEnumName, sceneObject.Kind),
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Asset",
+            string.IsNullOrEmpty(sceneObject.Asset) ? null : WorldLiterals.StringExpression(sceneObject.Asset),
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Position",
+            WorldLiterals.VectorExpression(layout.VectorTypeName, sceneObject.Transform.Position),
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Rotation",
+            IsZero(sceneObject.Transform.Rotation)
+                ? null
+                : WorldLiterals.VectorExpression(layout.VectorTypeName, sceneObject.Transform.Rotation),
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Scale",
+            IsOne(sceneObject.Transform.Scale)
+                ? null
+                : WorldLiterals.VectorExpression(layout.VectorTypeName, sceneObject.Transform.Scale),
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Layer",
+            sceneObject.Render.Layer == 0 ? null : WorldLiterals.IntExpression(sceneObject.Render.Layer),
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Visible",
+            sceneObject.Render.Visible ? null : WorldLiterals.BoolExpression(false),
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Billboard",
+            sceneObject.Render.Billboard ? WorldLiterals.BoolExpression(true) : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Tags",
+            sceneObject.Tags.Count == 0 ? null : WorldLiterals.TagsExpression(sceneObject.Tags),
+            layout,
+            ref changed);
+
+        return updated == initializer ? creation : creation.WithInitializer(updated);
+    }
+
+    private static ExpressionElementSyntax CreateElement(
+        SceneObject sceneObject,
+        WorldFileLayout layout,
+        CollectionExpressionSyntax collection,
+        CollectionElementSyntax? previous)
+    {
+        ObjectCreationExpressionSyntax creation = CreateObject(sceneObject, layout);
+        SyntaxTriviaList leading = previous?.GetLeadingTrivia()
+                                   ?? (collection.Elements.Count > 0
+                                       ? collection.Elements[^1].GetLeadingTrivia()
+                                       : SyntaxFactory.TriviaList(
+                                           SyntaxFactory.EndOfLine(layout.NewLine),
+                                           SyntaxFactory.Whitespace("        ")));
+
+        return SyntaxFactory.ExpressionElement(creation).WithLeadingTrivia(leading);
+    }
+
+    private static ObjectCreationExpressionSyntax CreateObject(SceneObject sceneObject, WorldFileLayout layout)
+    {
+        string indent = "            ";
+        string nl = layout.NewLine;
+        List<string> lines =
+        [
+            $"Id = {WorldLiterals.StringExpression(sceneObject.Id).ToFullString()}",
+            $"Kind = {layout.KindEnumName}.{sceneObject.Kind}",
+        ];
+
+        if (!string.IsNullOrEmpty(sceneObject.Asset))
+        {
+            lines.Add($"Asset = {WorldLiterals.StringExpression(sceneObject.Asset).ToFullString()}");
+        }
+
+        lines.Add(
+            $"Position = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(sceneObject.Transform.Position.X)}, {WorldLiterals.FormatFloat(sceneObject.Transform.Position.Y)}, {WorldLiterals.FormatFloat(sceneObject.Transform.Position.Z)})");
+
+        if (!IsZero(sceneObject.Transform.Rotation))
+        {
+            Vector3Data r = sceneObject.Transform.Rotation;
+            lines.Add(
+                $"Rotation = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(r.X)}, {WorldLiterals.FormatFloat(r.Y)}, {WorldLiterals.FormatFloat(r.Z)})");
+        }
+
+        if (!IsOne(sceneObject.Transform.Scale))
+        {
+            Vector3Data s = sceneObject.Transform.Scale;
+            lines.Add(
+                $"Scale = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(s.X)}, {WorldLiterals.FormatFloat(s.Y)}, {WorldLiterals.FormatFloat(s.Z)})");
+        }
+
+        if (sceneObject.Render.Layer != 0)
+        {
+            lines.Add($"Layer = {sceneObject.Render.Layer}");
+        }
+
+        if (!sceneObject.Render.Visible)
+        {
+            lines.Add("Visible = false");
+        }
+
+        if (sceneObject.Render.Billboard)
+        {
+            lines.Add("Billboard = true");
+        }
+
+        if (sceneObject.Tags.Count > 0)
+        {
+            lines.Add($"Tags = {WorldLiterals.TagsExpression(sceneObject.Tags).ToFullString()}");
+        }
+
+        string body = string.Join("," + nl + indent, lines);
+        return (ObjectCreationExpressionSyntax)SyntaxFactory.ParseExpression(
+            $"new {layout.ObjectTypeName}{nl}        {{{nl}{indent}{body},{nl}        }}");
+    }
+
+    private static InitializerExpressionSyntax SetAssignment(
+        InitializerExpressionSyntax initializer,
+        string name,
+        ExpressionSyntax? value,
+        WorldFileLayout layout,
+        ref bool changed)
+    {
+        int index = -1;
+        AssignmentExpressionSyntax? current = null;
+        for (int i = 0; i < initializer.Expressions.Count; i++)
+        {
+            if (initializer.Expressions[i] is AssignmentExpressionSyntax assignment
+                && assignment.Left is IdentifierNameSyntax identifier
+                && identifier.Identifier.Text == name)
+            {
+                index = i;
+                current = assignment;
+                break;
+            }
+        }
+
+        if (value is null)
+        {
+            if (current is null)
+            {
+                return initializer;
+            }
+
+            if (IsExplicitDefault(name, current.Right))
+            {
+                return initializer;
+            }
+
+            changed = true;
+            return initializer.WithExpressions(initializer.Expressions.RemoveAt(index));
+        }
+
+        if (current is not null)
+        {
+            if (AssignmentsEqual(current.Right, value))
+            {
+                return initializer;
+            }
+
+            changed = true;
+            AssignmentExpressionSyntax replaced = current.WithRight(value.WithTriviaFrom(current.Right));
+            return initializer.WithExpressions(initializer.Expressions.Replace(current, replaced));
+        }
+
+        changed = true;
+        SyntaxTriviaList leading;
+        if (initializer.Expressions.Count > 0)
+        {
+            leading = initializer.Expressions[^1].GetLeadingTrivia();
+            if (leading.Count == 0)
+            {
+                leading = SyntaxFactory.TriviaList(
+                    SyntaxFactory.EndOfLine(layout.NewLine),
+                    SyntaxFactory.Whitespace("            "));
+            }
+        }
+        else
+        {
+            leading = SyntaxFactory.TriviaList(
+                SyntaxFactory.EndOfLine(layout.NewLine),
+                SyntaxFactory.Whitespace("            "));
+        }
+
+        AssignmentExpressionSyntax added = SyntaxFactory
+            .AssignmentExpression(
+                SyntaxKind.SimpleAssignmentExpression,
+                SyntaxFactory.IdentifierName(name),
+                value)
+            .WithLeadingTrivia(leading);
+
+        return initializer.WithExpressions(initializer.Expressions.Add(added));
+    }
+
+    private static bool AssignmentsEqual(ExpressionSyntax existing, ExpressionSyntax next)
+    {
+        if (WorldLiterals.TryReadFloat(existing, out float a) && WorldLiterals.TryReadFloat(next, out float b))
+        {
+            return MathF.Abs(a - b) <= 1e-5f;
+        }
+
+        if (WorldLiterals.TryReadString(existing, out string left) && WorldLiterals.TryReadString(next, out string right))
+        {
+            return left == right;
+        }
+
+        if (WorldLiterals.TryReadBool(existing, out bool eb) && WorldLiterals.TryReadBool(next, out bool nb))
+        {
+            return eb == nb;
+        }
+
+        if (WorldLiterals.TryReadInt(existing, out int ei) && WorldLiterals.TryReadInt(next, out int ni))
+        {
+            return ei == ni;
+        }
+
+        if (WorldLiterals.TryReadKind(existing, out SceneObjectKind ek) && WorldLiterals.TryReadKind(next, out SceneObjectKind nk))
+        {
+            return ek == nk;
+        }
+
+        if (WorldLiterals.TryReadVector(existing, out Vector3Data ev) && WorldLiterals.TryReadVector(next, out Vector3Data nv))
+        {
+            return VectorsEqual(ev, nv);
+        }
+
+        if (WorldLiterals.TryReadStringArray(existing, out string[] ea) && WorldLiterals.TryReadStringArray(next, out string[] na))
+        {
+            return ea.SequenceEqual(na);
+        }
+
+        return string.Equals(existing.ToString(), next.ToString(), StringComparison.Ordinal);
+    }
+
+    private static string? ReadIdFromElement(CollectionElementSyntax element)
+    {
+        return element is ExpressionElementSyntax expressionElement
+               && expressionElement.Expression is ObjectCreationExpressionSyntax creation
+            ? ReadId(creation)
+            : null;
+    }
+
+    private static string? ReadId(ObjectCreationExpressionSyntax creation)
+    {
+        foreach (ExpressionSyntax expression in creation.Initializer!.Expressions)
+        {
+            if (expression is AssignmentExpressionSyntax assignment
+                && assignment.Left is IdentifierNameSyntax name
+                && name.Identifier.Text == "Id"
+                && WorldLiterals.TryReadString(assignment.Right, out string id))
+            {
+                return id;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsExplicitDefault(string name, ExpressionSyntax existing) => name switch
+    {
+        "GroundY" => WorldLiterals.TryReadFloat(existing, out float groundY) && MathF.Abs(groundY) <= 1e-5f,
+        "Asset" => WorldLiterals.TryReadString(existing, out string asset) && asset.Length == 0,
+        "Rotation" => WorldLiterals.TryReadVector(existing, out Vector3Data rotation) && IsZero(rotation),
+        "Scale" => WorldLiterals.TryReadVector(existing, out Vector3Data scale) && IsOne(scale),
+        "Layer" => WorldLiterals.TryReadInt(existing, out int layer) && layer == 0,
+        "Visible" => WorldLiterals.TryReadBool(existing, out bool visible) && visible,
+        "Billboard" => WorldLiterals.TryReadBool(existing, out bool billboard) && !billboard,
+        "Tags" => WorldLiterals.TryReadStringArray(existing, out string[] tags) && tags.Length == 0,
+        _ => false
+    };
+
+    private static bool ShouldWriteFloat(float value, float defaultValue) => MathF.Abs(value - defaultValue) > 1e-5f;
+
+    private static bool IsZero(Vector3Data value) =>
+        MathF.Abs(value.X) <= 1e-5f && MathF.Abs(value.Y) <= 1e-5f && MathF.Abs(value.Z) <= 1e-5f;
+
+    private static bool IsOne(Vector3Data value) =>
+        MathF.Abs(value.X - 1f) <= 1e-5f && MathF.Abs(value.Y - 1f) <= 1e-5f && MathF.Abs(value.Z - 1f) <= 1e-5f;
+
+    private static bool VectorsEqual(Vector3Data a, Vector3Data b) =>
+        MathF.Abs(a.X - b.X) <= 1e-5f && MathF.Abs(a.Y - b.Y) <= 1e-5f && MathF.Abs(a.Z - b.Z) <= 1e-5f;
+}

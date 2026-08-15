@@ -31,6 +31,7 @@ public sealed class EditorGame : Game
     private PlaceholderRenderer _placeholders = null!;
     private TranslateGizmo _gizmo = null!;
     private StatusOverlay _overlay = null!;
+    private WorldListOverlay _worldList = null!;
 
     private readonly string? _screenshotPath;
     private Vector3 _gizmoDragOrigin;
@@ -84,6 +85,7 @@ public sealed class EditorGame : Game
         _placeholders = new PlaceholderRenderer(GraphicsDevice);
         _gizmo = new TranslateGizmo(GraphicsDevice);
         _overlay = new StatusOverlay(GraphicsDevice, Content.Load<SpriteFont>("EditorFont"));
+        _worldList = new WorldListOverlay(GraphicsDevice, Content.Load<SpriteFont>("EditorFont"));
     }
 
     protected override void Update(GameTime gameTime)
@@ -139,6 +141,7 @@ public sealed class EditorGame : Game
         _gizmo.Dispose();
         _placeholders.Dispose();
         _grid.Dispose();
+        _worldList.Dispose();
         _overlay.Dispose();
         _spriteBatch.Dispose();
     }
@@ -189,6 +192,15 @@ public sealed class EditorGame : Game
 
         BuildStatusLines();
         _overlay.Draw(_spriteBatch, _statusLines);
+        if (_scene.Project is not null)
+        {
+            _worldList.Draw(
+                _spriteBatch,
+                GraphicsDevice.Viewport.Width,
+                _scene.WorldFiles,
+                _scene.FilePath,
+                _scene.IsWorldDirty);
+        }
     }
 
     private void SaveScreenshot(string path)
@@ -234,18 +246,65 @@ public sealed class EditorGame : Game
 
     private void UpdateEditing(KeyboardState keyboard, MouseState mouse)
     {
+        bool ctrl = keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl);
+        bool shift = keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
+
+        if (ctrl && Pressed(keyboard, Keys.O))
+        {
+            _command.OpenWith("open ");
+            return;
+        }
+
+        if (ctrl && shift && Pressed(keyboard, Keys.S))
+        {
+            _command.Feedback = WorldFileCommands.SaveAll(_scene);
+            return;
+        }
+
+        if (ctrl && Pressed(keyboard, Keys.S))
+        {
+            _command.Feedback = WorldFileCommands.Save(_scene);
+            return;
+        }
+
+        if (ctrl && Pressed(keyboard, Keys.N))
+        {
+            _command.OpenWith("new ");
+            return;
+        }
+
+        if (ctrl && Pressed(keyboard, Keys.E))
+        {
+            _command.OpenWith("export ");
+            return;
+        }
+
         if (Pressed(keyboard, Keys.Enter) || Pressed(keyboard, Keys.OemQuestion))
         {
             _command.Open();
             return;
         }
 
-        if (Pressed(keyboard, Keys.D1) || Pressed(keyboard, Keys.NumPad1))
+        if (Pressed(keyboard, Keys.OemOpenBrackets))
+        {
+            _command.Feedback = WorldFileCommands.SwitchRelative(_scene, -1);
+            return;
+        }
+
+        if (Pressed(keyboard, Keys.OemCloseBrackets))
+        {
+            _command.Feedback = WorldFileCommands.SwitchRelative(_scene, 1);
+            return;
+        }
+
+        bool overWorldList = _worldList.Contains(mouse.X, mouse.Y);
+
+        if (!overWorldList && (Pressed(keyboard, Keys.D1) || Pressed(keyboard, Keys.NumPad1)))
         {
             TryPlace(SceneObjectKind.Mesh, mouse);
         }
 
-        if (Pressed(keyboard, Keys.D2) || Pressed(keyboard, Keys.NumPad2))
+        if (!overWorldList && (Pressed(keyboard, Keys.D2) || Pressed(keyboard, Keys.NumPad2)))
         {
             TryPlace(SceneObjectKind.Sprite, mouse);
         }
@@ -261,6 +320,19 @@ public sealed class EditorGame : Game
             _gizmo.EndDrag();
             bool reverse = keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
             _scene.CycleSelection(reverse ? -1 : 1);
+        }
+
+        if (overWorldList && _gizmo.Dragging == GizmoAxis.None)
+        {
+            _gizmo.SetHover(GizmoAxis.None);
+            if (mouse.LeftButton == ButtonState.Pressed
+                && _previousMouse.LeftButton == ButtonState.Released
+                && _worldList.TryHit(mouse.X, mouse.Y, out int index))
+            {
+                _command.Feedback = WorldFileCommands.SwitchToIndex(_scene, index);
+            }
+
+            return;
         }
 
         UpdateGizmo(mouse);
@@ -451,17 +523,30 @@ public sealed class EditorGame : Game
     {
         _statusLines.Clear();
 
-        string dirty = _scene.IsDirty ? "  dirty" : string.Empty;
-        _statusLines.Add($"file      Unsaved{dirty}");
+        string dirty = string.Empty;
+        if (_scene.IsDirty)
+        {
+            dirty = "  dirty";
+        }
+
+        int others = _scene.DirtyWorldCount - (_scene.IsDirty ? 1 : 0);
+        if (others > 0)
+        {
+            dirty += $"  {others} unsaved";
+        }
+
+        _statusLines.Add($"file      {FileLabel()}{dirty}");
         _statusLines.Add($"scene     {_scene.Name}   objects {_scene.Objects.Count}   groundY {_scene.Settings.GroundY:0.##}");
         _statusLines.Add($"camera    dist {_camera.Distance:0.0}   yaw {MathHelper.ToDegrees(_camera.Yaw):0}   pitch {MathHelper.ToDegrees(_camera.Pitch):0}");
         _statusLines.Add(SelectionLine());
         _statusLines.Add(string.Empty);
         _statusLines.Add("1         mesh       2         sprite       LMB  select/clear Tab  cycle");
         _statusLines.Add("LMB drag  gizmo XYZ  arrows    nudge XZ     Ctrl+Up/Dn Y      Shift  0.1");
-        _statusLines.Add("Enter /   command    pos x y z              Del  delete");
+        _statusLines.Add("Enter /   command    pos / open / save / saveall / new / world / export");
+        _statusLines.Add("Ctrl+O    open       Ctrl+S save    Ctrl+Shift+S saveall    Ctrl+N new    Ctrl+E export");
+        _statusLines.Add("[ ]       prev/next world");
         _statusLines.Add("RMB drag  orbit      MMB drag  pan          wheel  zoom");
-        _statusLines.Add("Esc       quit");
+        _statusLines.Add("Del       delete     Esc       quit");
 
         if (_command.IsOpen)
         {
@@ -473,6 +558,22 @@ public sealed class EditorGame : Game
             _statusLines.Add(string.Empty);
             _statusLines.Add(feedback);
         }
+    }
+
+    private string FileLabel()
+    {
+        if (_scene.FilePath is null)
+        {
+            return "Unsaved";
+        }
+
+        if (_scene.Project is not null)
+        {
+            return $"{_scene.Project.DisplayName}/{Path.GetFileName(_scene.FilePath)}";
+        }
+
+        string path = _scene.FilePath;
+        return path.Length <= 56 ? path : "..." + path[^53..];
     }
 
     private string SelectionLine()

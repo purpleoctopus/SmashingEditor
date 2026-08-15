@@ -89,7 +89,7 @@ Mitigations:
 - Register readers in the game/editor constructor via `ContentTypeReaderManager.AddTypeCreator(...)` for every type that fails, one at a time — the exception reports one missing reader per run.
 - Prefer built-in content types (`Texture2D`, `SpriteFont`, `Model`) over custom serialized types.
 - Never ship scene data through the Content Pipeline — scenes are plain JSON loaded with the source-generated context, which sidesteps the problem entirely.
-- MGCB runs at build time as a separate tool, so it is unaffected by the app's AOT settings, but it does require a `.config/dotnet-tools.json` manifest with `dotnet-mgcb` and a `dotnet tool restore`.
+- MGCB runs at build time as a separate tool, so it is unaffected by the app's AOT settings. The SDK local-tool command `dotnet mgcb` is broken on .NET 10 (restore succeeds, invoke fails); `Directory.Build.targets` runs `mgcb.dll` via `dotnet exec` instead. `dotnet tool restore` is still required so the package is in the NuGet cache.
 
 ### Accepted warning: IL2104 from MonoGame.Framework
 

@@ -1,0 +1,19 @@
+<Project>
+    <!--
+    .NET 10 SDK 10.0.110 restores local tools but cannot invoke them (`dotnet mgcb` always
+    prints "Run dotnet tool restore"). MonoGame.Content.Builder.Task still calls `dotnet mgcb`,
+    so Rider/CLI builds fail with MSB3073 and no MGCB output. Run the tool DLL instead.
+    -->
+    <Target Name="ResolveMgcbCommand" BeforeTargets="PrepareContentBuilder">
+        <PropertyGroup>
+            <_MgcbDll>$(NuGetPackageRoot)dotnet-mgcb/$(MgcbToolVersion)/tools/net8.0/any/mgcb.dll</_MgcbDll>
+            <_GlobalMgcb Condition="Exists('$(HOME)/.dotnet/tools/mgcb')">$(HOME)/.dotnet/tools/mgcb</_GlobalMgcb>
+            <_GlobalMgcb Condition="'$(_GlobalMgcb)' == '' And Exists('$(USERPROFILE)\.dotnet\tools\mgcb.exe')">$(USERPROFILE)\.dotnet\tools\mgcb.exe</_GlobalMgcb>
+            <_Command Condition="Exists('$(_MgcbDll)')">&quot;$(DotnetCommand)&quot; exec &quot;$(_MgcbDll)&quot;</_Command>
+            <_Command Condition="'$(_Command)' == '' And '$(_GlobalMgcb)' != ''">&quot;$(_GlobalMgcb)&quot;</_Command>
+        </PropertyGroup>
+        <Error
+            Condition="'$(_Command)' == ''"
+            Text="MGCB was not found. From the SmashingEditor folder run: dotnet tool restore  (looked for $(_MgcbDll))" />
+    </Target>
+</Project>

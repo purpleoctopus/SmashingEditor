@@ -42,7 +42,7 @@ SuperSmasher2.5D/
 - Launch SmashingEditor as its own desktop app.
 - Navigate a 3D viewport (orbit / pan / zoom) with a ground grid.
 - Place placeholder mesh and sprite objects; select, move, delete.
-- Open a game's C# world file, edit it, and save the changes back into it without disturbing anything else in the file.
+- Open a game's `GameName.World` class library, edit a world file, and save the changes back into it without disturbing anything else in the file.
 - Ship sample world and scene files under `SmashingEditor/samples/`.
 - Publish as a Native AOT binary that runs without a .NET runtime installed.
 
@@ -60,7 +60,7 @@ SuperSmasher2.5D/
 | E1 | [Core library & standalone solution](./epics/01-shared-core.md) | MVP | `SmashingEditor.Core`, `SmashingEditor.sln`, source-generated JSON | [15](./tasks/01-shared-core.md) |
 | E2 | [Editor shell & viewport](./epics/02-editor-viewport.md) | MVP | App bootstrap, camera, grid | [12](./tasks/02-editor-viewport.md) |
 | E3 | [Scene editing](./epics/03-scene-editing.md) | MVP | Place, select, transform objects, translate gizmo | [19](./tasks/03-scene-editing.md) |
-| E4 | [World code persistence](./epics/04-scene-persistence.md) | MVP | Read/write C# world files, validation | [14](./tasks/04-scene-persistence.md) |
+| E4 | [World code persistence](./epics/04-scene-persistence.md) | MVP | Read/write C# world files and world projects | [18](./tasks/04-scene-persistence.md) |
 | E5 | [2.5D authoring conventions](./epics/05-25d-conventions.md) | Should | Layers, camera presets, billboards | [9](./tasks/05-25d-conventions.md) |
 | E6 | [Asset strings & polish](./epics/06-assets-and-polish.md) | Could | Manifest autocomplete, property panel, picking | [10](./tasks/06-assets-and-polish.md) |
 | E7 | [AOT publishing & verification](./epics/07-aot-publishing.md) | MVP | Publish pipeline, warning gate | [9](./tasks/07-aot-publishing.md) |
@@ -98,9 +98,9 @@ E7 sits at the end as a *gate*, but its publish smoke test should be run opportu
 | | World code (primary) | JSON (interchange) |
 |---|---|---|
 | Extension | `.cs` in a `GameName.World` project | `.scene.json` |
-| Version marker | `// <smashing-editor world="1">` header | top-level `version` field |
+| Versioning | none — refuse files that do not fit the subset | top-level `version` field |
 | Location | author's choice inside the game's project | author's choice |
-| Samples | `SmashingEditor/samples/world/` | `SmashingEditor/samples/*.scene.json` |
+| Samples | `SmashingEditor/samples/world/` (class library; worlds are `Compile` items with `<Category>Scene</Category>`) | `SmashingEditor/samples/*.scene.json` |
 
 A `GameName.World` project holds world files and their types only — **no `Content.mgcb` and no assets.** Assets stay in the game's existing content project, which is what the editor previews from (E8) and appends entries to (E9); the project the editor rewrites contains nothing but data and compiles without a content build.
 

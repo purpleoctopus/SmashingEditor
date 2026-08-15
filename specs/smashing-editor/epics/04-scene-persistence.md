@@ -1,8 +1,9 @@
 # Epic E4 — World code persistence
 
 **Priority:** MVP  
+**Status:** Complete — extended with world *projects* (class library scaffold + multi-file open). See [../tasks/04-scene-persistence.md](../tasks/04-scene-persistence.md).  
 **Depends on:** E1, E3  
-**Outcome:** Scenes are opened from and saved back into a C# world file in the game's own `GameName.World` project; SmashingEditor MVP is complete.  
+**Outcome:** Scenes are opened from and saved back into C# world files in the game's own `GameName.World` class library; SmashingEditor MVP is complete.  
 **Tasks:** [../tasks/04-scene-persistence.md](../tasks/04-scene-persistence.md)
 
 Format, accepted subset, and preservation rules: [../world-code-format.md](../world-code-format.md). Feasibility evidence: [../spikes/roslyn-aot.md](../spikes/roslyn-aot.md).
@@ -19,11 +20,11 @@ Roslyn is confined to `SmashingEditor.WorldCode`. `SmashingEditor.Core` keeps ze
 
 **Acceptance criteria**
 
-- [ ] Open (e.g. `Ctrl+O`) accepts any path the user chooses.
-- [ ] `Settings` and `Objects` are parsed into `SceneData`; objects appear at their stored transforms.
-- [ ] Type names (object type, kind enum, settings type) are taken from the opened file, not hardcoded.
-- [ ] Confirm before discarding unsaved changes.
-- [ ] File picking works in an AOT build: SDL-provided dialog, thin P/Invoke wrapper, or typed-path fallback — no reflection-heavy UI toolkit (see [../aot-constraints.md](../aot-constraints.md)).
+- [x] Open (e.g. `Ctrl+O`) accepts any path the user chooses (`.cs` or `.csproj`).
+- [x] `Settings` and `Objects` are parsed into `SceneData`; objects appear at their stored transforms.
+- [x] Type names (object type, kind enum, settings type) are taken from the opened file, not hardcoded.
+- [x] Confirm before discarding unsaved changes.
+- [x] File picking works in an AOT build: SDL-provided dialog, thin P/Invoke wrapper, or typed-path fallback — no reflection-heavy UI toolkit (see [../aot-constraints.md](../aot-constraints.md)).
 
 ---
 
@@ -35,26 +36,28 @@ Roslyn is confined to `SmashingEditor.WorldCode`. `SmashingEditor.Core` keeps ze
 
 **Acceptance criteria**
 
-- [ ] Save (e.g. `Ctrl+S`) rewrites only the `Settings` and `Objects` members.
-- [ ] Everything else in the file is byte-identical afterwards, including usings, other members, and comments.
-- [ ] Unchanged entries are not re-serialized; new entries match sibling indentation.
-- [ ] Write is atomic (temp file, then move) — a crash mid-save cannot truncate the author's source file.
-- [ ] Dirty flag clears only after a successful write.
+- [x] Save (e.g. `Ctrl+S`) rewrites only the `Settings` and `Objects` members.
+- [x] Everything else in the file is byte-identical afterwards, including usings, other members, and comments.
+- [x] Unchanged entries are not re-serialized; new entries match sibling indentation.
+- [x] Write is atomic (temp file, then move) — a crash mid-save cannot truncate the author's source file.
+- [x] Dirty flag clears only after a successful write.
 
 ---
 
-### E4-US3 — Create a new world
+### E4-US3 — Create a new world project
 
 **As a** level designer  
-**I want** to create a world file from scratch  
-**So that** I can start a new area without hand-writing boilerplate.
+**I want** to create a C# class library for worlds from scratch  
+**So that** I can drop a `GameName.World` folder into a game repo without hand-writing a csproj.
 
 **Acceptance criteria**
 
-- [ ] New world prompts for a target path and namespace.
-- [ ] Editor writes a world file carrying the `// <smashing-editor world="1">` marker.
-- [ ] A types file is scaffolded alongside it if one is not already present, and is never touched again.
-- [ ] Prompt if unsaved changes exist.
+- [x] New world prompts for a target folder (or `.csproj` path) and namespace.
+- [x] Editor writes a self-contained SDK-style `.csproj`, `WorldTypes.cs` if absent, and a first world file.
+- [x] The types file is never overwritten if it already exists.
+- [x] A second world can be added to an already-open project (`newworld`); the `.cs` file and csproj Scene entry are written on save, not when the world is created.
+- [x] Scaffolding does not invoke `dotnet new`, MSBuild, or `dotnet sln add`.
+- [x] Prompt if unsaved changes exist.
 
 ---
 
@@ -66,10 +69,10 @@ Roslyn is confined to `SmashingEditor.WorldCode`. `SmashingEditor.Core` keeps ze
 
 **Acceptance criteria**
 
-- [ ] A computed position, loop, constant, or method call in the edited members fails the open.
-- [ ] The message names the file, the line, and the construct that was rejected.
-- [ ] Nothing is loaded and nothing is written on refusal.
-- [ ] A file whose format marker is newer than the editor supports is refused rather than guessed at.
+- [x] A computed position, loop, constant, or method call in the edited members fails the open.
+- [x] The message names the file, the line, and the construct that was rejected.
+- [x] Nothing is loaded and nothing is written on refusal.
+- [x] A file the reader cannot parse as the declarative subset is refused rather than guessed at.
 
 ---
 
@@ -81,9 +84,9 @@ Roslyn is confined to `SmashingEditor.WorldCode`. `SmashingEditor.Core` keeps ze
 
 **Acceptance criteria**
 
-- [ ] `SceneValidator` runs before save; errors are listed and the write is blocked.
-- [ ] After writing, the file is re-parsed and compared to the in-memory scene; a mismatch is reported as a save failure.
-- [ ] The original file is left intact when a save fails for any reason.
+- [x] `SceneValidator` runs before save; errors are listed and the write is blocked.
+- [x] After writing, the file is re-parsed and compared to the in-memory scene; a mismatch is reported as a save failure.
+- [x] The original file is left intact when a save fails for any reason.
 
 ---
 
@@ -95,9 +98,9 @@ Roslyn is confined to `SmashingEditor.WorldCode`. `SmashingEditor.Core` keeps ze
 
 **Acceptance criteria**
 
-- [ ] `SmashingEditor/samples/world/` holds a world file (1 mesh + 1 sprite) and its types file.
-- [ ] The sample compiles as part of a check, so it cannot drift from the format the editor writes.
-- [ ] Opening, saving, and reopening the sample leaves it byte-identical.
+- [x] `SmashingEditor/samples/world/` holds a compiling class library with at least two world files (one populated, one empty) and its types file.
+- [x] The sample compiles as part of a check, so it cannot drift from the format the editor writes.
+- [x] Opening, saving, and reopening a world file leaves it byte-identical.
 
 ---
 
@@ -109,9 +112,26 @@ Roslyn is confined to `SmashingEditor.WorldCode`. `SmashingEditor.Core` keeps ze
 
 **Acceptance criteria**
 
-- [ ] Export writes through Core's existing `SceneSerializer`.
-- [ ] Export is explicitly a one-way convenience; the world file remains the source of truth.
+- [x] Export writes through Core's existing `SceneSerializer`.
+- [x] Export is explicitly a one-way convenience; the world file remains the source of truth.
+
+---
+
+### E4-US8 — Open a world project with several files
+
+**As a** level designer  
+**I want** to open the world's `.csproj` and switch between its world files  
+**So that** one game library can hold several areas without closing the editor.
+
+**Acceptance criteria**
+
+- [x] Opening a `.csproj` (or a `.cs` that sits next to one) lists `Compile` items marked `<Category>Scene</Category>`. `WorldTypes.cs` is compiled without that category. Nested projects are not listed because they are not in this csproj.
+- [x] Enumeration reads `Compile` items from the csproj (`XDocument`). The editor does not compile the project, load a DLL, or use an MSBuild workspace.
+- [x] A sidebar lists the project's world files, including drafts that have not been saved yet. Clicking one, or `world <index|name>`, switches to it. Edits in other worlds stay in memory; switching does not prompt to save.
+- [x] The first visit to a world parses it from disk; later visits reuse the in-memory copy. Unrelated files on disk are left untouched.
+- [x] `save` writes only the current world. `saveall` writes every dirty world (and registers new Scene compiles).
+- [x] Opening a project with no marked world files is refused with a clear message.
 
 ## Definition of done (epic)
 
-**SmashingEditor MVP:** open a game's world file → place, move, delete objects → save → the game builds and runs with the new layout, with no reference from the game to any SmashingEditor assembly. Byte-identical reopen, and the same round-trip passing in an AOT-published binary (gated in [Epic E7](./07-aot-publishing.md)).
+**SmashingEditor MVP:** open a game's world project → place, move, delete objects → save → the game builds and runs with the new layout, with no reference from the game to any SmashingEditor assembly. Byte-identical reopen, and the same round-trip passing in an AOT-published binary (gated in [Epic E7](./07-aot-publishing.md)).

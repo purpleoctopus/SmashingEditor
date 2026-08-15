@@ -39,7 +39,7 @@ The client shares the platform baseline: **`net10.0` + Native AOT**, per [aot-co
 - [ ] `SuperSmasher.World/` class library on the same baseline, referenced by `SuperSmasher.Client`.
 - [ ] Owns its `WorldObject`, `WorldObjectKind`, and `WorldSettings` types; `Vector3` is MonoGame's.
 - [ ] No reference to `SmashingEditor.Core`, `SmashingEditor.WorldCode`, or Roslyn — verified in the client's publish output.
-- [ ] Contains at least one world file carrying the `// <smashing-editor world="1">` marker.
+- [ ] Contains at least one world file the editor can reopen.
 
 ---
 
