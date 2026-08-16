@@ -14,13 +14,11 @@ internal static class EditorDockSpace
 
     private static bool _appliedDefault;
 
-    public static void Draw(float menuBarHeight, bool applyDefaultLayout)
+    public static void Draw(bool applyDefaultLayout)
     {
         ImGuiViewportPtr viewport = ImGui.GetMainViewport();
         Vector2 pos = viewport.WorkPos;
         Vector2 size = viewport.WorkSize;
-        pos.Y += menuBarHeight;
-        size.Y = MathF.Max(1f, size.Y - menuBarHeight);
 
         ImGui.SetNextWindowPos(pos);
         ImGui.SetNextWindowSize(size);
@@ -40,8 +38,6 @@ internal static class EditorDockSpace
             | ImGuiWindowFlags.NoSavedSettings
             | ImGuiWindowFlags.NoBackground;
         ImGui.Begin("##EditorDockHost", flags);
-        ImGui.PopStyleColor();
-        ImGui.PopStyleVar(3);
 
         uint dockId = ImGui.GetID("MainDock");
         if (applyDefaultLayout && !_appliedDefault)
@@ -52,6 +48,8 @@ internal static class EditorDockSpace
 
         ImGui.DockSpace(dockId, Vector2.Zero, ImGuiDockNodeFlags.PassthruCentralNode);
         ImGui.End();
+        ImGui.PopStyleColor();
+        ImGui.PopStyleVar(3);
     }
 
     private static void ApplyDefault(uint dockId, Vector2 size)

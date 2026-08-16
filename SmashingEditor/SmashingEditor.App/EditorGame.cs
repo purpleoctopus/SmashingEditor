@@ -262,7 +262,7 @@ public sealed class EditorGame : Game
             PlaceFromMenu,
             ImportPlacement,
             _assets.Invalidate);
-        EditorDockSpace.Draw(_menu.Height, _applyDefaultDockLayout);
+        EditorDockSpace.Draw(_applyDefaultDockLayout);
         bool inspector = _settings.ShowInspector;
         PropertyPanel.Draw(_scene, _manifest, ref inspector);
         _settings.ShowInspector = inspector;
