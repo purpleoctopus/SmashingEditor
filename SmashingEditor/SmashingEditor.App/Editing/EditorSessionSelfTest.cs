@@ -172,6 +172,7 @@ internal static class EditorSessionSelfTest
             TestSelectionBounds(Check);
             TestAssetRetarget(scene, projectDir, worldPath, arenaPath, Check);
             TestWorldRenameDelete(scene, projectDir, worldPath, arenaPath, Check);
+            TestAuthoringSpeed(scene, projectDir, Check);
             TestEditorSettings(tempDir, Check);
         }
         finally
@@ -188,7 +189,7 @@ internal static class EditorSessionSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import, asset retarget, world rename/delete.");
+            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import, asset retarget, world rename/delete, authoring speed.");
             return 0;
         }
 
@@ -537,7 +538,8 @@ internal static class EditorSessionSelfTest
             LastOpenedFolder = tempDir,
             ShowInspector = false,
             ShowAssets = true,
-            ShowWorlds = false
+            ShowWorlds = false,
+            ShowObjects = false
         };
         EditorSettingsStore.Save(path, original);
         EditorSettings reloaded = EditorSettingsStore.Load(path, out string? warning);
@@ -548,7 +550,63 @@ internal static class EditorSessionSelfTest
             && reloaded.LastOpenedFolder == tempDir
             && !reloaded.ShowInspector
             && reloaded.ShowAssets
-            && !reloaded.ShowWorlds,
+            && !reloaded.ShowWorlds
+            && !reloaded.ShowObjects,
             "settings round-trip through source-generated JSON");
+    }
+
+    private static void TestAuthoringSpeed(EditorSceneState scene, string projectDir, Action<bool, string> check)
+    {
+        WorldFileCommands.Execute(["world", "World"], scene);
+        int before = scene.Objects.Count;
+        SceneObject first = scene.Place(SceneObjectKind.Mesh, new Vector3Data(0f, 0f, 0f));
+        first.Asset = "props/post";
+        SceneObject second = scene.Place(SceneObjectKind.Sprite, new Vector3Data(2f, 0f, 0f));
+        scene.Select(first.Id);
+        scene.AddToSelection(second.Id);
+        check(scene.SelectionCount == 2 && scene.IsSelected(first.Id) && scene.IsSelected(second.Id), "multi-select holds two ids");
+
+        int duplicated = scene.DuplicateSelected();
+        check(duplicated == 2 && scene.Objects.Count == before + 4, "duplicate clones the selection");
+        bool copyKeptAsset = false;
+        foreach (SceneObject obj in scene.Objects)
+        {
+            if (scene.IsSelected(obj.Id) && obj.Asset == "props/post")
+            {
+                copyKeptAsset = true;
+                break;
+            }
+        }
+
+        check(scene.SelectionCount == 2 && copyKeptAsset, "duplicate selects copies and keeps the asset string");
+        check(scene.Undo.Undo(scene) && scene.Objects.Count == before + 2 && scene.SelectionCount == 2, "undo after duplicate restores count and selection");
+
+        scene.CopySelected();
+        int pasted = scene.PasteClipboard();
+        check(pasted == 2 && scene.Objects.Count == before + 4, "paste clones from the clipboard");
+        check(scene.Undo.Undo(scene) && scene.Objects.Count == before + 2, "undo after paste restores count");
+
+        scene.SelectAll();
+        int selected = scene.SelectionCount;
+        check(selected == scene.Objects.Count && selected > 0, "select all covers the world");
+        check(scene.RemoveSelected() && scene.Objects.Count == 0, "delete removes the whole selection");
+        check(scene.Undo.Undo(scene) && scene.Objects.Count == selected, "undo after multi-delete restores objects");
+
+        scene.Select(scene.Objects[0].Id);
+        check(scene.TryRenameObject(scene.SelectedId!, "lamp_01") && scene.SelectedId == "lamp_01", "rename updates the selected id");
+        check(!scene.TryRenameObject("lamp_01", "lamp 01"), "rename refuses whitespace");
+        check(!scene.TryRenameObject("lamp_01", ""), "rename refuses an empty id");
+
+        string assets = Path.Combine(projectDir, "assets");
+        string glb = Path.Combine(assets, "props", "banner.glb");
+        Directory.CreateDirectory(Path.GetDirectoryName(glb)!);
+        GltfSampleWriter.WriteCubeGlbFile(glb);
+        string asset = AssetImportName.FromFile(glb, assets);
+        check(asset == "props/banner", "existing file maps to an asset string without extension");
+        scene.PlaceImported(SceneObjectKind.Mesh, new Vector3Data(5f, 0f, 0f), asset);
+        check(scene.SelectedObject is { Kind: SceneObjectKind.Mesh, Asset: "props/banner" }, "place from an existing asset stores the string");
+
+        AssetKind? unknown = AssetClassifier.Classify("notes.txt", null);
+        check(unknown is null, "unknown extension is not a placeable asset");
     }
 }

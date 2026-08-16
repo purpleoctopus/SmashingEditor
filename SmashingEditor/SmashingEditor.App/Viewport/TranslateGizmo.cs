@@ -8,7 +8,15 @@ public enum GizmoAxis
     None,
     X,
     Y,
-    Z
+    Z,
+    All
+}
+
+public enum GizmoMode
+{
+    Translate,
+    Rotate,
+    Scale
 }
 
 /// <summary>
@@ -37,6 +45,7 @@ public sealed class TranslateGizmo : IDisposable
     private readonly VertexBuffer _centerVertices;
     private readonly IndexBuffer _centerIndices;
     private readonly BasicEffect _effect;
+    private readonly BasicEffect _lineEffect;
     private readonly int _arrowPrimitiveCount;
     private readonly int _centerPrimitiveCount;
 
@@ -60,7 +69,16 @@ public sealed class TranslateGizmo : IDisposable
         };
         _effect.EnableDefaultLighting();
         _effect.AmbientLightColor = new Vector3(0.4f);
+
+        _lineEffect = new BasicEffect(graphicsDevice)
+        {
+            LightingEnabled = false,
+            TextureEnabled = false,
+            VertexColorEnabled = true
+        };
     }
+
+    public GizmoMode Mode { get; set; } = GizmoMode.Translate;
 
     public GizmoAxis Hovered { get; private set; }
 
@@ -80,7 +98,14 @@ public sealed class TranslateGizmo : IDisposable
         _ => Vector3.Zero
     };
 
-    public GizmoAxis HitTest(Ray ray, Vector3 origin, Vector3 cameraPosition)
+    public GizmoAxis HitTest(Ray ray, Vector3 origin, Vector3 cameraPosition) => Mode switch
+    {
+        GizmoMode.Rotate => HitTestRotate(ray, origin, cameraPosition),
+        GizmoMode.Scale => HitTestScale(ray, origin, cameraPosition),
+        _ => HitTestTranslate(ray, origin, cameraPosition)
+    };
+
+    private GizmoAxis HitTestTranslate(Ray ray, Vector3 origin, Vector3 cameraPosition)
     {
         float size = SizeAt(origin, cameraPosition);
         float radius = PickRadius * size;
@@ -110,6 +135,60 @@ public sealed class TranslateGizmo : IDisposable
         }
     }
 
+    public bool TryContinueRotate(Ray ray, Vector3 origin, out float degreesFromStart)
+    {
+        degreesFromStart = 0f;
+        if (Dragging is GizmoAxis.None or GizmoAxis.All)
+        {
+            return false;
+        }
+
+        if (!TryRingAngle(ray, origin, AxisVector(Dragging), out float angle))
+        {
+            return false;
+        }
+
+        degreesFromStart = MathHelper.ToDegrees(angle - _dragParameter);
+        return float.IsFinite(degreesFromStart);
+    }
+
+    public bool TryContinueScale(Ray ray, Vector3 origin, Vector3 cameraPosition, out float factor)
+    {
+        factor = 1f;
+        if (Dragging == GizmoAxis.None)
+        {
+            return false;
+        }
+
+        if (Dragging == GizmoAxis.All)
+        {
+            if (!TryViewPlaneHit(ray, origin, cameraPosition, out Vector3 hit))
+            {
+                return false;
+            }
+
+            float now = Vector3.Distance(hit, origin);
+            if (_dragParameter < 1e-4f)
+            {
+                return false;
+            }
+
+            factor = Math.Clamp(now / _dragParameter, 0.05f, 20f);
+            return true;
+        }
+
+        Vector3 axis = AxisVector(Dragging);
+        if (!TryAxisParameter(ray, origin, axis, out float t))
+        {
+            return false;
+        }
+
+        float size = SizeAt(origin, cameraPosition);
+        float delta = t - _dragParameter;
+        factor = Math.Clamp(1f + delta / size, 0.05f, 20f);
+        return true;
+    }
+
     public bool TryBeginDrag(Ray ray, Vector3 origin, Vector3 cameraPosition, out float axisParameter)
     {
         axisParameter = 0f;
@@ -120,7 +199,27 @@ public sealed class TranslateGizmo : IDisposable
             return false;
         }
 
-        if (!TryAxisParameter(ray, origin, AxisVector(axis), out axisParameter))
+        if (Mode == GizmoMode.Rotate)
+        {
+            if (!TryRingAngle(ray, origin, AxisVector(axis), out axisParameter))
+            {
+                return false;
+            }
+        }
+        else if (Mode == GizmoMode.Scale && axis == GizmoAxis.All)
+        {
+            if (!TryViewPlaneHit(ray, origin, cameraPosition, out Vector3 hit))
+            {
+                return false;
+            }
+
+            axisParameter = Vector3.Distance(hit, origin);
+            if (axisParameter < 1e-4f)
+            {
+                return false;
+            }
+        }
+        else if (!TryAxisParameter(ray, origin, AxisVector(axis), out axisParameter))
         {
             return false;
         }
@@ -176,13 +275,34 @@ public sealed class TranslateGizmo : IDisposable
         _effect.View = view;
         _effect.Projection = projection;
 
-        DrawArrow(graphicsDevice, origin, size, GizmoAxis.X, ColorX);
-        DrawArrow(graphicsDevice, origin, size, GizmoAxis.Y, ColorY);
-        DrawArrow(graphicsDevice, origin, size, GizmoAxis.Z, ColorZ);
-
-        _effect.World = Matrix.CreateScale(size) * Matrix.CreateTranslation(origin);
-        _effect.DiffuseColor = ColorCenter.ToVector3();
-        DrawIndexed(graphicsDevice, _centerVertices, _centerIndices, _centerPrimitiveCount);
+        if (Mode == GizmoMode.Translate)
+        {
+            DrawArrow(graphicsDevice, origin, size, GizmoAxis.X, ColorX);
+            DrawArrow(graphicsDevice, origin, size, GizmoAxis.Y, ColorY);
+            DrawArrow(graphicsDevice, origin, size, GizmoAxis.Z, ColorZ);
+            _effect.World = Matrix.CreateScale(size) * Matrix.CreateTranslation(origin);
+            _effect.DiffuseColor = ColorCenter.ToVector3();
+            DrawIndexed(graphicsDevice, _centerVertices, _centerIndices, _centerPrimitiveCount);
+        }
+        else if (Mode == GizmoMode.Rotate)
+        {
+            DrawRing(graphicsDevice, origin, size, GizmoAxis.X, ColorX, view, projection);
+            DrawRing(graphicsDevice, origin, size, GizmoAxis.Y, ColorY, view, projection);
+            DrawRing(graphicsDevice, origin, size, GizmoAxis.Z, ColorZ, view, projection);
+        }
+        else
+        {
+            DrawScaleHandle(graphicsDevice, origin, size, GizmoAxis.X, ColorX);
+            DrawScaleHandle(graphicsDevice, origin, size, GizmoAxis.Y, ColorY);
+            DrawScaleHandle(graphicsDevice, origin, size, GizmoAxis.Z, ColorZ);
+            bool highlight = Hovered == GizmoAxis.All || Dragging == GizmoAxis.All;
+            _effect.DiffuseColor = highlight
+                ? Vector3.Lerp(ColorCenter.ToVector3(), Vector3.One, 0.45f)
+                : ColorCenter.ToVector3();
+            float cube = highlight ? size * 1.12f : size;
+            _effect.World = Matrix.CreateScale(cube) * Matrix.CreateTranslation(origin);
+            DrawIndexed(graphicsDevice, _centerVertices, _centerIndices, _centerPrimitiveCount);
+        }
     }
 
     public void Dispose()
@@ -192,9 +312,169 @@ public sealed class TranslateGizmo : IDisposable
         _centerVertices.Dispose();
         _centerIndices.Dispose();
         _effect.Dispose();
+        _lineEffect.Dispose();
     }
 
     private float _dragParameter;
+
+    private const float RingRadius = 0.82f;
+    private const int RingSegments = 48;
+
+    private GizmoAxis HitTestRotate(Ray ray, Vector3 origin, Vector3 cameraPosition)
+    {
+        float size = SizeAt(origin, cameraPosition);
+        float radius = RingRadius * size;
+        float thickness = PickRadius * size;
+        float best = float.MaxValue;
+        GizmoAxis hit = GizmoAxis.None;
+        TryRing(GizmoAxis.X);
+        TryRing(GizmoAxis.Y);
+        TryRing(GizmoAxis.Z);
+        return hit;
+
+        void TryRing(GizmoAxis axis)
+        {
+            Vector3 normal = AxisVector(axis);
+            if (!TryPlaneHit(ray, origin, normal, out Vector3 point, out float rayT))
+            {
+                return;
+            }
+
+            float error = MathF.Abs(Vector3.Distance(point, origin) - radius);
+            if (error <= thickness && error < best)
+            {
+                best = error;
+                hit = axis;
+                _ = rayT;
+            }
+        }
+    }
+
+    private GizmoAxis HitTestScale(Ray ray, Vector3 origin, Vector3 cameraPosition)
+    {
+        float size = SizeAt(origin, cameraPosition);
+        float handle = PickRadius * size;
+        float best = float.MaxValue;
+        GizmoAxis hit = GizmoAxis.None;
+
+        TryHandle(GizmoAxis.All, origin);
+        TryHandle(GizmoAxis.X, origin + AxisVector(GizmoAxis.X) * (ShaftEnd * size));
+        TryHandle(GizmoAxis.Y, origin + AxisVector(GizmoAxis.Y) * (ShaftEnd * size));
+        TryHandle(GizmoAxis.Z, origin + AxisVector(GizmoAxis.Z) * (ShaftEnd * size));
+        return hit;
+
+        void TryHandle(GizmoAxis axis, Vector3 position)
+        {
+            BoundingSphere sphere = new(position, handle);
+            float? distance = ray.Intersects(sphere);
+            if (distance is float d && d < best)
+            {
+                best = d;
+                hit = axis;
+            }
+        }
+    }
+
+    private void DrawRing(
+        GraphicsDevice graphicsDevice,
+        Vector3 origin,
+        float size,
+        GizmoAxis axis,
+        Color color,
+        Matrix view,
+        Matrix projection)
+    {
+        Vector3 normal = AxisVector(axis);
+        Vector3 tangent = StableTangent(normal);
+        Vector3 binormal = Vector3.Cross(normal, tangent);
+        float radius = RingRadius * size;
+        bool highlight = Hovered == axis || Dragging == axis;
+        Color draw = highlight ? Color.Lerp(color, Color.White, 0.45f) : color;
+        VertexPositionColor[] verts = new VertexPositionColor[RingSegments + 1];
+        for (int i = 0; i <= RingSegments; i++)
+        {
+            float a = i * MathHelper.TwoPi / RingSegments;
+            Vector3 p = origin + (tangent * MathF.Cos(a) + binormal * MathF.Sin(a)) * radius;
+            verts[i] = new VertexPositionColor(p, draw);
+        }
+
+        _lineEffect.View = view;
+        _lineEffect.Projection = projection;
+        _lineEffect.World = Matrix.Identity;
+        foreach (EffectPass pass in _lineEffect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            graphicsDevice.DrawUserPrimitives(PrimitiveType.LineStrip, verts, 0, RingSegments);
+        }
+    }
+
+    private void DrawScaleHandle(GraphicsDevice graphicsDevice, Vector3 origin, float size, GizmoAxis axis, Color color)
+    {
+        bool highlight = Hovered == axis || Dragging == axis;
+        Vector3 tip = origin + AxisVector(axis) * (ShaftEnd * size);
+        _effect.DiffuseColor = highlight ? Vector3.Lerp(color.ToVector3(), Vector3.One, 0.45f) : color.ToVector3();
+        float scale = highlight ? size * 1.15f : size;
+        _effect.World = Matrix.CreateScale(scale) * Matrix.CreateTranslation(tip);
+        DrawIndexed(graphicsDevice, _centerVertices, _centerIndices, _centerPrimitiveCount);
+    }
+
+    private static bool TryRingAngle(Ray ray, Vector3 origin, Vector3 axis, out float angle)
+    {
+        angle = 0f;
+        if (!TryPlaneHit(ray, origin, axis, out Vector3 point, out _))
+        {
+            return false;
+        }
+
+        Vector3 radial = point - origin;
+        if (radial.LengthSquared() < 1e-10f)
+        {
+            return false;
+        }
+
+        Vector3 tangent = StableTangent(axis);
+        Vector3 binormal = Vector3.Cross(axis, tangent);
+        angle = MathF.Atan2(Vector3.Dot(radial, binormal), Vector3.Dot(radial, tangent));
+        return float.IsFinite(angle);
+    }
+
+    private static bool TryViewPlaneHit(Ray ray, Vector3 origin, Vector3 cameraPosition, out Vector3 point)
+    {
+        Vector3 normal = cameraPosition - origin;
+        if (normal.LengthSquared() < 1e-10f)
+        {
+            point = origin;
+            return false;
+        }
+
+        return TryPlaneHit(ray, origin, Vector3.Normalize(normal), out point, out _);
+    }
+
+    private static bool TryPlaneHit(Ray ray, Vector3 origin, Vector3 normal, out Vector3 point, out float rayT)
+    {
+        point = origin;
+        rayT = 0f;
+        float denom = Vector3.Dot(ray.Direction, normal);
+        if (MathF.Abs(denom) < 1e-5f)
+        {
+            return false;
+        }
+
+        rayT = Vector3.Dot(origin - ray.Position, normal) / denom;
+        if (rayT < 0f)
+        {
+            return false;
+        }
+
+        point = ray.Position + ray.Direction * rayT;
+        return true;
+    }
+
+    private static Vector3 StableTangent(Vector3 axis)
+    {
+        Vector3 up = MathF.Abs(Vector3.Dot(axis, Vector3.Up)) > 0.9f ? Vector3.Right : Vector3.Up;
+        return Vector3.Normalize(Vector3.Cross(up, axis));
+    }
 
     private void DrawArrow(GraphicsDevice graphicsDevice, Vector3 origin, float size, GizmoAxis axis, Color color)
     {

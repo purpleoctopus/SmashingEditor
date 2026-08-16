@@ -20,10 +20,11 @@ Product specs live in [`../specs/smashing-editor/`](../specs/smashing-editor/REA
 | E8 — Real asset preview | Done |
 | E9 — Asset import | Done |
 | E10 — Asset browser | Done |
-| E11 — Lighting & effects preview | Specced (after-MVP) |
+| E11 — Lighting & effects preview | Specced (after-MVP; animation deferred) |
 | E12 — AOT publishing | Specced (Core AOT + JIT editor publish) |
+| E13 — Authoring speed | Done |
 
-The editor opens a game's `GameName.World` class library, lets you place and move placeholders, and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites and glTF models can preview from **source files**. Opening an existing project without a profile still works (placeholders). Inspector, Assets, and Worlds are ImGui windows (dock or float); the editor itself is JIT.
+The editor opens a game's `GameName.World` class library, lets you place and transform objects (including multi-select, duplicate, and rotate/scale gizmos), and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites and glTF models can preview from **source files**. Opening an existing project without a profile still works (placeholders). Inspector, Assets, Worlds, and Objects are ImGui windows (dock or float); the editor itself is JIT. Preview is still a still — extra lights, custom shaders, and animation stay after-MVP.
 
 ## Requirements
 
@@ -69,24 +70,28 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 | Input | Action |
 |-------|--------|
 | File | Open, Save, Save All, Save As, New, New World, Export JSON, Attach MGCB, Detach MGCB, Build Content, Quit. Save on an untitled session picks a project folder. Unsaved Open/New offers Save / Discard / Cancel |
-| Edit | Undo, Redo, Delete |
+| Edit | Undo, Redo, Cut, Copy, Paste, Duplicate, Select All, Delete |
 | Object | Add Primitive (Cube / Sphere), Add Sprite, Import Mesh, Import Sprite. Drop a file onto the window to import |
-| View | Free camera / scene preset, capture or replace camera preset, ground Y, show/hide Inspector, Assets, and Worlds |
+| View | Free camera / scene preset, capture or replace camera preset, ground Y, show/hide Inspector, Assets, Worlds, and Objects |
 | Settings | Grid size, orbit speed, load/clear asset manifest |
-| Inspector | Kind, asset, position, rotation, scale, layer, visible, billboard, filter, tags. Floating by default; drag the title bar to dock. Close hides it; **View → Inspector** brings it back |
-| Assets | Folders and files under `assetRoot` (contents only). Docked to the bottom by default. Right-click to add / rename / delete; F2 or double-click to rename in place; Delete key removes the selected file or folder (with confirm). Drag onto a folder to move. Move and rename rewrite scene `asset` strings on every world. Import lands in the asset-root directory |
+| Inspector | Kind, asset, position, rotation, scale, layer, visible, billboard, filter, tags. Floating by default; drag the title bar to dock. Close hides it; **View → Inspector** brings it back. Edits apply to every selected object |
+| Assets | Folders and files under `assetRoot` (contents only). Docked to the bottom by default. Right-click to add / rename / delete; F2 or double-click to rename in place; Delete key removes the selected file or folder (with confirm). Drag onto a folder to move. Drag a file onto the 3D view to place it. Move and rename rewrite scene `asset` strings on every world. Import lands in the asset-root directory |
 | Worlds | World files in the open project. Docked to the left by default. **New World** drafts another world file. Right-click to rename (in place) or delete; F2 / Delete match Assets. Click a row to switch (`*` means unsaved). Close hides it; **View → Worlds** brings it back |
-| Left click | Select the nearest object, or clear selection if the click hits nothing |
-| Left drag on RGB arrows | Move the selection along that world axis |
-| `Tab` / `Shift+Tab` | Cycle selection forward / back |
+| Objects | Objects in the current world, in list order. Docked under Worlds on first run. Click / Shift / Ctrl select; the eye toggles visibility; F2 or double-click renames the id. Close hides it; **View → Objects** brings it back |
+| Left click | Select the nearest object (Shift adds, Ctrl toggles), or start a box select on empty ground |
+| Left drag on empty ground | Box-select objects whose origin is inside the rectangle (Shift adds) |
+| Left drag on RGB handles | Translate (W), rotate (E), or scale (R) the selection |
+| `W` / `E` / `R` | Gizmo mode: translate / rotate / scale |
+| `Tab` / `Shift+Tab` | Cycle selection forward / back (replaces the set) |
 | Arrow keys | Nudge selection on world X/Z; `Shift` for 0.1 steps |
 | `Ctrl+Up` / `Ctrl+Down` | Nudge selection on Y |
 | `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` / `Ctrl+N` / `Ctrl+E` | open / save (Save As if untitled) / saveall / new / export |
 | `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` | undo / redo |
+| `Ctrl+A` / `Ctrl+D` / `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | select all / duplicate / copy / cut / paste |
 | `[` / `]` | Previous / next world in the open project |
 | `V` | Toggle free orbit and the scene camera preset |
 | `G` / `Shift+G` / `Ctrl+G` | Snap selection Y to ground / +0.01 / +0.1 |
-| `Delete` | Remove the selected object, or the selected asset when the Assets panel is focused |
+| `Delete` | Remove the selected objects, or the selected asset when the Assets panel is focused |
 | Right mouse drag | Orbit around the camera target |
 | Middle mouse drag | Pan the target across the view plane |
 | Mouse wheel | Zoom (clamped to 1.5–150 units); ignored while the pointer is over ImGui |

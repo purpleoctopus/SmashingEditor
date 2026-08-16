@@ -30,6 +30,10 @@ internal sealed class AssetsPanel
 
     public bool IsFocused { get; private set; }
 
+    public bool IsHovered { get; private set; }
+
+    public string? ViewportDropFile { get; private set; }
+
     public void Invalidate() => _dirty = true;
 
     public void Draw(EditorSceneState scene, EditorStatus status, ref bool open)
@@ -37,6 +41,8 @@ internal sealed class AssetsPanel
         if (!open)
         {
             IsFocused = false;
+            IsHovered = false;
+            ViewportDropFile = null;
             return;
         }
 
@@ -44,11 +50,14 @@ internal sealed class AssetsPanel
         if (!ImGui.Begin(EditorDockSpace.AssetsWindow, ref open))
         {
             IsFocused = false;
+            IsHovered = false;
+            ViewportDropFile = null;
             ImGui.End();
             return;
         }
 
         IsFocused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
+        IsHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
 
         ProjectProfile? profile = ProjectProfileStore.LoadBeside(
             scene.FilePath,
@@ -92,6 +101,18 @@ internal sealed class AssetsPanel
         HandleShortcuts(assetRoot);
         DrawNamePopup(scene, assetRoot, status);
         DrawDeletePopup(assetRoot, status);
+        ViewportDropFile = !IsHovered
+            && !_dragIsDirectory
+            && _dragRelative is not null
+            && ImGui.IsMouseReleased(ImGuiMouseButton.Left)
+                ? _dragRelative
+                : null;
+        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        {
+            _dragRelative = null;
+            _dragIsDirectory = false;
+        }
+
         ImGui.End();
     }
 

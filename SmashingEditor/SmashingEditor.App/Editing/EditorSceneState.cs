@@ -12,8 +12,9 @@ namespace SmashingEditor.App;
 public sealed class EditorSceneState
 {
     private readonly List<OpenWorldBuffer> _buffers = [];
+    private readonly List<string> _selectedIds = [];
+    private readonly List<SceneObject> _clipboard = [];
     private OpenWorldBuffer _active;
-    private string? _selectedId;
 
     private EditorSceneState(OpenWorldBuffer active)
     {
@@ -103,20 +104,67 @@ public sealed class EditorSceneState
 
     public SceneData Peek() => _active.Scene;
 
+    public IReadOnlyList<string> SelectedIds
+    {
+        get
+        {
+            PruneSelection();
+            return _selectedIds;
+        }
+    }
+
     public string? SelectedId
     {
         get
         {
-            if (_selectedId is not null && FindById(_selectedId) is null)
-            {
-                _selectedId = null;
-            }
+            PruneSelection();
+            return _selectedIds.Count > 0 ? _selectedIds[^1] : null;
+        }
+    }
 
-            return _selectedId;
+    public int SelectionCount
+    {
+        get
+        {
+            PruneSelection();
+            return _selectedIds.Count;
         }
     }
 
     public SceneObject? SelectedObject => SelectedId is string id ? FindById(id) : null;
+
+    public bool HasClipboard => _clipboard.Count > 0;
+
+    public bool TryGetSelectionCentroid(out Vector3Data centroid)
+    {
+        List<SceneObject> selected = SelectedObjects();
+        if (selected.Count == 0)
+        {
+            centroid = Vector3Data.Zero;
+            return false;
+        }
+
+        float x = 0f;
+        float y = 0f;
+        float z = 0f;
+        foreach (SceneObject obj in selected)
+        {
+            Vector3Data p = obj.Transform.Position;
+            x += p.X;
+            y += p.Y;
+            z += p.Z;
+        }
+
+        float n = selected.Count;
+        centroid = new Vector3Data(x / n, y / n, z / n);
+        return true;
+    }
+
+    public bool IsSelected(string id)
+    {
+        PruneSelection();
+        return _selectedIds.Contains(id);
+    }
 
     public SceneObject Place(SceneObjectKind kind, Vector3Data position, MeshShape shape = MeshShape.Cube)
     {
@@ -128,7 +176,7 @@ public sealed class EditorSceneState
 
         _active.Scene.Objects.Add(obj);
         _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
-        _selectedId = id;
+        ReplaceSelection(id);
         _active.IsDirty = true;
         return obj;
     }
@@ -142,30 +190,89 @@ public sealed class EditorSceneState
 
     public bool RemoveSelected()
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null)
+        List<SceneObject> selected = SelectedObjects();
+        if (selected.Count == 0)
         {
             return false;
         }
 
         BeforeMutate();
-        _active.Scene.Objects.Remove(selected);
-        _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
-        _selectedId = null;
-        _active.IsDirty = true;
+        foreach (SceneObject obj in selected)
+        {
+            _active.Scene.Objects.Remove(obj);
+        }
+
+        _selectedIds.Clear();
+        Touch();
         return true;
     }
 
     public void Select(string? id)
     {
-        _selectedId = id is not null && FindById(id) is not null ? id : null;
+        _selectedIds.Clear();
+        if (id is not null && FindById(id) is not null)
+        {
+            _selectedIds.Add(id);
+        }
+    }
+
+    public void AddToSelection(string id)
+    {
+        if (FindById(id) is null)
+        {
+            return;
+        }
+
+        _selectedIds.Remove(id);
+        _selectedIds.Add(id);
+    }
+
+    public void ToggleSelection(string id)
+    {
+        if (FindById(id) is null)
+        {
+            return;
+        }
+
+        if (!_selectedIds.Remove(id))
+        {
+            _selectedIds.Add(id);
+        }
+    }
+
+    public void SelectMany(IEnumerable<string> ids, bool additive)
+    {
+        if (!additive)
+        {
+            _selectedIds.Clear();
+        }
+
+        foreach (string id in ids)
+        {
+            if (FindById(id) is null)
+            {
+                continue;
+            }
+
+            _selectedIds.Remove(id);
+            _selectedIds.Add(id);
+        }
+    }
+
+    public void SelectAll()
+    {
+        _selectedIds.Clear();
+        foreach (SceneObject obj in _active.Scene.Objects)
+        {
+            _selectedIds.Add(obj.Id);
+        }
     }
 
     public void CycleSelection(int direction)
     {
         if (_active.Scene.Objects.Count == 0)
         {
-            _selectedId = null;
+            _selectedIds.Clear();
             return;
         }
 
@@ -178,179 +285,165 @@ public sealed class EditorSceneState
             ? (direction >= 0 ? 0 : count - 1)
             : ((current + direction) % count + count) % count;
 
-        _selectedId = _active.Scene.Objects[next].Id;
+        ReplaceSelection(_active.Scene.Objects[next].Id);
     }
 
     public bool TryNudgeSelected(float dx, float dy, float dz)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null)
+        List<SceneObject> selected = SelectedObjects();
+        if (selected.Count == 0)
         {
             return false;
         }
 
         BeforeMutate();
-        Vector3Data p = selected.Transform.Position;
-        selected.Transform.Position = new Vector3Data(p.X + dx, p.Y + dy, p.Z + dz);
-        _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
-        _active.IsDirty = true;
+        foreach (SceneObject obj in selected)
+        {
+            Vector3Data p = obj.Transform.Position;
+            obj.Transform.Position = new Vector3Data(p.X + dx, p.Y + dy, p.Z + dz);
+        }
+
+        Touch();
+        return true;
+    }
+
+    public bool TrySetObjectPosition(string id, Vector3Data position, string? coalesceKey = null)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj is null)
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        obj.Transform.Position = position;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetObjectRotation(string id, Vector3Data rotation, string? coalesceKey = null)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj is null)
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        obj.Transform.Rotation = rotation;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetObjectScale(string id, Vector3Data scale, string? coalesceKey = null)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj is null || scale.X == 0f || scale.Y == 0f || scale.Z == 0f)
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        obj.Transform.Scale = scale;
+        Touch();
         return true;
     }
 
     public bool TrySetSelectedPosition(Vector3Data position, string? coalesceKey = null)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null)
-        {
-            return false;
-        }
-
-        BeforeMutate(coalesceKey);
-        selected.Transform.Position = position;
-        Touch();
-        return true;
+        return ForEachSelected(obj => obj.Transform.Position = position, coalesceKey);
     }
 
     public bool TrySetSelectedAsset(string asset, string? coalesceKey = null)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null)
-        {
-            return false;
-        }
-
-        BeforeMutate(coalesceKey);
-        selected.Asset = asset;
-        Touch();
-        return true;
+        return ForEachSelected(obj => obj.Asset = asset, coalesceKey);
     }
 
     public bool TrySetSelectedRotation(Vector3Data rotation, string? coalesceKey = null)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null)
-        {
-            return false;
-        }
-
-        BeforeMutate(coalesceKey);
-        selected.Transform.Rotation = rotation;
-        Touch();
-        return true;
+        return ForEachSelected(obj => obj.Transform.Rotation = rotation, coalesceKey);
     }
 
     public bool TrySetSelectedScale(Vector3Data scale, string? coalesceKey = null)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null || scale.X == 0f || scale.Y == 0f || scale.Z == 0f)
+        if (scale.X == 0f || scale.Y == 0f || scale.Z == 0f)
         {
             return false;
         }
 
-        BeforeMutate(coalesceKey);
-        selected.Transform.Scale = scale;
-        Touch();
-        return true;
+        return ForEachSelected(obj => obj.Transform.Scale = scale, coalesceKey);
     }
 
     public bool TrySetSelectedKind(SceneObjectKind kind)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null)
+        return ForEachSelected(obj =>
         {
-            return false;
-        }
-
-        if (selected.Kind == kind)
-        {
-            return true;
-        }
-
-        BeforeMutate();
-        selected.Kind = kind;
-        if (kind == SceneObjectKind.Sprite)
-        {
-            selected.Render.Billboard = true;
-        }
-
-        Touch();
-        return true;
+            obj.Kind = kind;
+            if (kind == SceneObjectKind.Sprite)
+            {
+                obj.Render.Billboard = true;
+            }
+        });
     }
 
     public bool TrySetSelectedVisible(bool visible)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null)
+        return ForEachSelected(obj => obj.Render.Visible = visible);
+    }
+
+    public bool TrySetVisible(string id, bool visible)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj is null)
         {
             return false;
         }
 
         BeforeMutate();
-        selected.Render.Visible = visible;
+        obj.Render.Visible = visible;
         Touch();
         return true;
     }
 
     public bool TrySetSelectedBillboard(bool billboard)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null || selected.Kind != SceneObjectKind.Sprite)
+        return ForEachSelected(obj =>
         {
-            return false;
-        }
-
-        BeforeMutate();
-        selected.Render.Billboard = billboard;
-        Touch();
-        return true;
+            if (obj.Kind == SceneObjectKind.Sprite)
+            {
+                obj.Render.Billboard = billboard;
+            }
+        });
     }
 
     public bool TrySetSelectedFilter(SpriteFilter filter)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null || selected.Kind != SceneObjectKind.Sprite)
-        {
-            return false;
-        }
-
         if (!Enum.IsDefined(filter))
         {
             return false;
         }
 
-        BeforeMutate();
-        selected.Render.Filter = filter;
-        Touch();
-        return true;
+        return ForEachSelected(obj =>
+        {
+            if (obj.Kind == SceneObjectKind.Sprite)
+            {
+                obj.Render.Filter = filter;
+            }
+        });
     }
 
     public bool TrySetSelectedTags(IReadOnlyList<string> tags)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null)
+        return ForEachSelected(obj =>
         {
-            return false;
-        }
-
-        BeforeMutate();
-        selected.Tags.Clear();
-        selected.Tags.AddRange(tags);
-        Touch();
-        return true;
+            obj.Tags.Clear();
+            obj.Tags.AddRange(tags);
+        });
     }
 
     public bool TrySetSelectedLayer(int layer, string? coalesceKey = null)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null)
-        {
-            return false;
-        }
-
-        BeforeMutate(coalesceKey);
-        selected.Render.Layer = layer;
-        Touch();
-        return true;
+        return ForEachSelected(obj => obj.Render.Layer = layer, coalesceKey);
     }
 
     public bool TryToggleSelectedBillboard()
@@ -361,23 +454,63 @@ public sealed class EditorSceneState
             return false;
         }
 
-        BeforeMutate();
-        selected.Render.Billboard = !selected.Render.Billboard;
-        Touch();
-        return true;
+        return TrySetSelectedBillboard(!selected.Render.Billboard);
     }
 
     public bool TrySnapSelectedY(float offsetFromGround)
     {
-        SceneObject? selected = SelectedObject;
-        if (selected is null)
+        float y = _active.Scene.Settings.GroundY + offsetFromGround;
+        return ForEachSelected(obj =>
+        {
+            Vector3Data p = obj.Transform.Position;
+            obj.Transform.Position = new Vector3Data(p.X, y, p.Z);
+        });
+    }
+
+    public int DuplicateSelected(float offsetX = 1f) => CloneSelection(SelectedObjects(), offsetX);
+
+    public void CopySelected()
+    {
+        _clipboard.Clear();
+        foreach (SceneObject obj in SelectedObjects())
+        {
+            _clipboard.Add(obj.Clone());
+        }
+    }
+
+    public int PasteClipboard(float offsetX = 1f) => CloneSelection(_clipboard, offsetX);
+
+    public bool TryRenameObject(string id, string newId)
+    {
+        if (!TryValidateObjectId(newId, out string trimmed))
+        {
+            return false;
+        }
+
+        SceneObject? obj = FindById(id);
+        if (obj is null)
+        {
+            return false;
+        }
+
+        if (string.Equals(obj.Id, trimmed, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (FindById(trimmed) is not null)
         {
             return false;
         }
 
         BeforeMutate();
-        Vector3Data p = selected.Transform.Position;
-        selected.Transform.Position = new Vector3Data(p.X, _active.Scene.Settings.GroundY + offsetFromGround, p.Z);
+        int index = _selectedIds.IndexOf(id);
+        obj.Id = trimmed;
+        if (index >= 0)
+        {
+            _selectedIds[index] = trimmed;
+        }
+
         Touch();
         return true;
     }
@@ -513,13 +646,21 @@ public sealed class EditorSceneState
 
     internal string CaptureJson() => SceneSerializer.ToJson(_active.Scene);
 
-    internal void Restore(string json, string? selectedId)
+    internal void Restore(string json, IReadOnlyList<string> selectedIds)
     {
         IsRestoring = true;
         try
         {
             _active.Scene = SceneSerializer.FromJson(json);
-            _selectedId = selectedId is string id && FindById(id) is not null ? id : null;
+            _selectedIds.Clear();
+            foreach (string id in selectedIds)
+            {
+                if (FindById(id) is not null)
+                {
+                    _selectedIds.Add(id);
+                }
+            }
+
             _active.IsDirty = json != _active.SavedJson;
         }
         finally
@@ -536,7 +677,7 @@ public sealed class EditorSceneState
         OpenWorldBuffer buffer = BufferFrom(result, filePath, dirty: false);
         _buffers.Add(buffer);
         _active = buffer;
-        _selectedId = null;
+        _selectedIds.Clear();
     }
 
     public void LoadOpen(WorldOpenResult opened) =>
@@ -811,9 +952,10 @@ public sealed class EditorSceneState
 
     private void Activate(OpenWorldBuffer buffer)
     {
-        _active.SelectedId = _selectedId;
+        _active.SelectedIds = [.. _selectedIds];
         _active = buffer;
-        _selectedId = buffer.SelectedId;
+        _selectedIds.Clear();
+        _selectedIds.AddRange(buffer.SelectedIds);
     }
 
     private OpenWorldBuffer? FindBuffer(string path)
@@ -868,6 +1010,100 @@ public sealed class EditorSceneState
         return null;
     }
 
+    private void PruneSelection()
+    {
+        for (int i = _selectedIds.Count - 1; i >= 0; i--)
+        {
+            if (FindById(_selectedIds[i]) is null)
+            {
+                _selectedIds.RemoveAt(i);
+            }
+        }
+    }
+
+    private void ReplaceSelection(string id)
+    {
+        _selectedIds.Clear();
+        _selectedIds.Add(id);
+    }
+
+    private List<SceneObject> SelectedObjects()
+    {
+        PruneSelection();
+        List<SceneObject> selected = [];
+        foreach (string id in _selectedIds)
+        {
+            if (FindById(id) is SceneObject obj)
+            {
+                selected.Add(obj);
+            }
+        }
+
+        return selected;
+    }
+
+    private bool ForEachSelected(Action<SceneObject> mutate, string? coalesceKey = null)
+    {
+        List<SceneObject> selected = SelectedObjects();
+        if (selected.Count == 0)
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        foreach (SceneObject obj in selected)
+        {
+            mutate(obj);
+        }
+
+        Touch();
+        return true;
+    }
+
+    private int CloneSelection(IReadOnlyList<SceneObject> source, float offsetX)
+    {
+        if (source.Count == 0)
+        {
+            return 0;
+        }
+
+        BeforeMutate();
+        List<string> copies = [];
+        foreach (SceneObject obj in source)
+        {
+            SceneObject clone = obj.Clone();
+            clone.Id = NextId(clone.Kind);
+            Vector3Data p = clone.Transform.Position;
+            clone.Transform.Position = new Vector3Data(p.X + offsetX, p.Y, p.Z);
+            _active.Scene.Objects.Add(clone);
+            copies.Add(clone.Id);
+        }
+
+        _selectedIds.Clear();
+        _selectedIds.AddRange(copies);
+        Touch();
+        return copies.Count;
+    }
+
+    public static bool TryValidateObjectId(string id, out string trimmed)
+    {
+        trimmed = id.Trim();
+        if (trimmed.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (char c in trimmed)
+        {
+            if (char.IsWhiteSpace(c) || c is '/' or '\\')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private sealed class OpenWorldBuffer
     {
         public string? FilePath { get; set; }
@@ -882,6 +1118,6 @@ public sealed class EditorSceneState
 
         public string SavedJson { get; set; } = string.Empty;
 
-        public string? SelectedId { get; set; }
+        public List<string> SelectedIds { get; set; } = [];
     }
 }

@@ -52,7 +52,7 @@ internal sealed class EditorUndoStack
         _undo.RemoveAt(_undo.Count - 1);
         _redo.Add(current);
         _coalesceKey = null;
-        scene.Restore(previous.Json, previous.SelectedId);
+        scene.Restore(previous.Json, previous.SelectedIds);
         return true;
     }
 
@@ -68,12 +68,12 @@ internal sealed class EditorUndoStack
         _redo.RemoveAt(_redo.Count - 1);
         _undo.Add(current);
         _coalesceKey = null;
-        scene.Restore(next.Json, next.SelectedId);
+        scene.Restore(next.Json, next.SelectedIds);
         return true;
     }
 
     private static Entry Capture(EditorSceneState scene) =>
-        new(scene.CaptureJson(), scene.SelectedId);
+        new(scene.CaptureJson(), [.. scene.SelectedIds]);
 
-    private readonly record struct Entry(string Json, string? SelectedId);
+    private readonly record struct Entry(string Json, string[] SelectedIds);
 }

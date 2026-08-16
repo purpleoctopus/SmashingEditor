@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using SmashingEditor.Assets;
 using SmashingEditor.Core.Scenes;
 
 namespace SmashingEditor.App;
@@ -31,12 +32,17 @@ public sealed class EditorGame : Game
     private readonly AssetPreviewSession _preview = new();
     private readonly AssetsPanel _assets = new();
     private readonly WorldsPanel _worlds = new();
+    private readonly ObjectsPanel _objects = new();
     private bool _applyDefaultDockLayout;
 
     private readonly EditorSettings _settings;
     private readonly ManifestSession _manifest = new();
     private readonly string? _screenshotPath;
     private Vector3 _gizmoDragOrigin;
+    private readonly Dictionary<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> _gizmoStart = [];
+    private bool _boxSelecting;
+    private Point _boxStart;
+    private Point _boxEnd;
 
     private MouseState _previousMouse;
     private KeyboardState _previousKeyboard;
@@ -208,18 +214,18 @@ public sealed class EditorGame : Game
         _placeholders.Draw(
             GraphicsDevice,
             _scene.Objects,
-            _scene.SelectedId,
+            _scene.SelectedIds,
             _camera.Position,
             view,
             projection,
             _preview.Lookup,
             _preview.PixelsPerUnit);
 
-        if (_scene.SelectedObject is SceneObject selected)
+        if (_scene.TryGetSelectionCentroid(out Vector3Data centroid))
         {
             _gizmo.Draw(
                 GraphicsDevice,
-                ObjectTransform.ToXna(selected.Transform.Position),
+                ObjectTransform.ToXna(centroid),
                 _camera.Position,
                 view,
                 projection);
@@ -263,6 +269,11 @@ public sealed class EditorGame : Game
         bool worlds = _settings.ShowWorlds;
         _worlds.Draw(_scene, _status, ref worlds);
         _settings.ShowWorlds = worlds;
+        bool objects = _settings.ShowObjects;
+        _objects.Draw(_scene, _status, ref objects);
+        _settings.ShowObjects = objects;
+        TryPlaceAssetDrop();
+        DrawBoxSelect();
         _menu.DrawDialogBlocker();
         _imgui.AfterLayout();
     }
@@ -361,6 +372,62 @@ public sealed class EditorGame : Game
                 return;
             }
 
+            if (ctrl && Pressed(keyboard, Keys.A))
+            {
+                _scene.SelectAll();
+                return;
+            }
+
+            if (ctrl && Pressed(keyboard, Keys.D))
+            {
+                int count = _scene.DuplicateSelected();
+                _status.Message = count > 0 ? $"duplicated {count}" : "nothing selected";
+                return;
+            }
+
+            if (ctrl && Pressed(keyboard, Keys.C))
+            {
+                _scene.CopySelected();
+                _status.Message = _scene.HasClipboard ? "copied" : "nothing selected";
+                return;
+            }
+
+            if (ctrl && Pressed(keyboard, Keys.X))
+            {
+                _scene.CopySelected();
+                _gizmo.EndDrag();
+                _status.Message = _scene.RemoveSelected() ? "cut" : "nothing selected";
+                return;
+            }
+
+            if (ctrl && Pressed(keyboard, Keys.V))
+            {
+                int count = _scene.PasteClipboard();
+                _status.Message = count > 0 ? $"pasted {count}" : "clipboard empty";
+                return;
+            }
+
+            if (!ctrl && Pressed(keyboard, Keys.W))
+            {
+                _gizmo.Mode = GizmoMode.Translate;
+                _gizmo.EndDrag();
+                return;
+            }
+
+            if (!ctrl && Pressed(keyboard, Keys.E))
+            {
+                _gizmo.Mode = GizmoMode.Rotate;
+                _gizmo.EndDrag();
+                return;
+            }
+
+            if (!ctrl && Pressed(keyboard, Keys.R))
+            {
+                _gizmo.Mode = GizmoMode.Scale;
+                _gizmo.EndDrag();
+                return;
+            }
+
             if (Pressed(keyboard, Keys.OemOpenBrackets))
             {
                 _status.Message = WorldFileCommands.SwitchRelative(_scene, -1);
@@ -391,7 +458,7 @@ public sealed class EditorGame : Game
 
         bool overPanel = OverSidePanel(mouse);
 
-        if (!imguiKeys && !_assets.IsFocused && !_worlds.IsFocused && Pressed(keyboard, Keys.Delete))
+        if (!imguiKeys && !_assets.IsFocused && !_worlds.IsFocused && !_objects.IsFocused && Pressed(keyboard, Keys.Delete))
         {
             _gizmo.EndDrag();
             _scene.RemoveSelected();
@@ -404,7 +471,7 @@ public sealed class EditorGame : Game
             _scene.CycleSelection(reverse ? -1 : 1);
         }
 
-        if (imguiMouse && _gizmo.Dragging == GizmoAxis.None)
+        if (imguiMouse && _gizmo.Dragging == GizmoAxis.None && !_boxSelecting)
         {
             _gizmo.SetHover(GizmoAxis.None);
             return;
@@ -492,15 +559,15 @@ public sealed class EditorGame : Game
 
     private void UpdateGizmo(MouseState mouse)
     {
-        SceneObject? selected = _scene.SelectedObject;
-        if (selected is null)
+        if (!_scene.TryGetSelectionCentroid(out Vector3Data centroidData))
         {
             _gizmo.EndDrag();
             _gizmo.SetHover(GizmoAxis.None);
+            _gizmoStart.Clear();
             return;
         }
 
-        Vector3 origin = ObjectTransform.ToXna(selected.Transform.Position);
+        Vector3 origin = ObjectTransform.ToXna(centroidData);
         Viewport world = WorldViewport(GraphicsDevice.Viewport);
         Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), world);
 
@@ -509,15 +576,12 @@ public sealed class EditorGame : Game
             if (mouse.LeftButton == ButtonState.Released)
             {
                 _gizmo.EndDrag();
+                _gizmoStart.Clear();
                 _scene.Undo.EndCoalesce();
                 return;
             }
 
-            if (_gizmo.TryContinueDrag(ray, _gizmoDragOrigin, out Vector3 position))
-            {
-                _scene.TrySetSelectedPosition(ObjectTransform.FromXna(position), "gizmo");
-            }
-
+            ApplyGizmoDrag(ray);
             return;
         }
 
@@ -532,7 +596,323 @@ public sealed class EditorGame : Game
         {
             _gizmoDragOrigin = origin;
             _gizmo.CaptureDragParameter(axisParameter);
+            CaptureGizmoStart();
         }
+    }
+
+    private void CaptureGizmoStart()
+    {
+        _gizmoStart.Clear();
+        foreach (string id in _scene.SelectedIds)
+        {
+            SceneObject? obj = FindSelected(id);
+            if (obj is null)
+            {
+                continue;
+            }
+
+            _gizmoStart[id] = (obj.Transform.Position, obj.Transform.Rotation, obj.Transform.Scale);
+        }
+    }
+
+    private SceneObject? FindSelected(string id)
+    {
+        foreach (SceneObject obj in _scene.Objects)
+        {
+            if (obj.Id == id)
+            {
+                return obj;
+            }
+        }
+
+        return null;
+    }
+
+    private void ApplyGizmoDrag(Ray ray)
+    {
+        if (_gizmo.Mode == GizmoMode.Rotate)
+        {
+            if (!_gizmo.TryContinueRotate(ray, _gizmoDragOrigin, out float degrees))
+            {
+                return;
+            }
+
+            ApplyRotateDrag(degrees);
+            return;
+        }
+
+        if (_gizmo.Mode == GizmoMode.Scale)
+        {
+            if (!_gizmo.TryContinueScale(ray, _gizmoDragOrigin, _camera.Position, out float factor))
+            {
+                return;
+            }
+
+            ApplyScaleDrag(factor);
+            return;
+        }
+
+        if (!_gizmo.TryContinueDrag(ray, _gizmoDragOrigin, out Vector3 position))
+        {
+            return;
+        }
+
+        Vector3 delta = position - _gizmoDragOrigin;
+        foreach (KeyValuePair<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> pair in _gizmoStart)
+        {
+            Vector3Data start = pair.Value.Position;
+            Vector3Data next = new(start.X + delta.X, start.Y + delta.Y, start.Z + delta.Z);
+            _scene.TrySetObjectPosition(pair.Key, next, "gizmo");
+        }
+    }
+
+    private void ApplyRotateDrag(float degrees)
+    {
+        Vector3 axis = TranslateGizmo.AxisVector(_gizmo.Dragging);
+        Vector3 pivot = _gizmoDragOrigin;
+        foreach (KeyValuePair<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> pair in _gizmoStart)
+        {
+            Vector3Data pos = pair.Value.Position;
+            Vector3Data rot = pair.Value.Rotation;
+            Vector3 start = ObjectTransform.ToXna(pos);
+            Vector3 offset = Vector3.Transform(
+                start - pivot,
+                Matrix.CreateFromAxisAngle(axis, MathHelper.ToRadians(degrees)));
+            Vector3Data nextPos = ObjectTransform.FromXna(pivot + offset);
+            Vector3Data nextRot = _gizmo.Dragging switch
+            {
+                GizmoAxis.X => new Vector3Data(rot.X + degrees, rot.Y, rot.Z),
+                GizmoAxis.Y => new Vector3Data(rot.X, rot.Y + degrees, rot.Z),
+                GizmoAxis.Z => new Vector3Data(rot.X, rot.Y, rot.Z + degrees),
+                _ => rot
+            };
+            _scene.TrySetObjectPosition(pair.Key, nextPos, "gizmo");
+            _scene.TrySetObjectRotation(pair.Key, nextRot, "gizmo");
+        }
+    }
+
+    private void ApplyScaleDrag(float factor)
+    {
+        GizmoAxis axis = _gizmo.Dragging;
+        Vector3 pivot = _gizmoDragOrigin;
+        foreach (KeyValuePair<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> pair in _gizmoStart)
+        {
+            Vector3Data pos = pair.Value.Position;
+            Vector3Data scale = pair.Value.Scale;
+            Vector3 start = ObjectTransform.ToXna(pos);
+            Vector3 scaledOffset = ScaleOffset(start - pivot, axis, factor);
+            Vector3Data nextPos = ObjectTransform.FromXna(pivot + scaledOffset);
+            Vector3Data nextScale = ScaleVector(scale, axis, factor);
+            _scene.TrySetObjectPosition(pair.Key, nextPos, "gizmo");
+            _scene.TrySetObjectScale(pair.Key, nextScale, "gizmo");
+        }
+    }
+
+    private static Vector3 ScaleOffset(Vector3 offset, GizmoAxis axis, float factor) => axis switch
+    {
+        GizmoAxis.X => new Vector3(offset.X * factor, offset.Y, offset.Z),
+        GizmoAxis.Y => new Vector3(offset.X, offset.Y * factor, offset.Z),
+        GizmoAxis.Z => new Vector3(offset.X, offset.Y, offset.Z * factor),
+        _ => offset * factor
+    };
+
+    private static Vector3Data ScaleVector(Vector3Data scale, GizmoAxis axis, float factor)
+    {
+        float x = scale.X;
+        float y = scale.Y;
+        float z = scale.Z;
+        if (axis is GizmoAxis.X or GizmoAxis.All)
+        {
+            x = MathF.Max(0.01f, scale.X * factor);
+        }
+
+        if (axis is GizmoAxis.Y or GizmoAxis.All)
+        {
+            y = MathF.Max(0.01f, scale.Y * factor);
+        }
+
+        if (axis is GizmoAxis.Z or GizmoAxis.All)
+        {
+            z = MathF.Max(0.01f, scale.Z * factor);
+        }
+
+        return new Vector3Data(x, y, z);
+    }
+
+    private void UpdateClickSelect(MouseState mouse)
+    {
+        bool shift = Keyboard.GetState().IsKeyDown(Keys.LeftShift) || Keyboard.GetState().IsKeyDown(Keys.RightShift);
+        bool ctrl = Keyboard.GetState().IsKeyDown(Keys.LeftControl) || Keyboard.GetState().IsKeyDown(Keys.RightControl);
+
+        if (_boxSelecting)
+        {
+            _boxEnd = new Point(mouse.X, mouse.Y);
+            if (mouse.LeftButton != ButtonState.Released)
+            {
+                return;
+            }
+
+            _boxSelecting = false;
+            if (BoxSize(_boxStart, _boxEnd) >= 4)
+            {
+                SelectBoxed(shift);
+            }
+            else if (!shift)
+            {
+                _scene.Select(null);
+            }
+
+            return;
+        }
+
+        if (mouse.LeftButton != ButtonState.Pressed || _previousMouse.LeftButton != ButtonState.Released)
+        {
+            return;
+        }
+
+        if (!GraphicsDevice.Viewport.Bounds.Contains(mouse.X, mouse.Y))
+        {
+            return;
+        }
+
+        Viewport world = WorldViewport(GraphicsDevice.Viewport);
+        if (mouse.Y < world.Y)
+        {
+            return;
+        }
+
+        Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), world);
+        if (ObjectPicker.TryPick(
+                ray,
+                _scene.Objects,
+                _camera.Position,
+                _preview.Lookup,
+                _preview.PixelsPerUnit,
+                out string id))
+        {
+            if (ctrl)
+            {
+                _scene.ToggleSelection(id);
+            }
+            else if (shift)
+            {
+                _scene.AddToSelection(id);
+            }
+            else
+            {
+                _scene.Select(id);
+            }
+        }
+        else
+        {
+            _boxSelecting = true;
+            _boxStart = new Point(mouse.X, mouse.Y);
+            _boxEnd = _boxStart;
+        }
+    }
+
+    private static int BoxSize(Point a, Point b) =>
+        Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+
+    private void SelectBoxed(bool additive)
+    {
+        int minX = Math.Min(_boxStart.X, _boxEnd.X);
+        int maxX = Math.Max(_boxStart.X, _boxEnd.X);
+        int minY = Math.Min(_boxStart.Y, _boxEnd.Y);
+        int maxY = Math.Max(_boxStart.Y, _boxEnd.Y);
+        Viewport world = WorldViewport(GraphicsDevice.Viewport);
+        Matrix view = _camera.View;
+        Matrix projection = _camera.GetProjection(world.AspectRatio);
+        List<string> hits = [];
+        foreach (SceneObject obj in _scene.Objects)
+        {
+            if (!obj.Render.Visible)
+            {
+                continue;
+            }
+
+            Vector3 screen = world.Project(ObjectTransform.ToXna(obj.Transform.Position), projection, view, Matrix.Identity);
+            if (screen.Z < 0f || screen.Z > 1f)
+            {
+                continue;
+            }
+
+            if (screen.X >= minX && screen.X <= maxX && screen.Y >= minY && screen.Y <= maxY)
+            {
+                hits.Add(obj.Id);
+            }
+        }
+
+        _scene.SelectMany(hits, additive);
+    }
+
+    private void DrawBoxSelect()
+    {
+        if (!_boxSelecting || BoxSize(_boxStart, _boxEnd) < 4)
+        {
+            return;
+        }
+
+        float x0 = MathF.Min(_boxStart.X, _boxEnd.X);
+        float y0 = MathF.Min(_boxStart.Y, _boxEnd.Y);
+        float x1 = MathF.Max(_boxStart.X, _boxEnd.X);
+        float y1 = MathF.Max(_boxStart.Y, _boxEnd.Y);
+        ImGuiNET.ImDrawListPtr draw = ImGuiNET.ImGui.GetBackgroundDrawList();
+        uint fill = ImGuiNET.ImGui.ColorConvertFloat4ToU32(new System.Numerics.Vector4(0.30f, 0.52f, 0.92f, 0.18f));
+        uint edge = ImGuiNET.ImGui.ColorConvertFloat4ToU32(new System.Numerics.Vector4(0.45f, 0.72f, 1f, 0.90f));
+        draw.AddRectFilled(new System.Numerics.Vector2(x0, y0), new System.Numerics.Vector2(x1, y1), fill);
+        draw.AddRect(new System.Numerics.Vector2(x0, y0), new System.Numerics.Vector2(x1, y1), edge);
+    }
+
+    private void TryPlaceAssetDrop()
+    {
+        if (_assets.ViewportDropFile is not string relative)
+        {
+            return;
+        }
+
+        if (_worlds.IsHovered || _objects.IsHovered || PropertyPanel.Hovered)
+        {
+            return;
+        }
+
+        MouseState mouse = Mouse.GetState();
+        if (mouse.Y < WorldViewport(GraphicsDevice.Viewport).Y)
+        {
+            return;
+        }
+
+        _status.Message = PlaceExistingAsset(relative, mouse);
+    }
+
+    private string PlaceExistingAsset(string relative, MouseState mouse)
+    {
+        ProjectProfile? profile = ProjectProfileStore.LoadBeside(_scene.FilePath, _scene.Project?.ProjectPath, out string message);
+        if (profile is null)
+        {
+            return message;
+        }
+
+        string? assetRoot = profile.ResolvedAssetRoot;
+        if (assetRoot is null)
+        {
+            return "no asset root";
+        }
+
+        string full = Path.GetFullPath(Path.Combine(assetRoot, relative));
+        AssetKind? kind = AssetClassifier.Classify(full, profile);
+        if (kind is null)
+        {
+            return $"drop: unsupported '{Path.GetExtension(relative)}'";
+        }
+
+        Vector3 hit = PlacementPoint(mouse, preferLookAt: false);
+        SceneObject obj = _scene.PlaceImported(
+            kind == AssetKind.Model ? SceneObjectKind.Mesh : SceneObjectKind.Sprite,
+            ObjectTransform.FromXna(hit),
+            AssetImportName.FromFile(full, assetRoot));
+        _gizmo.EndDrag();
+        return $"placed {obj.Id}  asset {obj.Asset}";
     }
 
     private void UpdateNudge(KeyboardState keyboard)
@@ -574,41 +954,6 @@ public sealed class EditorGame : Game
         if (Pressed(keyboard, Keys.Down))
         {
             _scene.TryNudgeSelected(0f, 0f, -step);
-        }
-    }
-
-    private void UpdateClickSelect(MouseState mouse)
-    {
-        if (mouse.LeftButton != ButtonState.Pressed || _previousMouse.LeftButton != ButtonState.Released)
-        {
-            return;
-        }
-
-        if (!GraphicsDevice.Viewport.Bounds.Contains(mouse.X, mouse.Y))
-        {
-            return;
-        }
-
-        Viewport world = WorldViewport(GraphicsDevice.Viewport);
-        if (mouse.Y < world.Y)
-        {
-            return;
-        }
-
-        Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), world);
-        if (ObjectPicker.TryPick(
-                ray,
-                _scene.Objects,
-                _camera.Position,
-                _preview.Lookup,
-                _preview.PixelsPerUnit,
-                out string id))
-        {
-            _scene.Select(id);
-        }
-        else
-        {
-            _scene.Select(null);
         }
     }
 
@@ -674,6 +1019,8 @@ public sealed class EditorGame : Game
         string billboard = selected.Kind == SceneObjectKind.Sprite
             ? (selected.Render.Billboard ? "   billboard" : "   world-rot")
             : string.Empty;
+        string extra = _scene.SelectionCount > 1 ? $" +{_scene.SelectionCount - 1}" : string.Empty;
+        string gizmo = $"   {_gizmo.Mode.ToString().ToLowerInvariant()}";
         string drag = _gizmo.Dragging == GizmoAxis.None ? string.Empty : $"   drag {_gizmo.Dragging}";
         string asset = string.IsNullOrEmpty(selected.Asset) ? string.Empty : $"   asset {selected.Asset}";
         PreviewSlot slot = _preview.Lookup(selected);
@@ -685,7 +1032,7 @@ public sealed class EditorGame : Game
             PreviewStatus.Pending => "   loading",
             _ => string.Empty
         };
-        return $"selected  {selected.Id}   {kind}   layer {selected.Render.Layer}   ({p.X:0.##}, {p.Y:0.##}, {p.Z:0.##}){billboard}{asset}{preview}{drag}";
+        return $"selected  {selected.Id}{extra}   {kind}   layer {selected.Render.Layer}   ({p.X:0.##}, {p.Y:0.##}, {p.Z:0.##}){billboard}{asset}{preview}{gizmo}{drag}";
     }
 
     private string CameraLine()

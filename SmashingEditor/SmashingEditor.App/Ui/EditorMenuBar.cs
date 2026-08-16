@@ -253,7 +253,35 @@ internal sealed class EditorMenuBar
 
         ImGui.Separator();
 
-        if (ImGui.MenuItem("Delete", "Del", selected: false, enabled: Scene.SelectedObject is not null))
+        if (ImGui.MenuItem("Cut", "Ctrl+X", selected: false, enabled: Scene.SelectionCount > 0))
+        {
+            Scene.CopySelected();
+            Scene.RemoveSelected();
+        }
+
+        if (ImGui.MenuItem("Copy", "Ctrl+C", selected: false, enabled: Scene.SelectionCount > 0))
+        {
+            Scene.CopySelected();
+        }
+
+        if (ImGui.MenuItem("Paste", "Ctrl+V", selected: false, enabled: Scene.HasClipboard))
+        {
+            Scene.PasteClipboard();
+        }
+
+        if (ImGui.MenuItem("Duplicate", "Ctrl+D", selected: false, enabled: Scene.SelectionCount > 0))
+        {
+            Scene.DuplicateSelected();
+        }
+
+        if (ImGui.MenuItem("Select All", "Ctrl+A", selected: false, enabled: Scene.Objects.Count > 0))
+        {
+            Scene.SelectAll();
+        }
+
+        ImGui.Separator();
+
+        if (ImGui.MenuItem("Delete", "Del", selected: false, enabled: Scene.SelectionCount > 0))
         {
             Scene.RemoveSelected();
         }
@@ -342,6 +370,12 @@ internal sealed class EditorMenuBar
         if (ImGui.MenuItem("Worlds", string.Empty, ref worlds))
         {
             Settings.ShowWorlds = worlds;
+        }
+
+        bool objects = Settings.ShowObjects;
+        if (ImGui.MenuItem("Objects", string.Empty, ref objects))
+        {
+            Settings.ShowObjects = objects;
         }
 
         ImGui.Separator();

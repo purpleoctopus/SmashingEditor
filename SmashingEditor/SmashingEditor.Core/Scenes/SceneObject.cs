@@ -36,4 +36,26 @@ public sealed class SceneObject
         Transform = new TransformData { Position = position },
         Render = new RenderData { Billboard = true }
     };
+
+    public SceneObject Clone() => new()
+    {
+        Id = Id,
+        Kind = Kind,
+        Asset = Asset,
+        Shape = Shape,
+        Transform = new TransformData
+        {
+            Position = Transform.Position,
+            Rotation = Transform.Rotation,
+            Scale = Transform.Scale
+        },
+        Render = new RenderData
+        {
+            Layer = Render.Layer,
+            Visible = Render.Visible,
+            Billboard = Render.Billboard,
+            Filter = Render.Filter
+        },
+        Tags = [.. Tags]
+    };
 }

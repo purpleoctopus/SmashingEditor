@@ -16,11 +16,14 @@ internal sealed class WorldsPanel
 
     public bool IsFocused { get; private set; }
 
+    public bool IsHovered { get; private set; }
+
     public void Draw(EditorSceneState scene, EditorStatus status, ref bool open)
     {
         if (!open)
         {
             IsFocused = false;
+            IsHovered = false;
             return;
         }
 
@@ -28,11 +31,13 @@ internal sealed class WorldsPanel
         if (!ImGui.Begin(EditorDockSpace.WorldsWindow, ref open))
         {
             IsFocused = false;
+            IsHovered = false;
             ImGui.End();
             return;
         }
 
         IsFocused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
+        IsHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
 
         ImGui.BeginDisabled(scene.Project is null);
         if (ImGui.Button("New World"))

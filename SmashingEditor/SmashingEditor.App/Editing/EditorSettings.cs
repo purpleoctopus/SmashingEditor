@@ -20,4 +20,6 @@ public sealed class EditorSettings
     public bool ShowAssets { get; set; } = true;
 
     public bool ShowWorlds { get; set; } = true;
+
+    public bool ShowObjects { get; set; } = true;
 }

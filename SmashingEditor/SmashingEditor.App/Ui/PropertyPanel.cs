@@ -10,10 +10,13 @@ internal static class PropertyPanel
     private static readonly string[] KindNames = ["mesh", "sprite"];
     private static readonly string[] FilterNames = ["point", "linear"];
 
+    public static bool Hovered { get; private set; }
+
     public static void Draw(EditorSceneState scene, ManifestSession manifest, ref bool open)
     {
         if (!open)
         {
+            Hovered = false;
             return;
         }
 
@@ -23,9 +26,12 @@ internal static class PropertyPanel
 
         if (!ImGui.Begin(EditorDockSpace.InspectorWindow, ref open))
         {
+            Hovered = false;
             ImGui.End();
             return;
         }
+
+        Hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
 
         SceneObject? selected = scene.SelectedObject;
         if (selected is null)
@@ -35,7 +41,14 @@ internal static class PropertyPanel
             return;
         }
 
-        ImGui.TextUnformatted(selected.Id);
+        if (scene.SelectionCount > 1)
+        {
+            ImGui.TextUnformatted($"{selected.Id} + {scene.SelectionCount - 1} more");
+        }
+        else
+        {
+            ImGui.TextUnformatted(selected.Id);
+        }
         ImGui.Separator();
 
         int kind = selected.Kind == SceneObjectKind.Sprite ? 1 : 0;

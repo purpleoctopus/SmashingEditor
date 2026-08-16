@@ -5,13 +5,14 @@ namespace SmashingEditor.App;
 
 /// <summary>
 /// Full-window dock host with a passthrough centre so the MonoGame viewport stays visible.
-/// First-run layout docks Assets to the bottom, Worlds to the left, and leaves Inspector floating.
+/// First-run layout docks Assets to the bottom, Worlds above Objects on the left, and leaves Inspector floating.
 /// </summary>
 internal static class EditorDockSpace
 {
     public const string AssetsWindow = "Assets";
     public const string InspectorWindow = "Inspector";
     public const string WorldsWindow = "Worlds";
+    public const string ObjectsWindow = "Objects";
 
     private static bool _appliedDefault;
 
@@ -59,9 +60,11 @@ internal static class EditorDockSpace
         ImGuiDockBuilder.AddNode(dockId, ImGuiDockBuilder.DockSpace | ImGuiDockNodeFlags.PassthruCentralNode);
         ImGuiDockBuilder.SetNodeSize(dockId, size);
         ImGuiDockBuilder.SplitNode(dockId, ImGuiDir.Down, 0.28f, out uint bottom, out uint remaining);
-        ImGuiDockBuilder.SplitNode(remaining, ImGuiDir.Left, 0.18f, out uint left, out _);
+        ImGuiDockBuilder.SplitNode(remaining, ImGuiDir.Left, 0.20f, out uint left, out _);
+        ImGuiDockBuilder.SplitNode(left, ImGuiDir.Up, 0.38f, out uint worlds, out uint objects);
         ImGuiDockBuilder.DockWindow(AssetsWindow, bottom);
-        ImGuiDockBuilder.DockWindow(WorldsWindow, left);
+        ImGuiDockBuilder.DockWindow(WorldsWindow, worlds);
+        ImGuiDockBuilder.DockWindow(ObjectsWindow, objects);
         ImGuiDockBuilder.Finish(dockId);
     }
 }

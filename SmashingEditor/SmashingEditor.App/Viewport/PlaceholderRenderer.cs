@@ -71,7 +71,7 @@ internal sealed class PlaceholderRenderer : IDisposable
     public void Draw(
         GraphicsDevice graphicsDevice,
         IReadOnlyList<SceneObject> objects,
-        string? selectedId,
+        IReadOnlyList<string> selectedIds,
         Vector3 cameraPosition,
         Matrix view,
         Matrix projection,
@@ -88,7 +88,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         _lineEffect.Projection = projection;
         _lineEffect.World = Matrix.Identity;
 
-        SceneObject? selected = null;
+        List<SceneObject> selected = [];
         _sprites.Clear();
 
         for (int i = 0; i < objects.Count; i++)
@@ -99,9 +99,9 @@ internal sealed class PlaceholderRenderer : IDisposable
                 continue;
             }
 
-            if (obj.Id == selectedId)
+            if (ContainsId(selectedIds, obj.Id))
             {
-                selected = obj;
+                selected.Add(obj);
             }
 
             if (obj.Kind == SceneObjectKind.Sprite)
@@ -128,10 +128,10 @@ internal sealed class PlaceholderRenderer : IDisposable
 
         graphicsDevice.BlendState = BlendState.Opaque;
         graphicsDevice.DepthStencilState = DepthStencilState.Default;
-        if (selected is not null)
+        for (int i = 0; i < selected.Count; i++)
         {
-            PreviewSlot selectedSlot = preview?.Invoke(selected) ?? PreviewSlot.Unassigned;
-            DrawSelection(graphicsDevice, selected, selectedSlot, cameraPosition, pixelsPerUnit);
+            PreviewSlot selectedSlot = preview?.Invoke(selected[i]) ?? PreviewSlot.Unassigned;
+            DrawSelection(graphicsDevice, selected[i], selectedSlot, cameraPosition, pixelsPerUnit);
         }
     }
 
@@ -393,5 +393,18 @@ internal sealed class PlaceholderRenderer : IDisposable
         indices.Add(start);
         indices.Add((short)(start + 2));
         indices.Add((short)(start + 3));
+    }
+
+    private static bool ContainsId(IReadOnlyList<string> ids, string id)
+    {
+        for (int i = 0; i < ids.Count; i++)
+        {
+            if (ids[i] == id)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
