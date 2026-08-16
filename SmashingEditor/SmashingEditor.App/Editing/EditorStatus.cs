@@ -1,6 +1,6 @@
 namespace SmashingEditor.App;
 
-/// <summary>Transient status line under the viewport HUD. Replaces the old command-prompt feedback.</summary>
+/// <summary>Transient latest-action line in the bottom-left of the window.</summary>
 internal sealed class EditorStatus
 {
     public string? Message { get; set; }

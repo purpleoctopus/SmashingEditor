@@ -119,7 +119,7 @@ The editor is JIT. A one-frame capture still proves content loading:
 dotnet run --project SmashingEditor.App -- --screenshot /tmp/frame.png
 ```
 
-That PNG is the grid and overlay without ImGui (screenshot mode skips the inspector so frames stay deterministic).
+That PNG is the grid without ImGui (screenshot mode skips the inspector so frames stay deterministic).
 
 ### Verified baseline (linux-x64, .NET 10)
 
@@ -157,7 +157,7 @@ The sample world has art but no content project until you attach one. **File →
 
 ## Content
 
-Editor assets are built by MGCB from `SmashingEditor.App/Content/Content.mgcb`. The only asset today is `EditorFont`, a 13px monospaced sprite font used by the status overlay.
+Editor assets are built by MGCB from `SmashingEditor.App/Content/Content.mgcb`. The only asset today is `EditorFont`, a 13px monospaced sprite font; the latest-action line draws it smaller in the bottom-left.
 
 `Content/NotoSansMono-Regular.ttf` is Noto Sans Mono, redistributed under the SIL Open Font License 1.1 (`Content/NotoSansMono-LICENSE.txt`). It is committed rather than resolved from system fonts so the editor builds identically on any machine.
 

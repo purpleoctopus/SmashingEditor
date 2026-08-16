@@ -19,7 +19,6 @@ public sealed class EditorGame : Game
     private readonly EditorCamera _camera = new();
     private readonly EditorSceneState _scene = EditorSceneState.CreateUntitled();
     private readonly EditorStatus _status = new();
-    private readonly List<string> _statusLines = [];
 
     private SpriteBatch _spriteBatch = null!;
     private GridRenderer _grid = null!;
@@ -108,7 +107,7 @@ public sealed class EditorGame : Game
         _placeholders = new PlaceholderRenderer(GraphicsDevice);
         _gizmo = new TranslateGizmo(GraphicsDevice);
         SpriteFont font = Content.Load<SpriteFont>("EditorFont");
-        _overlay = new StatusOverlay(GraphicsDevice, font);
+        _overlay = new StatusOverlay(font);
         _manifestList = new ManifestOverlay(GraphicsDevice, font);
         _imgui = new ImGuiRenderer(this, persistLayout: _screenshotPath is null);
         _imgui.RebuildFontAtlas();
@@ -154,6 +153,7 @@ public sealed class EditorGame : Game
         if (_screenshotPath is null)
         {
             DrawImGui(gameTime);
+            _overlay.Draw(_spriteBatch, _status.Message, GraphicsDevice.Viewport.Height);
         }
 
         // The first frame can precede a fully sized window, so settle before capturing.
@@ -175,7 +175,6 @@ public sealed class EditorGame : Game
         _imgui.Dispose();
         _manifestList.Dispose();
         _preview.Dispose();
-        _overlay.Dispose();
         _spriteBatch.Dispose();
     }
 
@@ -233,13 +232,10 @@ public sealed class EditorGame : Game
 
         GraphicsDevice.Viewport = full;
 
-        int bar = world.Y;
-        BuildStatusLines();
-        _overlay.Draw(_spriteBatch, _statusLines, bar);
         _manifestList.Draw(
             _spriteBatch,
             full.Width,
-            bar,
+            world.Y,
             _manifest.Entries,
             _scene.SelectedObject?.Asset);
     }
@@ -959,91 +955,6 @@ public sealed class EditorGame : Game
 
     private bool Pressed(KeyboardState keyboard, Keys key) =>
         keyboard.IsKeyDown(key) && _previousKeyboard.IsKeyUp(key);
-
-    private void BuildStatusLines()
-    {
-        _statusLines.Clear();
-
-        string dirty = string.Empty;
-        if (_scene.IsDirty)
-        {
-            dirty = "  dirty";
-        }
-
-        int others = _scene.DirtyWorldCount - (_scene.IsDirty ? 1 : 0);
-        if (others > 0)
-        {
-            dirty += $"  {others} unsaved";
-        }
-
-        _statusLines.Add($"file      {FileLabel()}{dirty}");
-        _statusLines.Add($"scene     {_scene.Name}   objects {_scene.Objects.Count}   groundY {_scene.Settings.GroundY:0.##}   grid {_settings.GridCellSize:0.##}");
-        _statusLines.Add(CameraLine());
-        _statusLines.Add(SelectionLine());
-
-        if (_status.Message is string feedback)
-        {
-            _statusLines.Add(string.Empty);
-            _statusLines.Add(feedback);
-        }
-    }
-
-    private string FileLabel()
-    {
-        if (_scene.FilePath is null)
-        {
-            return "Unsaved";
-        }
-
-        if (_scene.Project is not null)
-        {
-            return $"{_scene.Project.DisplayName}/{Path.GetFileName(_scene.FilePath)}";
-        }
-
-        string path = _scene.FilePath;
-        return path.Length <= 56 ? path : "..." + path[^53..];
-    }
-
-    private string SelectionLine()
-    {
-        SceneObject? selected = _scene.SelectedObject;
-        if (selected is null)
-        {
-            return "selected  (none)";
-        }
-
-        Vector3Data p = selected.Transform.Position;
-        string kind = selected.Kind == SceneObjectKind.Mesh
-            ? (selected.Shape == MeshShape.Sphere ? "sphere" : "mesh")
-            : "sprite";
-        string billboard = selected.Kind == SceneObjectKind.Sprite
-            ? (selected.Render.Billboard ? "   billboard" : "   world-rot")
-            : string.Empty;
-        string extra = _scene.SelectionCount > 1 ? $" +{_scene.SelectionCount - 1}" : string.Empty;
-        string gizmo = $"   {_gizmo.Mode.ToString().ToLowerInvariant()}";
-        string drag = _gizmo.Dragging == GizmoAxis.None ? string.Empty : $"   drag {_gizmo.Dragging}";
-        string asset = string.IsNullOrEmpty(selected.Asset) ? string.Empty : $"   asset {selected.Asset}";
-        PreviewSlot slot = _preview.Lookup(selected);
-        string preview = slot.Status switch
-        {
-            PreviewStatus.Ready when selected.Kind == SceneObjectKind.Mesh => "   preview model   axis glTF Y-up",
-            PreviewStatus.Ready => "   preview image",
-            PreviewStatus.Failed => $"   missing ({slot.Reason})",
-            PreviewStatus.Pending => "   loading",
-            _ => string.Empty
-        };
-        return $"selected  {selected.Id}{extra}   {kind}   layer {selected.Render.Layer}   ({p.X:0.##}, {p.Y:0.##}, {p.Z:0.##}){billboard}{asset}{preview}{gizmo}{drag}";
-    }
-
-    private string CameraLine()
-    {
-        if (_camera.UsingPreset)
-        {
-            return "camera    preset";
-        }
-
-        return $"camera    free   dist {_camera.Distance:0.0}   yaw {MathHelper.ToDegrees(_camera.Yaw):0}   pitch {MathHelper.ToDegrees(_camera.Pitch):0}";
-    }
 
     private void SyncCameraPreset()
     {
