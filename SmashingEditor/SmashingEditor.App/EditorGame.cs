@@ -110,12 +110,15 @@ public sealed class EditorGame : Game
         bool imguiKeys = _imgui.WantCaptureKeyboard;
         bool imguiMouse = _imgui.WantCaptureMouse;
 
-        if (!imguiKeys && keyboard.IsKeyDown(Keys.Escape))
+        _menu.PollDialog(_scene, _status, _worldList, _manifestList);
+        bool dialogOpen = _menu.DialogOpen;
+
+        if (!dialogOpen && !imguiKeys && keyboard.IsKeyDown(Keys.Escape))
         {
             Exit();
         }
 
-        if (IsActive)
+        if (IsActive && !dialogOpen)
         {
             if (!imguiMouse)
             {
@@ -247,6 +250,7 @@ public sealed class EditorGame : Game
             ToggleCameraMode,
             PlaceFromMenu);
         PropertyPanel.Draw(_scene, _manifest);
+        _menu.DrawDialogBlocker();
         _imgui.AfterLayout();
     }
 

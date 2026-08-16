@@ -1,3 +1,4 @@
+using System.Numerics;
 using ImGuiNET;
 using SmashingEditor.Core.Scenes;
 
@@ -19,8 +20,12 @@ internal sealed class EditorMenuBar
     private bool _editingGround;
     private bool _editingGrid;
     private bool _editingSpeed;
+    private Task<NativeDialogPick>? _dialog;
+    private Action<NativeDialogPick>? _onDialog;
 
     public float Height { get; private set; }
+
+    public bool DialogOpen => _dialog is not null && !_dialog.IsCompleted;
 
     public void Bind(
         EditorSceneState scene,
@@ -78,6 +83,7 @@ internal sealed class EditorMenuBar
         Func<SceneObjectKind, MeshShape, string> place)
     {
         Bind(scene, camera, settings, manifest, status, rebuildGrid, toggleCamera);
+        PollDialog();
         if (!_editingGround)
         {
             _groundY = scene.Settings.GroundY;
@@ -474,95 +480,156 @@ internal sealed class EditorMenuBar
 
     private void PickOpen(bool force)
     {
-        NativeDialogResult result = NativePathDialog.TryOpenFile(
-            "Open world",
-            Settings.LastOpenedFolder,
-            "World files | *.cs *.csproj",
-            out string path);
-        if (result == NativeDialogResult.Picked)
-        {
-            Status.Message = WorldFileCommands.Execute([force ? "open!" : "open", path], Scene);
-            return;
-        }
+        BeginDialog(
+            NativePathDialog.OpenFileAsync("Open world", Settings.LastOpenedFolder, "World files | *.cs *.csproj"),
+            pick =>
+            {
+                if (pick.Result == NativeDialogResult.Picked)
+                {
+                    Status.Message = WorldFileCommands.Execute([force ? "open!" : "open", pick.Path], Scene);
+                    return;
+                }
 
-        if (result == NativeDialogResult.Unavailable)
-        {
-            PromptPath(PathPromptKind.Open, force);
-        }
+                if (pick.Result == NativeDialogResult.Unavailable)
+                {
+                    PromptPath(PathPromptKind.Open, force);
+                }
+            });
     }
 
     private void PickNew(bool force)
     {
-        NativeDialogResult result = NativePathDialog.TryPickFolder(
-            "New world project",
-            Settings.LastOpenedFolder,
-            out string path);
-        if (result == NativeDialogResult.Picked)
-        {
-            Status.Message = WorldFileCommands.Execute([force ? "new!" : "new", path], Scene);
-            return;
-        }
+        BeginDialog(
+            NativePathDialog.PickFolderAsync("New world project", Settings.LastOpenedFolder),
+            pick =>
+            {
+                if (pick.Result == NativeDialogResult.Picked)
+                {
+                    Status.Message = WorldFileCommands.Execute([force ? "new!" : "new", pick.Path], Scene);
+                    return;
+                }
 
-        if (result == NativeDialogResult.Unavailable)
-        {
-            PromptPath(PathPromptKind.New, force);
-        }
+                if (pick.Result == NativeDialogResult.Unavailable)
+                {
+                    PromptPath(PathPromptKind.New, force);
+                }
+            });
     }
 
     private void SaveAs()
     {
-        NativeDialogResult result = NativePathDialog.TryPickFolder(
-            "Save as project folder",
-            Settings.LastOpenedFolder,
-            out string path);
-        if (result == NativeDialogResult.Picked)
-        {
-            Status.Message = WorldFileCommands.Execute(["saveas", path], Scene);
-            return;
-        }
+        BeginDialog(
+            NativePathDialog.PickFolderAsync("Save as project folder", Settings.LastOpenedFolder),
+            pick =>
+            {
+                if (pick.Result == NativeDialogResult.Picked)
+                {
+                    Status.Message = WorldFileCommands.Execute(["saveas", pick.Path], Scene);
+                    return;
+                }
 
-        if (result == NativeDialogResult.Unavailable)
-        {
-            PromptPath(PathPromptKind.SaveAs, force: false);
-        }
+                if (pick.Result == NativeDialogResult.Unavailable)
+                {
+                    PromptPath(PathPromptKind.SaveAs, force: false);
+                }
+            });
     }
 
     private void ExportJson()
     {
-        NativeDialogResult result = NativePathDialog.TrySaveFile(
-            "Export JSON",
-            Settings.LastOpenedFolder,
-            "Scene JSON | *.scene.json",
-            out string path);
-        if (result == NativeDialogResult.Picked)
-        {
-            Status.Message = WorldFileCommands.Execute(["export", EnsureJsonExtension(path)], Scene);
-            return;
-        }
+        BeginDialog(
+            NativePathDialog.SaveFileAsync("Export JSON", Settings.LastOpenedFolder, "Scene JSON | *.scene.json"),
+            pick =>
+            {
+                if (pick.Result == NativeDialogResult.Picked)
+                {
+                    Status.Message = WorldFileCommands.Execute(["export", EnsureJsonExtension(pick.Path)], Scene);
+                    return;
+                }
 
-        if (result == NativeDialogResult.Unavailable)
-        {
-            PromptPath(PathPromptKind.Export, force: false);
-        }
+                if (pick.Result == NativeDialogResult.Unavailable)
+                {
+                    PromptPath(PathPromptKind.Export, force: false);
+                }
+            });
     }
 
     private void LoadManifest()
     {
-        NativeDialogResult result = NativePathDialog.TryOpenFile(
-            "Load manifest",
-            Settings.LastOpenedFolder,
-            "JSON | *.json",
-            out string path);
-        if (result == NativeDialogResult.Picked)
+        BeginDialog(
+            NativePathDialog.OpenFileAsync("Load manifest", Settings.LastOpenedFolder, "JSON | *.json"),
+            pick =>
+            {
+                if (pick.Result == NativeDialogResult.Picked)
+                {
+                    Status.Message = Manifest.Load(pick.Path);
+                    return;
+                }
+
+                if (pick.Result == NativeDialogResult.Unavailable)
+                {
+                    PromptPath(PathPromptKind.Manifest, force: false);
+                }
+            });
+    }
+
+    private void BeginDialog(Task<NativeDialogPick> task, Action<NativeDialogPick> onComplete)
+    {
+        if (_dialog is not null)
         {
-            Status.Message = Manifest.Load(path);
             return;
         }
 
-        if (result == NativeDialogResult.Unavailable)
+        _dialog = task;
+        _onDialog = onComplete;
+    }
+
+    public void PollDialog()
+    {
+        if (_dialog is not { IsCompleted: true } task)
         {
-            PromptPath(PathPromptKind.Manifest, force: false);
+            return;
         }
+
+        Action<NativeDialogPick>? onComplete = _onDialog;
+        _dialog = null;
+        _onDialog = null;
+        NativeDialogPick pick = task.IsFaulted
+            ? new NativeDialogPick(NativeDialogResult.Unavailable, string.Empty)
+            : task.GetAwaiter().GetResult();
+        onComplete?.Invoke(pick);
+    }
+
+    public void DrawDialogBlocker()
+    {
+        if (!DialogOpen)
+        {
+            return;
+        }
+
+        ImGuiIOPtr io = ImGui.GetIO();
+        ImGui.SetNextWindowPos(Vector2.Zero);
+        ImGui.SetNextWindowSize(io.DisplaySize);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.04f, 0.04f, 0.07f, 0.72f));
+        ImGui.Begin(
+            "##native-dialog-block",
+            ImGuiWindowFlags.NoTitleBar
+            | ImGuiWindowFlags.NoResize
+            | ImGuiWindowFlags.NoMove
+            | ImGuiWindowFlags.NoScrollbar
+            | ImGuiWindowFlags.NoScrollWithMouse
+            | ImGuiWindowFlags.NoCollapse
+            | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoNav);
+        const string message = "Complete the dialog";
+        Vector2 text = ImGui.CalcTextSize(message);
+        ImGui.SetCursorPos(new Vector2((io.DisplaySize.X - text.X) * 0.5f, Height + 28f));
+        ImGui.TextUnformatted(message);
+        ImGui.End();
+        ImGui.PopStyleColor();
+        ImGui.PopStyleVar(2);
     }
 
     private void PromptPath(PathPromptKind kind, bool force)

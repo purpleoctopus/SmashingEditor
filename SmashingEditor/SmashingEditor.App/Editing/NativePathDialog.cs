@@ -10,19 +10,26 @@ internal enum NativeDialogResult
     Unavailable
 }
 
+internal readonly record struct NativeDialogPick(NativeDialogResult Result, string Path);
+
 /// <summary>
 /// Native OS file/folder dialogs via a child process so GTK is not linked into the SDL window.
+/// Callers must not wait on the game thread — GNOME treats an unpumped SDL window as hung.
 /// </summary>
 internal static class NativePathDialog
 {
-    public static NativeDialogResult TryOpenFile(string title, string? defaultDirectory, string filter, out string path) =>
-        TryPick(title, defaultDirectory, filter, save: false, folder: false, out path);
+    public static Task<NativeDialogPick> OpenFileAsync(string title, string? defaultDirectory, string filter) =>
+        RunAsync(() => Pack(TryPick(title, defaultDirectory, filter, save: false, folder: false, out string path), path));
 
-    public static NativeDialogResult TrySaveFile(string title, string? defaultDirectory, string filter, out string path) =>
-        TryPick(title, defaultDirectory, filter, save: true, folder: false, out path);
+    public static Task<NativeDialogPick> SaveFileAsync(string title, string? defaultDirectory, string filter) =>
+        RunAsync(() => Pack(TryPick(title, defaultDirectory, filter, save: true, folder: false, out string path), path));
 
-    public static NativeDialogResult TryPickFolder(string title, string? defaultDirectory, out string path) =>
-        TryPick(title, defaultDirectory, filter: string.Empty, save: false, folder: true, out path);
+    public static Task<NativeDialogPick> PickFolderAsync(string title, string? defaultDirectory) =>
+        RunAsync(() => Pack(TryPick(title, defaultDirectory, filter: string.Empty, save: false, folder: true, out string path), path));
+
+    private static Task<NativeDialogPick> RunAsync(Func<NativeDialogPick> pick) => Task.Run(pick);
+
+    private static NativeDialogPick Pack(NativeDialogResult result, string path) => new(result, path);
 
     private static NativeDialogResult TryPick(
         string title,
