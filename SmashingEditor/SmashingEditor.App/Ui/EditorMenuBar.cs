@@ -261,7 +261,7 @@ internal sealed class EditorMenuBar
 
         if (ImGui.BeginMenu("Add Primitive"))
         {
-            if (ImGui.MenuItem("Cube", "1"))
+            if (ImGui.MenuItem("Cube"))
             {
                 Status.Message = place(SceneObjectKind.Mesh, MeshShape.Cube);
             }
@@ -274,7 +274,7 @@ internal sealed class EditorMenuBar
             ImGui.EndMenu();
         }
 
-        if (ImGui.MenuItem("Add Sprite", "2"))
+        if (ImGui.MenuItem("Add Sprite"))
         {
             Status.Message = place(SceneObjectKind.Sprite, MeshShape.Cube);
         }

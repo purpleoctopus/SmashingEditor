@@ -5,7 +5,7 @@
 **Outcome:** A top-of-viewport menu bar (File / Edit / Object / View / Settings) is the primary UI. There is no command overlay.  
 **Tasks:** [../tasks/07-editor-ui.md](../tasks/07-editor-ui.md)
 
-This epic occupies the old E7 slot in the delivery order. AOT publishing moved to [E10](./10-aot-publishing.md) so E8/E9 task IDs stay stable.
+This epic occupies the old E7 slot in the delivery order. AOT publishing moved to [E11](./11-aot-publishing.md) so E8/E9 task IDs stay stable. Lighting & effects preview is [E10](./10-lighting-and-effects-preview.md).
 
 ## User stories
 
@@ -62,7 +62,7 @@ This epic occupies the old E7 slot in the delivery order. AOT publishing moved t
 
 **As a** level designer  
 **I want** to add primitives and sprites from a menu  
-**So that** placement is discoverable without the `1` / `2` keys.
+**So that** placement is discoverable from the menu, not hidden on number keys.
 
 **Acceptance criteria**
 

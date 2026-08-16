@@ -15,8 +15,8 @@ Implementation-level breakdown of every epic and user story in [../epics/](../ep
 | E7 — Editor chrome (menus) | [07-editor-ui.md](./07-editor-ui.md) | 11 | Complete |
 | E8 — Real asset preview | [08-asset-preview.md](./08-asset-preview.md) | 17 | Complete |
 | E9 — Asset import & content registration | [09-asset-import.md](./09-asset-import.md) | 11 | Complete |
-| E10 — AOT publishing & verification | [10-aot-publishing.md](./10-aot-publishing.md) | 9 | Was E7; IDs remapped E7-T* → E10-T* |
-| E11 — Lighting & effects preview | [11-lighting-and-effects-preview.md](./11-lighting-and-effects-preview.md) | 6 | Specced (after-MVP) |
+| E10 — Lighting & effects preview | [10-lighting-and-effects-preview.md](./10-lighting-and-effects-preview.md) | 6 | Specced (after-MVP; was E11) |
+| E11 — AOT publishing & verification | [11-aot-publishing.md](./11-aot-publishing.md) | 9 | Was E7, then E10; IDs remapped E7-T* → E10-T* → E11-T* |
 | Consumer — SuperSmasher.Client | [consumers-supersmasher.md](./consumers-supersmasher.md) | 17 | Reworked: world project, no editor reference |
 
 ## Task ID scheme
@@ -56,7 +56,7 @@ One or two sentences of concrete guidance, including file paths and API shape.
 
 1. **Read [../aot-constraints.md](../aot-constraints.md) first.** Native AOT bans reflection-based patterns; several tasks exist only because of it.
 2. **Build after every task.** `dotnet build SmashingEditor.sln` must stay green with warnings-as-errors.
-3. **Publish Core AOT periodically.** From E1 onward, run AotProbe `--selftest` under `PublishAot` at least once per epic that touches Core ([E10-T06](./10-aot-publishing.md)). The editor is JIT — `dotnet run` is the App check.
+3. **Publish Core AOT periodically.** From E1 onward, run AotProbe `--selftest` under `PublishAot` at least once per epic that touches Core ([E11-T06](./11-aot-publishing.md)). The editor is JIT — `dotnet run` is the App check.
 4. **No game references.** Nothing under `SmashingEditor/` may reference `SuperSmasher.Client`.
 5. **Spikes produce written decisions.** `?`-sized tasks are done when the decision and rationale are recorded in the relevant spec doc, not when code exists.
 

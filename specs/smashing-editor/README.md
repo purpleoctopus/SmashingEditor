@@ -66,8 +66,8 @@ SuperSmasher2.5D/
 | E7 | [Editor chrome (menus)](./epics/07-editor-ui.md) | Should | File / Edit / Object / View / Settings menu bar, undo | [11](./tasks/07-editor-ui.md) |
 | E8 | [Real asset preview](./epics/08-asset-preview.md) | Should | Source PNG/glTF preview, project profile, no `.xnb` mode | [17](./tasks/08-asset-preview.md) |
 | E9 | [Asset import & content registration](./epics/09-asset-import.md) | Should | Load-model command, copy into content, `Content.mgcb` entry | [11](./tasks/09-asset-import.md) (done) |
-| E10 | [AOT publishing & verification](./epics/10-aot-publishing.md) | MVP | Core AOT smoke; editor JIT publish | [9](./tasks/10-aot-publishing.md) |
-| E11 | [Lighting & effects preview](./epics/11-lighting-and-effects-preview.md) | Could (after-MVP) | Extra lights, custom `Effect` and mask maps by path | [6](./tasks/11-lighting-and-effects-preview.md) |
+| E10 | [Lighting & effects preview](./epics/10-lighting-and-effects-preview.md) | Could (after-MVP) | Extra lights, custom `Effect` and mask maps by path | [6](./tasks/10-lighting-and-effects-preview.md) |
+| E11 | [AOT publishing & verification](./epics/11-aot-publishing.md) | MVP | Core AOT smoke; editor JIT publish | [9](./tasks/11-aot-publishing.md) |
 
 Implementation-level breakdown for every story lives in [tasks/](./tasks/README.md).
 
@@ -89,13 +89,13 @@ flowchart LR
   E6 --> E7
   E4 --> E8
   E8 --> E9
-  E8 --> E11
-  E1 --> E10
+  E8 --> E10
+  E1 --> E11
 ```
 
-Build **E1 → E4** for a usable standalone editor. E5–E6 improve 2.5D workflows and the ImGui inspector. **E7** adds a File / Edit / Object menu bar (undo, primitives). **E8 → E9** turn the editor from a layout tool into one that shows and imports real art. **E11** (after-MVP) adds extra lights and custom-effect preview on top of E8. **E10** (formerly E7) gates **Core** Native AOT (AotProbe) and a self-contained JIT editor publish. SuperSmasher integration can start after E1 and is validated after E4.
+Build **E1 → E4** for a usable standalone editor. E5–E6 improve 2.5D workflows and the ImGui inspector. **E7** adds a File / Edit / Object menu bar (undo, primitives). **E8 → E9** turn the editor from a layout tool into one that shows and imports real art. **E10** (after-MVP; was E11) adds extra lights and custom-effect preview on top of E8. **E11** (formerly E7, then E10) gates **Core** Native AOT (AotProbe) and a self-contained JIT editor publish. SuperSmasher integration can start after E1 and is validated after E4.
 
-E10's Core AOT smoke test should be run opportunistically from E1 onward — serialization breakage is much cheaper to find early than after a game integrates.
+E11's Core AOT smoke test should be run opportunistically from E1 onward — serialization breakage is much cheaper to find early than after a game integrates.
 
 ## File conventions
 

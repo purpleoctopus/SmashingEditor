@@ -63,10 +63,10 @@ Record reversible scene mutations in App (not Core). One entry per discrete user
 
 **Story:** E7-US4 · **Depends on:** E7-T01, E3-T03 · **Size:** S
 
-Menu item places the existing cube mesh placeholder (same as the `1` key), in front of the camera on the ground plane if the cursor has no ground hit.
+Menu item places the existing cube mesh placeholder, in front of the camera on the ground plane if the cursor has no ground hit.
 
 **Done when**
-- [x] Cube from the menu matches a `1`-key place (kind, default transform, selection, dirty).
+- [x] Cube from the menu places a mesh (kind, default transform, selection, dirty).
 
 ---
 
@@ -87,10 +87,10 @@ Add a sphere placeholder. Keep `kind: mesh`. Persist an additive optional shape 
 
 **Story:** E7-US4 · **Depends on:** E7-T01, E3-T04 · **Size:** S
 
-Menu item places the existing sprite placeholder (same as the `2` key), same placement rule as E7-T05.
+Menu item places the existing sprite placeholder, same placement rule as E7-T05.
 
 **Done when**
-- [x] Sprite from the menu matches a `2`-key place.
+- [x] Sprite from the menu places a sprite (kind, default transform, selection, dirty).
 
 ---
 

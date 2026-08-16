@@ -1,6 +1,6 @@
 # Lighting & effects preview (after-MVP)
 
-Scheduled as [Epic E11](./epics/11-lighting-and-effects-preview.md). E8 preview stays `BasicEffect` plus one diffuse map until this epic is built.
+Scheduled as [Epic E10](./epics/10-lighting-and-effects-preview.md). E8 preview stays `BasicEffect` plus one diffuse map until this epic is built.
 
 ## Why this is possible
 
@@ -14,11 +14,11 @@ None of that requires `Assembly.Load` of a game. The same independence rules as 
 
 ## Why E8 did not include it
 
-Layout is the editor’s job. Blender shader graphs, PBR layers, and game-specific HLSL do not round-trip through the hand-written glTF reader, and pretending they do would make preview look “final” when it is not. E8 documents that mismatch and tells authors to check the running game. E11 narrows the gap **without** promising pixel match.
+Layout is the editor’s job. Blender shader graphs, PBR layers, and game-specific HLSL do not round-trip through the hand-written glTF reader, and pretending they do would make preview look “final” when it is not. E8 documents that mismatch and tells authors to check the running game. E10 narrows the gap **without** promising pixel match.
 
 ## Lights
 
-Two placements; **E11-US2 must pick one** before code:
+Two placements; **E10-US2 must pick one** before code:
 
 | Placement | Saved where | Consumer impact |
 |---|---|---|

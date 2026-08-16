@@ -387,16 +387,6 @@ public sealed class EditorGame : Game
 
         bool overPanel = OverSidePanel(mouse);
 
-        if (!imguiKeys && !overPanel && (Pressed(keyboard, Keys.D1) || Pressed(keyboard, Keys.NumPad1)))
-        {
-            TryPlace(SceneObjectKind.Mesh, MeshShape.Cube, mouse);
-        }
-
-        if (!imguiKeys && !overPanel && (Pressed(keyboard, Keys.D2) || Pressed(keyboard, Keys.NumPad2)))
-        {
-            TryPlace(SceneObjectKind.Sprite, MeshShape.Cube, mouse);
-        }
-
         if (!imguiKeys && Pressed(keyboard, Keys.Delete))
         {
             _gizmo.EndDrag();
@@ -452,14 +442,6 @@ public sealed class EditorGame : Game
         }
 
         _imgui.AddInputCharacter(c);
-    }
-
-    private void TryPlace(SceneObjectKind kind, MeshShape shape, MouseState mouse)
-    {
-        Vector3 hit = PlacementPoint(mouse);
-        _scene.Place(kind, ObjectTransform.FromXna(hit), shape);
-        _gizmo.EndDrag();
-        _status.Message = null;
     }
 
     private Vector3Data ImportPlacement()

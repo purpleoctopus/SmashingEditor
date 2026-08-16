@@ -134,4 +134,4 @@ Roslyn is confined to `SmashingEditor.WorldCode`. `SmashingEditor.Core` keeps ze
 
 ## Definition of done (epic)
 
-**SmashingEditor MVP:** open a game's world project → place, move, delete objects → save → the game builds and runs with the new layout, with no reference from the game to any SmashingEditor assembly. Byte-identical reopen, and the same Core round-trip passing in an AOT-published AotProbe (gated in [Epic E10](./10-aot-publishing.md)).
+**SmashingEditor MVP:** open a game's world project → place, move, delete objects → save → the game builds and runs with the new layout, with no reference from the game to any SmashingEditor assembly. Byte-identical reopen, and the same Core round-trip passing in an AOT-published AotProbe (gated in [Epic E11](./11-aot-publishing.md)).

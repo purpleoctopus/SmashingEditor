@@ -1,17 +1,17 @@
-# Epic E10 — AOT publishing & verification
+# Epic E11 — AOT publishing & verification
 
 **Priority:** MVP (gate)  
 **Depends on:** E1–E4  
 **Outcome:** `SmashingEditor.Core` stays Native AOT warning-free (verified by AotProbe). The **editor app is a JIT / self-contained publish**, not Native AOT. Games that consume Core still AOT-publish.  
-**Tasks:** [../tasks/10-aot-publishing.md](../tasks/10-aot-publishing.md)
+**Tasks:** [../tasks/11-aot-publishing.md](../tasks/11-aot-publishing.md)
 
 Reference: [aot-constraints.md](../aot-constraints.md)
 
-This epic **was E7**. Story/task IDs are now `E10-US*` / `E10-T*`. E7 is [Editor chrome](./07-editor-ui.md). E8/E9 were not renumbered.
+This epic **was E7, then E10**. Story/task IDs are now `E11-US*` / `E11-T*`. E7 is [Editor chrome](./07-editor-ui.md). Lighting & effects preview is [E10](./10-lighting-and-effects-preview.md).
 
 ## User stories
 
-### E10-US1 — Publish the editor (self-contained JIT)
+### E11-US1 — Publish the editor (self-contained JIT)
 
 **As a** level designer  
 **I want** a self-contained SmashingEditor executable  
@@ -27,7 +27,7 @@ This epic **was E7**. Story/task IDs are now `E10-US*` / `E10-T*`. E7 is [Editor
 
 ---
 
-### E10-US2 — Fail the Core build on trim/AOT warnings
+### E11-US2 — Fail the Core build on trim/AOT warnings
 
 **As a** developer  
 **I want** IL trim and AOT warnings treated as errors **in Core and AotProbe**  
@@ -42,7 +42,7 @@ This epic **was E7**. Story/task IDs are now `E10-US*` / `E10-T*`. E7 is [Editor
 
 ---
 
-### E10-US3 — AOT smoke test procedure
+### E11-US3 — AOT smoke test procedure
 
 **As a** developer  
 **I want** a documented AOT smoke test  
@@ -56,7 +56,7 @@ This epic **was E7**. Story/task IDs are now `E10-US*` / `E10-T*`. E7 is [Editor
 
 ---
 
-### E10-US4 — Vet dependencies for AOT compatibility
+### E11-US4 — Vet dependencies for AOT compatibility
 
 **As a** developer  
 **I want** an explicit check before adding any package  
@@ -71,7 +71,7 @@ This epic **was E7**. Story/task IDs are now `E10-US*` / `E10-T*`. E7 is [Editor
 
 ---
 
-### E10-US5 — CI publish matrix (optional for MVP)
+### E11-US5 — CI publish matrix (optional for MVP)
 
 **As a** developer  
 **I want** CI to publish AotProbe AOT and the editor self-contained JIT on Linux and Windows  

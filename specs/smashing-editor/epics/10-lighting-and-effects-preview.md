@@ -1,9 +1,11 @@
-# Epic E11 — Lighting & effects preview
+# Epic E10 — Lighting & effects preview
 
 **Priority:** Could (after-MVP)  
 **Depends on:** E8 (source-asset preview)  
 **Outcome:** The viewport can light a scene with more than the current fixed `BasicEffect` rig, and can bind a custom `Effect` plus extra maps (masks, etc.) by path, so layout can be judged closer to the running game without loading game assemblies.  
-**Tasks:** [../tasks/11-lighting-and-effects-preview.md](../tasks/11-lighting-and-effects-preview.md)
+**Tasks:** [../tasks/10-lighting-and-effects-preview.md](../tasks/10-lighting-and-effects-preview.md)
+
+This epic **was E11**. Story/task IDs are now `E10-US*` / `E10-T*`.
 
 Design and limits: [../lighting-and-effects-preview.md](../lighting-and-effects-preview.md). E8 stays the fallback: missing effect, missing map, or unsupported technique still shows `BasicEffect` geometry. This epic does **not** import Blender shader graphs, play mode, or `Assembly.Load` of game code.
 
@@ -11,7 +13,7 @@ Feasible because the **editor is JIT** and already owns the draw path. Core and 
 
 ## User stories
 
-### E11-US1 — Multiple light types in the viewport
+### E10-US1 — Multiple light types in the viewport
 
 **As a** level designer  
 **I want** directional, point, and spot lights in the editor view  
@@ -26,7 +28,7 @@ Feasible because the **editor is JIT** and already owns the draw path. Core and 
 
 ---
 
-### E11-US2 — Decide whether lights are authored or view-only
+### E10-US2 — Decide whether lights are authored or view-only
 
 **As a** developer  
 **I want** a recorded decision on storing lights in the world vs keeping them editor-only  
@@ -40,7 +42,7 @@ Feasible because the **editor is JIT** and already owns the draw path. Core and 
 
 ---
 
-### E11-US3 — Preview a custom effect by path
+### E10-US3 — Preview a custom effect by path
 
 **As a** level designer  
 **I want** a mesh to draw with an `.fx` / compiled effect the profile names  
@@ -55,7 +57,7 @@ Feasible because the **editor is JIT** and already owns the draw path. Core and 
 
 ---
 
-### E11-US4 — Bind extra maps (masks) as effect parameters
+### E10-US4 — Bind extra maps (masks) as effect parameters
 
 **As a** level designer  
 **I want** a mask or similar texture attached to an object’s preview  
@@ -70,7 +72,7 @@ Feasible because the **editor is JIT** and already owns the draw path. Core and 
 
 ---
 
-### E11-US5 — Preview cannot require the game to have been built
+### E10-US5 — Preview cannot require the game to have been built
 
 **As a** level designer  
 **I want** lighting and effects preview on a fresh clone  

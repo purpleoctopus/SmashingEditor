@@ -19,8 +19,8 @@ Product specs live in [`../specs/smashing-editor/`](../specs/smashing-editor/REA
 | E7 — Editor chrome (menus) | Done |
 | E8 — Real asset preview | Done |
 | E9 — Asset import | Done |
-| E10 — AOT publishing | Specced (was E7; Core AOT + JIT editor publish) |
-| E11 — Lighting & effects preview | Specced (after-MVP) |
+| E10 — Lighting & effects preview | Specced (after-MVP; was E11) |
+| E11 — AOT publishing | Specced (was E7, then E10; Core AOT + JIT editor publish) |
 
 The editor opens a game's `GameName.World` class library, lets you place and move placeholders, and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites and glTF models can preview from **source files**. Opening an existing project without a profile still works (placeholders). The inspector is ImGui; the editor itself is JIT.
 
@@ -72,8 +72,7 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 | Object | Add Primitive (Cube / Sphere), Add Sprite, Import Mesh, Import Sprite. Drop a file onto the window to import |
 | View | Free camera / scene preset, capture or replace camera preset, ground Y |
 | Settings | Grid size, orbit speed, load/clear asset manifest |
-| Inspector | Kind, asset, position, rotation, scale, layer, visible, billboard, tags |
-| `1` / `2` | Place a mesh cube / sprite quad |
+| Inspector | Kind, asset, position, rotation, scale, layer, visible, billboard, filter, tags |
 | Left click | Select the nearest object, or clear selection if the click hits nothing |
 | Left drag on RGB arrows | Move the selection along that world axis |
 | `Tab` / `Shift+Tab` | Cycle selection forward / back |

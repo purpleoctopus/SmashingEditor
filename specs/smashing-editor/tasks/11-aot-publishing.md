@@ -1,14 +1,14 @@
-# Tasks — E10: AOT publishing & verification
+# Tasks — E11: AOT publishing & verification
 
-Epic: [../epics/10-aot-publishing.md](../epics/10-aot-publishing.md) · Constraints: [../aot-constraints.md](../aot-constraints.md)
+Epic: [../epics/11-aot-publishing.md](../epics/11-aot-publishing.md) · Constraints: [../aot-constraints.md](../aot-constraints.md)
 
-Was **E7** (`E7-T01`–`E7-T09` are now `E10-T01`–`E10-T09`). E10 is the release gate for **Core Native AOT** (AotProbe) and a **self-contained JIT editor**. The editor app must not set `PublishAot`. Tasks E10-T05 and E10-T06 should still be started during E2-style work — Core serialization failures found after a game integrates are expensive.
+Was **E7**, then **E10** (`E7-T01`–`E7-T09` are now `E11-T01`–`E11-T09`). E11 is the release gate for **Core Native AOT** (AotProbe) and a **self-contained JIT editor**. The editor app must not set `PublishAot`. Tasks E11-T05 and E11-T06 should still be started during E2-style work — Core serialization failures found after a game integrates are expensive.
 
 ## Publishing
 
-### E10-T01 — Linux editor publish path
+### E11-T01 — Linux editor publish path
 
-**Story:** E10-US1 · **Depends on:** E4-T11 · **Size:** M
+**Story:** E11-US1 · **Depends on:** E4-T11 · **Size:** M
 
 Establish `dotnet publish SmashingEditor.App -r linux-x64 -c Release --self-contained` as the canonical **editor** command (JIT, ships the runtime + SDL + cimgui). Record size as a baseline. Core AOT remains `dotnet publish SmashingEditor.AotProbe -r linux-x64 -c Release`.
 
@@ -18,9 +18,9 @@ Establish `dotnet publish SmashingEditor.App -r linux-x64 -c Release --self-cont
 
 ---
 
-### E10-T02 — Windows publish path
+### E11-T02 — Windows publish path
 
-**Story:** E10-US1 · **Depends on:** E10-T01 · **Size:** M
+**Story:** E11-US1 · **Depends on:** E11-T01 · **Size:** M
 
 Repeat for `win-x64`, executed on Windows since Native AOT cannot cross-compile. Confirm the DesktopGL backend is used and that no WindowsDX path sneaks in via configuration.
 
@@ -30,9 +30,9 @@ Repeat for `win-x64`, executed on Windows since Native AOT cannot cross-compile.
 
 ---
 
-### E10-T03 — Verify native dependencies ship correctly
+### E11-T03 — Verify native dependencies ship correctly
 
-**Story:** E10-US1 · **Depends on:** E10-T02 · **Size:** M
+**Story:** E11-US1 · **Depends on:** E11-T02 · **Size:** M
 
 Check that SDL, cimgui, and any other native libraries land beside the executable and resolve on a clean machine with no extra manual installs. Test outside the build tree to catch accidental reliance on local paths.
 
@@ -42,9 +42,9 @@ Check that SDL, cimgui, and any other native libraries land beside the executabl
 
 ## Warning gate
 
-### E10-T04 — Audit warnings and record suppressions
+### E11-T04 — Audit warnings and record suppressions
 
-**Story:** E10-US2 · **Depends on:** E10-T01 · **Size:** M
+**Story:** E11-US2 · **Depends on:** E11-T01 · **Size:** M
 
 Confirm `TreatWarningsAsErrors` is in force for every project and that **AotProbe** publish logs are free of IL2xxx/IL3xxx. App is JIT and exempt. For anything genuinely unavoidable in Core, add a narrowly scoped suppression with a justification comment and list it centrally.
 
@@ -54,9 +54,9 @@ Confirm `TreatWarningsAsErrors` is in force for every project and that **AotProb
 
 ## Smoke test
 
-### E10-T05 — Write the smoke test procedure
+### E11-T05 — Write the smoke test procedure
 
-**Story:** E10-US3 · **Depends on:** E4-T09 · **Size:** S
+**Story:** E11-US3 · **Depends on:** E4-T09 · **Size:** S
 
 Document the sequence in `SmashingEditor/README.md`: publish AotProbe, `--selftest`, launch the editor, open the `samples/world/` world file, move an object, save, reopen, confirm the change persisted and that `git diff` shows only the edited object's lines. Keep it short enough that running it is never skipped.
 
@@ -69,9 +69,9 @@ From E8 onward the sample must include a real texture and model, since image dec
 
 ---
 
-### E10-T06 — Run the smoke test per epic
+### E11-T06 — Run the smoke test per epic
 
-**Story:** E10-US3 · **Depends on:** E10-T05 · **Size:** S
+**Story:** E11-US3 · **Depends on:** E11-T05 · **Size:** S
 
 Add the smoke test to each epic's completion checklist from E2 onward and record the result (date, RID, outcome) so a regression can be traced to the epic that introduced it.
 
@@ -81,9 +81,9 @@ Add the smoke test to each epic's completion checklist from E2 onward and record
 
 ## Dependencies and CI
 
-### E10-T07 — Keep the dependency table current
+### E11-T07 — Keep the dependency table current
 
-**Story:** E10-US4 · **Depends on:** — · **Size:** S
+**Story:** E11-US4 · **Depends on:** — · **Size:** S
 
 Whenever a package is added to Core or a game, publish AOT and exercise the feature that uses it, then update the dependency table in [../aot-constraints.md](../aot-constraints.md). App-only packages are listed as editor-JIT. Reject anything that cannot be made warning-free **from Core/games**.
 
@@ -93,9 +93,9 @@ Whenever a package is added to Core or a game, publish AOT and exercise the feat
 
 ---
 
-### E10-T08 — CI publish matrix
+### E11-T08 — CI publish matrix
 
-**Story:** E10-US5 · **Depends on:** E10-T02 · **Size:** L
+**Story:** E11-US5 · **Depends on:** E11-T02 · **Size:** L
 
 Add a CI workflow publishing AotProbe (`PublishAot`) and the editor (self-contained JIT) for `linux-x64` and `win-x64` on matching runners. Cache NuGet but not native publish output.
 
@@ -105,9 +105,9 @@ Add a CI workflow publishing AotProbe (`PublishAot`) and the editor (self-contai
 
 ---
 
-### E10-T09 — Publish CI artifacts
+### E11-T09 — Publish CI artifacts
 
-**Story:** E10-US5 · **Depends on:** E10-T08 · **Size:** S
+**Story:** E11-US5 · **Depends on:** E11-T08 · **Size:** S
 
 Upload published AotProbe and editor folders as downloadable artifacts so designers can grab a build without a local toolchain.
 

@@ -12,7 +12,7 @@ All SmashingEditor projects target **`net10.0`**. **Native AOT applies to Core (
 | `SmashingEditor.App` | **JIT** (self-contained publish, no `PublishAot`) | ImGui.NET + native cimgui, content readers, and tool UX are not worth an AOT fight |
 | `SuperSmasher.Client` (and other games) | `PublishAot` | Players get a native binary; authors already have an SDK |
 
-The editor is a designer tool. It may require a .NET runtime (or a self-contained JIT publish that ships the runtime beside native SDL/cimgui). Games stay Native AOT. See [Epic E10](./epics/10-aot-publishing.md).
+The editor is a designer tool. It may require a .NET runtime (or a self-contained JIT publish that ships the runtime beside native SDL/cimgui). Games stay Native AOT. See [Epic E11](./epics/11-aot-publishing.md).
 
 ## Why Core AOT still matters
 
@@ -157,7 +157,7 @@ dotnet publish SmashingEditor.App -r win-x64   -c Release --self-contained
 
 cimgui and SDL land in the publish output per RID. A .NET SDK is still the normal authoring setup (`dotnet run`).
 
-**Core AOT smoke (E10):**
+**Core AOT smoke (E11):**
 
 ```bash
 dotnet publish SmashingEditor.AotProbe -r linux-x64 -c Release
