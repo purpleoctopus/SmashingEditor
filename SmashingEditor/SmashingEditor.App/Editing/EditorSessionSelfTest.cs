@@ -343,8 +343,8 @@ internal static class EditorSessionSelfTest
         Directory.CreateDirectory(outside);
         string outsideGlb = Path.Combine(outside, "box.glb");
         GltfSampleWriter.WriteCubeGlbFile(outsideGlb);
-        string dest = Path.Combine(profile.ResolvedAssetRoot, "models");
-        AssetStagePlan? copyPlan = AssetStager.TryPlan(outsideGlb, dest, withMgcb!, out string copyError);
+        string dest = profile.ResolvedAssetRoot;
+        AssetStagePlan? copyPlan = AssetStager.TryPlan(outsideGlb, destinationDirectory: null, withMgcb!, out string copyError);
         check(copyPlan is not null, $"outside copy plan ({copyError})");
         int count = scene.Objects.Count;
         AssetImportOutcome copied = AssetImportCommands.Execute(
@@ -354,15 +354,15 @@ internal static class EditorSessionSelfTest
             withMgcb!,
             writeContentProject: true);
         check(copied.Placed && scene.Objects.Count == count + 1, $"copy+register places ({copied.Message})");
-        check(scene.SelectedObject?.Asset == "models/box", "copied asset name");
+        check(scene.SelectedObject?.Asset == "box", "copied asset name");
         check(File.Exists(Path.Combine(dest, "box.glb")), "file copied under assetRoot");
         string mgcbText = File.ReadAllText(mgcb);
-        check(mgcbText.Contains("#begin ../assets/models/box.glb", StringComparison.Ordinal), "mgcb begin path is relative to the content project");
+        check(mgcbText.Contains("#begin ../assets/box.glb", StringComparison.Ordinal), "mgcb begin path is relative to the content project");
         check(copied.Message.Contains("registered", StringComparison.Ordinal), "registration reported");
 
         WorldFileCommands.Save(scene);
         string worldText = File.ReadAllText(scene.FilePath!);
-        check(worldText.Contains("models/box", StringComparison.Ordinal), "world file stores the asset string");
+        check(worldText.Contains("\"box\"", StringComparison.Ordinal) || worldText.Contains("= \"box\"", StringComparison.Ordinal), "world file stores the asset string");
 
         File.WriteAllText(Path.Combine(projectDir, "notes.mgcb"), "not a content project");
         File.WriteAllText(
@@ -438,7 +438,9 @@ internal static class EditorSessionSelfTest
         {
             GridCellSize = 2.5f,
             CameraOrbitSpeed = 0.01f,
-            LastOpenedFolder = tempDir
+            LastOpenedFolder = tempDir,
+            ShowInspector = false,
+            ShowAssets = true
         };
         EditorSettingsStore.Save(path, original);
         EditorSettings reloaded = EditorSettingsStore.Load(path, out string? warning);
@@ -446,7 +448,9 @@ internal static class EditorSessionSelfTest
             warning is null
             && reloaded.GridCellSize == 2.5f
             && reloaded.CameraOrbitSpeed == 0.01f
-            && reloaded.LastOpenedFolder == tempDir,
+            && reloaded.LastOpenedFolder == tempDir
+            && !reloaded.ShowInspector
+            && reloaded.ShowAssets,
             "settings round-trip through source-generated JSON");
     }
 }

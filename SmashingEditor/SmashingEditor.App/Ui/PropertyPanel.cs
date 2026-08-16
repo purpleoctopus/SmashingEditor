@@ -10,13 +10,18 @@ internal static class PropertyPanel
     private static readonly string[] KindNames = ["mesh", "sprite"];
     private static readonly string[] FilterNames = ["point", "linear"];
 
-    public static void Draw(EditorSceneState scene, ManifestSession manifest)
+    public static void Draw(EditorSceneState scene, ManifestSession manifest, ref bool open)
     {
+        if (!open)
+        {
+            return;
+        }
+
         ImGuiIOPtr io = ImGui.GetIO();
-        ImGui.SetNextWindowPos(new Vector2(8f, MathF.Max(8f, io.DisplaySize.Y - 420f)), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowPos(new Vector2(MathF.Max(8f, io.DisplaySize.X - 328f), 40f), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowSize(new Vector2(320f, 400f), ImGuiCond.FirstUseEver);
 
-        if (!ImGui.Begin("Inspector"))
+        if (!ImGui.Begin(EditorDockSpace.InspectorWindow, ref open))
         {
             ImGui.End();
             return;

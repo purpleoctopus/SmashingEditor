@@ -30,6 +30,8 @@ public sealed class EditorGame : Game
     private ImGuiRenderer _imgui = null!;
     private readonly EditorMenuBar _menu = new();
     private readonly AssetPreviewSession _preview = new();
+    private readonly AssetsPanel _assets = new();
+    private bool _applyDefaultDockLayout;
 
     private readonly EditorSettings _settings;
     private readonly ManifestSession _manifest = new();
@@ -103,8 +105,9 @@ public sealed class EditorGame : Game
         _overlay = new StatusOverlay(GraphicsDevice, font);
         _worldList = new WorldListOverlay(GraphicsDevice, font);
         _manifestList = new ManifestOverlay(GraphicsDevice, font);
-        _imgui = new ImGuiRenderer(this);
+        _imgui = new ImGuiRenderer(this, persistLayout: _screenshotPath is null);
         _imgui.RebuildFontAtlas();
+        _applyDefaultDockLayout = _screenshotPath is null && !File.Exists(EditorSettingsStore.IniPath);
     }
 
     protected override void Update(GameTime gameTime)
@@ -257,8 +260,15 @@ public sealed class EditorGame : Game
             RebuildGrid,
             ToggleCameraMode,
             PlaceFromMenu,
-            ImportPlacement);
-        PropertyPanel.Draw(_scene, _manifest);
+            ImportPlacement,
+            _assets.Invalidate);
+        EditorDockSpace.Draw(_menu.Height, _applyDefaultDockLayout);
+        bool inspector = _settings.ShowInspector;
+        PropertyPanel.Draw(_scene, _manifest, ref inspector);
+        _settings.ShowInspector = inspector;
+        bool assets = _settings.ShowAssets;
+        _assets.Draw(_scene, _status, ref assets);
+        _settings.ShowAssets = assets;
         _menu.DrawDialogBlocker();
         _imgui.AfterLayout();
     }
@@ -311,7 +321,7 @@ public sealed class EditorGame : Game
 
         if (!imguiKeys)
         {
-            _menu.Bind(_scene, _camera, _settings, _manifest, _status, RebuildGrid, ToggleCameraMode);
+            _menu.Bind(_scene, _camera, _settings, _manifest, _status, RebuildGrid, ToggleCameraMode, assetsChanged: _assets.Invalidate);
 
             if (ctrl && Pressed(keyboard, Keys.Z) && !shift)
             {
@@ -797,6 +807,10 @@ public sealed class EditorGame : Game
         try
         {
             EditorSettingsStore.Save(_settings);
+            if (_screenshotPath is null)
+            {
+                _imgui.SaveIni(EditorSettingsStore.IniPath);
+            }
         }
         catch (IOException)
         {

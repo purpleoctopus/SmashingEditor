@@ -19,10 +19,11 @@ Product specs live in [`../specs/smashing-editor/`](../specs/smashing-editor/REA
 | E7 — Editor chrome (menus) | Done |
 | E8 — Real asset preview | Done |
 | E9 — Asset import | Done |
-| E10 — Lighting & effects preview | Specced (after-MVP; was E11) |
-| E11 — AOT publishing | Specced (was E7, then E10; Core AOT + JIT editor publish) |
+| E10 — Asset browser | Done |
+| E11 — Lighting & effects preview | Specced (after-MVP) |
+| E12 — AOT publishing | Specced (Core AOT + JIT editor publish) |
 
-The editor opens a game's `GameName.World` class library, lets you place and move placeholders, and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites and glTF models can preview from **source files**. Opening an existing project without a profile still works (placeholders). The inspector is ImGui; the editor itself is JIT.
+The editor opens a game's `GameName.World` class library, lets you place and move placeholders, and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites and glTF models can preview from **source files**. Opening an existing project without a profile still works (placeholders). The inspector and Assets panel are ImGui windows (dock or float); the editor itself is JIT.
 
 ## Requirements
 
@@ -70,9 +71,10 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 | File | Open, Save, Save All, Save As, New, New World, Export JSON, Attach MGCB, Detach MGCB, Build Content, Quit. Save on an untitled session picks a project folder. Unsaved Open/New offers Save / Discard / Cancel |
 | Edit | Undo, Redo, Delete |
 | Object | Add Primitive (Cube / Sphere), Add Sprite, Import Mesh, Import Sprite. Drop a file onto the window to import |
-| View | Free camera / scene preset, capture or replace camera preset, ground Y |
+| View | Free camera / scene preset, capture or replace camera preset, ground Y, show/hide Inspector and Assets |
 | Settings | Grid size, orbit speed, load/clear asset manifest |
-| Inspector | Kind, asset, position, rotation, scale, layer, visible, billboard, filter, tags |
+| Inspector | Kind, asset, position, rotation, scale, layer, visible, billboard, filter, tags. Floating by default; drag the title bar to dock. Close hides it; **View → Inspector** brings it back |
+| Assets | Folders and files under `assetRoot` (contents only). Docked to the bottom by default. Right-click to add / rename / delete; drag onto a folder to move. Import lands in the asset-root directory |
 | Left click | Select the nearest object, or clear selection if the click hits nothing |
 | Left drag on RGB arrows | Move the selection along that world axis |
 | `Tab` / `Shift+Tab` | Cycle selection forward / back |
@@ -138,7 +140,7 @@ Regenerate the sample art with `dotnet run --project SmashingEditor.App -- --wri
 Save the world project first (`editor.profile.json` must exist). Then:
 
 1. **Object → Import Mesh…** or **Import Sprite…** (or drop one file onto the window).
-2. If the file is already under `assetRoot`, it is used in place. Otherwise pick a folder *inside* `assetRoot` (for example `assets/models`). Companion files (glTF `.bin` and images, OBJ `.mtl` and maps) are copied with it. Existing files are never overwritten.
+2. If the file is already under `assetRoot`, it is used in place. Otherwise it is copied into `assetRoot` itself (usually `assets/`). Companion files (glTF `.bin` and images, OBJ `.mtl` and maps) are copied with it. Existing files are never overwritten.
 3. A new object is placed in view with `asset` set to the path relative to `assetRoot`, no extension (`props/crate`). Undo removes the object, not the files.
 4. If a content project is attached (**File → Attach MGCB…**), the first write to that `Content.mgcb` asks for confirmation, then appends one `#begin` block. Unrecognised mgcb files skip registration and still place the object.
 5. **File → Build Content…** runs MGCB on demand (`dotnet exec` of `mgcb.dll`, never `dotnet mgcb`). Import never starts a build.
@@ -186,7 +188,7 @@ Either shape is accepted; `label` is display-only and defaults to `id` when omit
 
 Click a row in the right-hand list to set `asset` on the current selection. A missing or malformed file prints a warning and leaves editing usable; a failed reload keeps the previous list.
 
-Preferences (grid size, orbit speed, last opened folder) live in `editor.settings.json` under the user application-data directory (`~/.config/SmashingEditor/` on Linux). Missing or corrupt files fall back to defaults. Screenshot mode does not read or write that file.
+Preferences (grid size, orbit speed, last opened folder, Inspector/Assets visibility) live in `editor.settings.json` under the user application-data directory (`~/.config/SmashingEditor/` on Linux). Dock layout is `imgui.ini` beside that file. Missing or corrupt settings fall back to defaults. Screenshot mode does not read or write those files.
 
 ## Working on this code
 

@@ -33,7 +33,7 @@ internal sealed class ImGuiRenderer : IDisposable
     private int _horizontalScrollWheelValue;
     private bool _disposed;
 
-    public ImGuiRenderer(Game game)
+    public ImGuiRenderer(Game game, bool persistLayout = true)
     {
         _game = game ?? throw new ArgumentNullException(nameof(game));
         _graphicsDevice = game.GraphicsDevice;
@@ -41,6 +41,18 @@ internal sealed class ImGuiRenderer : IDisposable
         IntPtr context = ImGui.CreateContext();
         ImGui.SetCurrentContext(context);
         ImGui.StyleColorsDark();
+
+        ImGuiIOPtr io = ImGui.GetIO();
+        io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+        unsafe
+        {
+            io.NativePtr->IniFilename = null;
+        }
+
+        if (persistLayout && File.Exists(EditorSettingsStore.IniPath))
+        {
+            ImGui.LoadIniSettingsFromDisk(EditorSettingsStore.IniPath);
+        }
 
         _rasterizerState = new RasterizerState
         {
@@ -128,6 +140,17 @@ internal sealed class ImGuiRenderer : IDisposable
         }
 
         _disposed = true;
+    }
+
+    public void SaveIni(string path)
+    {
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (directory is not null)
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        ImGui.SaveIniSettingsToDisk(path);
     }
 
     private void UpdateInput()

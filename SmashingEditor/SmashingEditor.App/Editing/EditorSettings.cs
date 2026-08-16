@@ -14,4 +14,8 @@ public sealed class EditorSettings
     public string? LastOpenedFolder { get; set; }
 
     public string? LastOpenedWorld { get; set; }
+
+    public bool ShowInspector { get; set; } = true;
+
+    public bool ShowAssets { get; set; } = true;
 }

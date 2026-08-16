@@ -46,7 +46,8 @@ internal sealed class EditorMenuBar
         EditorStatus status,
         Action rebuildGrid,
         Action toggleCamera,
-        Func<Vector3Data>? importPlacement = null)
+        Func<Vector3Data>? importPlacement = null,
+        Action? assetsChanged = null)
     {
         Scene = scene;
         Camera = camera;
@@ -58,6 +59,11 @@ internal sealed class EditorMenuBar
         if (importPlacement is not null)
         {
             ImportPlacement = importPlacement;
+        }
+
+        if (assetsChanged is not null)
+        {
+            AssetsChanged = assetsChanged;
         }
     }
 
@@ -85,6 +91,8 @@ internal sealed class EditorMenuBar
 
     private Action ToggleCamera { get; set; } = null!;
 
+    private Action? AssetsChanged { get; set; }
+
     public void Draw(
         EditorSceneState scene,
         EditorCamera camera,
@@ -95,9 +103,10 @@ internal sealed class EditorMenuBar
         Action rebuildGrid,
         Action toggleCamera,
         Func<SceneObjectKind, MeshShape, string> place,
-        Func<Vector3Data> importPlacement)
+        Func<Vector3Data> importPlacement,
+        Action assetsChanged)
     {
-        Bind(scene, camera, settings, manifest, status, rebuildGrid, toggleCamera, importPlacement);
+        Bind(scene, camera, settings, manifest, status, rebuildGrid, toggleCamera, importPlacement, assetsChanged);
         PollDialog();
         PollContentBuild();
         if (!_editingGround)
@@ -313,6 +322,20 @@ internal sealed class EditorMenuBar
             {
                 ToggleCamera();
             }
+        }
+
+        ImGui.Separator();
+
+        bool inspector = Settings.ShowInspector;
+        if (ImGui.MenuItem("Inspector", string.Empty, ref inspector))
+        {
+            Settings.ShowInspector = inspector;
+        }
+
+        bool assets = Settings.ShowAssets;
+        if (ImGui.MenuItem("Assets", string.Empty, ref assets))
+        {
+            Settings.ShowAssets = assets;
         }
 
         ImGui.Separator();
@@ -780,28 +803,6 @@ internal sealed class EditorMenuBar
         }
 
         _importSource = sourcePath;
-        if (AssetImportCommands.NeedsDestination(sourcePath, _importProfile))
-        {
-            string start = AssetImportCommands.DefaultDestination(_importProfile, _importKind);
-            BeginDialog(
-                NativePathDialog.PickFolderAsync("Copy into asset folder", start),
-                pick =>
-                {
-                    if (pick.Result == NativeDialogResult.Picked)
-                    {
-                        ContinueImport(pick.Path);
-                        return;
-                    }
-
-                    if (pick.Result == NativeDialogResult.Unavailable)
-                    {
-                        PromptPath(PathPromptKind.ImportDest, force: false);
-                        _pathBuffer = start;
-                    }
-                });
-            return;
-        }
-
         ContinueImport(destinationDirectory: null);
     }
 
@@ -850,6 +851,7 @@ internal sealed class EditorMenuBar
         Status.Message = result.Message;
         _importPlan = null;
         _importSource = string.Empty;
+        AssetsChanged?.Invoke();
     }
 
     private void DrawMgcbConfirmPopup()
@@ -1042,7 +1044,6 @@ internal sealed class EditorMenuBar
                 path),
             PathPromptKind.ImportMesh => ApplyImportSource(path),
             PathPromptKind.ImportSprite => ApplyImportSource(path),
-            PathPromptKind.ImportDest => ApplyImportDest(path),
             _ => Status.Message
         };
 
@@ -1062,19 +1063,12 @@ internal sealed class EditorMenuBar
         PathPromptKind.AttachMgcb => "Content.mgcb path",
         PathPromptKind.ImportMesh => "Mesh file (.gltf / .glb)",
         PathPromptKind.ImportSprite => "Sprite file (.png / .jpg)",
-        PathPromptKind.ImportDest => "Folder under the asset root",
         _ => "Path"
     };
 
     private string ApplyImportSource(string path)
     {
         OnImportSource(path);
-        return Status.Message ?? string.Empty;
-    }
-
-    private string ApplyImportDest(string path)
-    {
-        ContinueImport(path);
         return Status.Message ?? string.Empty;
     }
 
@@ -1107,7 +1101,6 @@ internal sealed class EditorMenuBar
         Manifest,
         AttachMgcb,
         ImportMesh,
-        ImportSprite,
-        ImportDest
+        ImportSprite
     }
 }

@@ -25,6 +25,7 @@ public static class AssetSelfTest
             TestResolver(tempDir, Check);
             TestGltf(tempDir, Check);
             TestTraversal(tempDir, Check);
+            TestBrowser(tempDir, Check);
             TestImport(tempDir, Check);
             TestContentProject(tempDir, Check);
         }
@@ -42,7 +43,7 @@ public static class AssetSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: profile, scaffold, resolver, glTF cube, root escape, import staging, Content.mgcb.");
+            Console.WriteLine("PASS: profile, scaffold, resolver, glTF cube, root escape, import staging, Content.mgcb, asset browser.");
             return 0;
         }
 
@@ -212,6 +213,53 @@ public static class AssetSelfTest
             $"root escape refused ({escape.Reason})");
     }
 
+    private static void TestBrowser(string tempDir, Action<bool, string> check)
+    {
+        check(!AssetBrowser.TryList(null, out AssetBrowserNode? missingRoot, out string missingMessage) && missingRoot is null, $"null root stays empty ({missingMessage})");
+
+        string missingDir = Path.Combine(tempDir, "no-assets-here");
+        check(!AssetBrowser.TryList(missingDir, out _, out string absentMessage) && absentMessage.Contains("missing", StringComparison.OrdinalIgnoreCase), $"missing folder ({absentMessage})");
+
+        string assets = Path.Combine(tempDir, "browser-assets");
+        Directory.CreateDirectory(Path.Combine(assets, "decals"));
+        Directory.CreateDirectory(Path.Combine(assets, "props"));
+        File.WriteAllText(Path.Combine(assets, "decals", "poster.png"), "png");
+        File.WriteAllText(Path.Combine(assets, "props", "crate.glb"), "glb");
+        File.WriteAllText(Path.Combine(assets, ".hidden"), "nope");
+        File.WriteAllText(Path.Combine(assets, "decals", ".skip"), "nope");
+
+        check(AssetBrowser.TryList(assets, out AssetBrowserNode? root, out string listError) && root is not null, $"list root ({listError})");
+        IReadOnlyList<string> folders = root!.Children.Where(node => node.IsDirectory).Select(node => node.Name).ToArray();
+        IReadOnlyList<string> files = root.Children.Where(node => !node.IsDirectory).Select(node => node.Name).ToArray();
+        check(folders.Contains("decals") && folders.Contains("props"), $"lists folders ({string.Join(",", folders)})");
+        check(files.Count == 0 && !folders.Contains(".hidden"), "skips dotfiles at root");
+        AssetBrowserNode decals = root.Children.First(node => node.Name == "decals");
+        check(decals.Children.Any(node => node.Name == "poster.png") && decals.Children.All(node => node.Name[0] != '.'), "lists files and skips nested dotfiles");
+
+        check(AssetBrowser.TryCreateFolder(assets, null, "sprites", out string folderRel, out string folderError) && folderRel == "sprites" && Directory.Exists(Path.Combine(assets, "sprites")), $"create folder ({folderError})");
+        check(AssetBrowser.TryCreateEmptyFile(assets, "sprites", "notes.txt", out string fileRel, out string fileError) && fileRel == "sprites/notes.txt" && new FileInfo(Path.Combine(assets, "sprites", "notes.txt")).Length == 0, $"create empty file ({fileError})");
+        check(!AssetBrowser.TryCreateFolder(assets, null, "sprites", out _, out string existsError) && existsError.Contains("already exists", StringComparison.Ordinal), $"refuse overwrite ({existsError})");
+        check(!AssetBrowser.TryCreateFolder(assets, null, "../secret", out _, out string escapeError) && escapeError.Contains("single path segment", StringComparison.Ordinal), $"refuse ../secret ({escapeError})");
+        check(!AssetBrowser.TryCreateEmptyFile(assets, null, "a/b", out _, out string nestedError) && nestedError.Contains("single path segment", StringComparison.Ordinal), $"refuse a/b ({nestedError})");
+        check(!AssetBrowser.TryCreateFolder(assets, "../outside", "nope", out _, out string parentError) && parentError.Contains("escapes", StringComparison.Ordinal), $"refuse parent escape ({parentError})");
+
+        check(AssetBrowser.TryMove(assets, "decals/poster.png", "props", out string movedFile, out string moveFileError) && movedFile == "props/poster.png" && File.Exists(Path.Combine(assets, "props", "poster.png")) && !File.Exists(Path.Combine(assets, "decals", "poster.png")), $"move file ({moveFileError})");
+        check(AssetBrowser.TryMove(assets, "sprites", null, out string movedFolder, out string moveFolderError) && movedFolder == "sprites" && Directory.Exists(Path.Combine(assets, "sprites")), $"move folder no-op ({moveFolderError})");
+        check(AssetBrowser.TryMove(assets, "sprites", "props", out string nestedMove, out string nestedMoveError) && nestedMove == "props/sprites" && File.Exists(Path.Combine(assets, "props", "sprites", "notes.txt")), $"move folder ({nestedMoveError})");
+        check(!AssetBrowser.TryMove(assets, "props", "props/sprites", out _, out string intoSelf) && intoSelf.Contains("into itself", StringComparison.Ordinal), $"refuse folder into itself ({intoSelf})");
+        File.WriteAllText(Path.Combine(assets, "props", "sprites", "poster.png"), "taken");
+        check(!AssetBrowser.TryMove(assets, "props/poster.png", "props/sprites", out _, out string collide) && collide.Contains("already exists", StringComparison.Ordinal), $"refuse move overwrite ({collide})");
+        check(!AssetBrowser.TryMove(assets, "../secret", null, out _, out string moveEscape) && moveEscape.Contains("escapes", StringComparison.Ordinal), $"refuse move escape ({moveEscape})");
+
+        check(AssetBrowser.TryRename(assets, "props/poster.png", "hero.png", out string renamed, out string renameError) && renamed == "props/hero.png" && File.Exists(Path.Combine(assets, "props", "hero.png")), $"rename file ({renameError})");
+        check(!AssetBrowser.TryRename(assets, "props/hero.png", "crate.glb", out _, out string renameExists) && renameExists.Contains("already exists", StringComparison.Ordinal), $"refuse rename overwrite ({renameExists})");
+        check(!AssetBrowser.TryRename(assets, "props/hero.png", "a/b", out _, out string renameSlash) && renameSlash.Contains("single path segment", StringComparison.Ordinal), $"refuse rename a/b ({renameSlash})");
+        check(AssetBrowser.TryDelete(assets, "props/hero.png", out string deleteFileError) && !File.Exists(Path.Combine(assets, "props", "hero.png")), $"delete file ({deleteFileError})");
+        check(AssetBrowser.TryDelete(assets, "props/sprites", out string deleteFolderError) && !Directory.Exists(Path.Combine(assets, "props", "sprites")), $"delete folder ({deleteFolderError})");
+        check(!AssetBrowser.TryDelete(assets, string.Empty, out string deleteRoot) && deleteRoot.Contains("asset root", StringComparison.Ordinal), $"refuse delete root ({deleteRoot})");
+        check(!AssetBrowser.TryDelete(assets, "../secret", out string deleteEscape) && deleteEscape.Contains("escapes", StringComparison.Ordinal), $"refuse delete escape ({deleteEscape})");
+    }
+
     private static void TestImport(string tempDir, Action<bool, string> check)
     {
         string project = Path.Combine(tempDir, "import-proj");
@@ -239,6 +287,15 @@ public static class AssetSelfTest
         string outside = Path.Combine(tempDir, "outside");
         Directory.CreateDirectory(outside);
         GltfSampleWriter.WriteCubeGltf(outside, "crate");
+        AssetStagePlan? toRoot = AssetStager.TryPlan(
+            Path.Combine(outside, "crate.gltf"),
+            destinationDirectory: null,
+            profile,
+            out string rootError);
+        check(
+            toRoot is { AlreadyInRoot: false, AssetName: "crate" },
+            $"null dest copies to asset root ({rootError}) {toRoot?.AssetName}");
+
         string destModels = Path.Combine(assets, "models");
         AssetStagePlan? copied = AssetStager.TryPlan(
             Path.Combine(outside, "crate.gltf"),

@@ -62,25 +62,6 @@ internal static class AssetImportCommands
         return new AssetImportOutcome(false, string.Empty, null, null, plan);
     }
 
-    public static bool NeedsDestination(string sourcePath, ProjectProfile profile)
-    {
-        if (!File.Exists(sourcePath))
-        {
-            return false;
-        }
-
-        return !AssetPathSafety.IsInsideRoot(Path.GetFullPath(sourcePath), profile.ResolvedAssetRoot);
-    }
-
-    public static string DefaultDestination(ProjectProfile profile, AssetKind kind)
-    {
-        string root = profile.ResolvedAssetRoot;
-        Directory.CreateDirectory(root);
-        string folder = kind == AssetKind.Model ? "models" : "sprites";
-        string preferred = Path.Combine(root, folder);
-        return Directory.Exists(preferred) ? preferred : root;
-    }
-
     public static AssetImportOutcome Execute(
         AssetStagePlan plan,
         EditorSceneState scene,

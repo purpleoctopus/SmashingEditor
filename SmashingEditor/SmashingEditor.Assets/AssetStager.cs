@@ -53,13 +53,9 @@ public static class AssetStager
         }
         else
         {
-            if (string.IsNullOrWhiteSpace(destinationDirectory))
-            {
-                error = "import: choose a folder under the asset root";
-                return null;
-            }
-
-            string destDir = Path.GetFullPath(destinationDirectory);
+            string destDir = string.IsNullOrWhiteSpace(destinationDirectory)
+                ? root
+                : Path.GetFullPath(destinationDirectory);
             if (!AssetPathSafety.IsInsideRoot(destDir, root))
             {
                 error = "import: destination folder must be inside the asset root";

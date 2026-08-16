@@ -10,10 +10,13 @@ internal static class EditorSettingsStore
 {
     public const string FileName = "editor.settings.json";
 
-    public static string DefaultPath => Path.Combine(
+    public static string SettingsDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "SmashingEditor",
-        FileName);
+        "SmashingEditor");
+
+    public static string DefaultPath => Path.Combine(SettingsDirectory, FileName);
+
+    public static string IniPath => Path.Combine(SettingsDirectory, "imgui.ini");
 
     public static EditorSettings Load(out string? warning) => Load(DefaultPath, out warning);
 
