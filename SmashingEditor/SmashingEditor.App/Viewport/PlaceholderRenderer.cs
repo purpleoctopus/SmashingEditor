@@ -121,6 +121,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         graphicsDevice.BlendState = BlendState.AlphaBlend;
         for (int i = 0; i < _sprites.Count; i++)
         {
+            graphicsDevice.SamplerStates[0] = SamplerFor(_sprites[i].Render.Filter);
             PreviewSlot slot = preview?.Invoke(_sprites[i]) ?? PreviewSlot.Unassigned;
             DrawSprite(graphicsDevice, _sprites[i], slot, cameraPosition, pixelsPerUnit);
         }
@@ -151,7 +152,10 @@ internal sealed class PlaceholderRenderer : IDisposable
         graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
         graphicsDevice.BlendState = BlendState.Opaque;
         graphicsDevice.DepthStencilState = DepthStencilState.Default;
-        _litEffect.World = ObjectTransform.WorldMatrix(obj, cameraPosition);
+        _litEffect.World = ObjectTransform.WorldMatrix(
+            obj,
+            cameraPosition,
+            ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale));
         _litEffect.LightingEnabled = true;
 
         if (slot.Status == PreviewStatus.Ready && slot.Mesh is GpuMesh mesh)
@@ -216,6 +220,9 @@ internal sealed class PlaceholderRenderer : IDisposable
         _ => assignedEmpty
     };
 
+    private static SamplerState SamplerFor(SpriteFilter filter) =>
+        filter == SpriteFilter.Linear ? SamplerState.LinearClamp : SamplerState.PointClamp;
+
     private void DrawSelection(
         GraphicsDevice graphicsDevice,
         SceneObject selected,
@@ -226,7 +233,8 @@ internal sealed class PlaceholderRenderer : IDisposable
         Vector3 scale = ObjectTransform.VisualScale(
             selected,
             slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
-            pixelsPerUnit);
+            pixelsPerUnit,
+            slot.PipelineScale);
         Vector3[] corners = ObjectTransform.WorldCorners(selected, cameraPosition, scale, slot.LocalBounds);
         for (int i = 0; i < BoxEdges.Length; i++)
         {
@@ -353,19 +361,16 @@ internal sealed class PlaceholderRenderer : IDisposable
 
     private static void BuildQuad(out VertexPositionNormalTexture[] vertices, out short[] indices)
     {
-        List<VertexPositionNormalTexture> verts = new(4);
-        List<short> inds = new(6);
-        AddFace(
-            verts,
-            inds,
-            new Vector3(-0.5f, 0f, 0f),
-            new Vector3(0.5f, 0f, 0f),
-            new Vector3(0.5f, 1f, 0f),
-            new Vector3(-0.5f, 1f, 0f),
-            Vector3.Forward);
-
-        vertices = [.. verts];
-        indices = [.. inds];
+        // Quad in XY, facing local −Z (MonoGame Forward). V = 0 is the top of the texture.
+        Vector3 n = Vector3.Forward;
+        vertices =
+        [
+            new VertexPositionNormalTexture(new Vector3(-0.5f, 0f, 0f), n, new Vector2(0f, 1f)),
+            new VertexPositionNormalTexture(new Vector3(0.5f, 0f, 0f), n, new Vector2(1f, 1f)),
+            new VertexPositionNormalTexture(new Vector3(0.5f, 1f, 0f), n, new Vector2(1f, 0f)),
+            new VertexPositionNormalTexture(new Vector3(-0.5f, 1f, 0f), n, new Vector2(0f, 0f))
+        ];
+        indices = [0, 1, 2, 0, 2, 3];
     }
 
     private static void AddFace(

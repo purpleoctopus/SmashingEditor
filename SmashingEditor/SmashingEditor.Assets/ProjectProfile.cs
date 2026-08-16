@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SmashingEditor.Assets;
 
 /// <summary>
@@ -22,11 +24,14 @@ public sealed class ProjectProfile
 
     public List<string>? ModelExtensions { get; set; }
 
+    public List<PipelineMapping>? Pipeline { get; set; }
+
     public float? PixelsPerUnit { get; set; }
 
     public bool? PreferBuiltContent { get; set; }
 
     /// <summary>Directory containing the profile file. Not serialized.</summary>
+    [JsonIgnore]
     public string ProfileDirectory { get; set; } = string.Empty;
 
     public float ResolvedPixelsPerUnit =>
@@ -46,6 +51,19 @@ public sealed class ProjectProfile
         {
             string root = string.IsNullOrWhiteSpace(AssetRoot) ? "." : AssetRoot.Trim();
             return Path.GetFullPath(Path.Combine(ProfileDirectory, root));
+        }
+    }
+
+    public string? ResolvedContentProject
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(ContentProject))
+            {
+                return null;
+            }
+
+            return Path.GetFullPath(Path.Combine(ProfileDirectory, ContentProject.Trim()));
         }
     }
 

@@ -24,6 +24,7 @@ public static class WorldCodeSelfTest
             read.Scene.Objects[0].Transform.Position is { X: 2f, Y: 0f, Z: -3f },
             "crate position includes a negative Z");
         Check(read.Scene.Objects[1].Render.Billboard, "poster is billboarded");
+        Check(read.Scene.Objects[1].Render.Filter == SpriteFilter.Point, "poster defaults to point filter");
 
         string unchanged = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
         Check(unchanged == original, "no-op rewrite is byte-identical");
@@ -62,6 +63,21 @@ public static class WorldCodeSelfTest
             string.IsNullOrEmpty(mismatch) ? "moved scene round-trips" : mismatch);
 
         crate.Transform.Position = new Vector3Data(2f, 0f, -3f);
+
+        SceneObject poster = read.Scene.Objects[1];
+        poster.Render.Filter = SpriteFilter.Linear;
+        string withFilter = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        Check(
+            withFilter.Contains("WorldTextureFilter.Linear", StringComparison.Ordinal),
+            "linear filter written");
+        Check(
+            !original.Contains("Filter =", StringComparison.Ordinal),
+            "default point filter is omitted from the sample");
+        WorldReadResult filterRead = WorldCodeReader.Read(withFilter, sampleWorldPath);
+        Check(
+            filterRead.Scene.Objects[1].Render.Filter == SpriteFilter.Linear,
+            "linear filter round-trips in world file");
+        poster.Render.Filter = SpriteFilter.Point;
 
         string procedural = """
             using System.Numerics;

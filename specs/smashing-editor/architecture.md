@@ -31,6 +31,7 @@ SmashingEditor/
 │   ├── TextureLoader.cs            # PNG/JPEG via Texture2D.FromStream
 │   ├── GltfModelLoader.cs          # Minimal glTF 2.0 / GLB reader
 │   ├── ContentProjectFile.cs       # Content.mgcb read/append (E9)
+│   ├── AssetStager.cs              # Copy-or-reuse under assetRoot
 │   └── SmashingEditor.Assets.csproj
 └── SmashingEditor.App/             # net10.0 MonoGame DesktopGL WinExe, JIT (no PublishAot)
     ├── EditorGame.cs

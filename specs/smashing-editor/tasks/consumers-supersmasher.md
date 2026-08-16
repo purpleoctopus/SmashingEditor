@@ -148,12 +148,13 @@ Draw each `WorldObjectKind.Mesh` object at its authored transform, using a place
 
 **Story:** CS-US4 · **Depends on:** CS-T11, E5-T05 · **Size:** M
 
-Draw `WorldObjectKind.Sprite` objects, honouring `Billboard` and the layer sort rule documented in [../data-model.md](../data-model.md). Matching the editor's documented rule exactly is what keeps authoring trustworthy.
+Draw `WorldObjectKind.Sprite` objects, honouring `Billboard`, `Filter`, and the layer sort rule documented in [../data-model.md](../data-model.md). Matching the editor's documented rule exactly is what keeps authoring trustworthy.
 
 **Done when**
 - [ ] Sprites drawn at saved transforms.
 - [ ] Sort order matches the documented rule.
 - [ ] Billboard flag respected.
+- [ ] Texture filter respected (point by default, linear when authored).
 
 ---
 

@@ -6,6 +6,8 @@ public enum WorldObjectKind { Mesh, Sprite }
 
 public enum WorldMeshShape { Cube, Sphere }
 
+public enum WorldTextureFilter { Point, Linear }
+
 public sealed class WorldSettings
 {
     public float GroundY { get; init; }
@@ -31,5 +33,6 @@ public sealed class WorldObject
     public int Layer { get; init; }
     public bool Visible { get; init; } = true;
     public bool Billboard { get; init; }
+    public WorldTextureFilter Filter { get; init; }
     public string[] Tags { get; init; } = [];
 }

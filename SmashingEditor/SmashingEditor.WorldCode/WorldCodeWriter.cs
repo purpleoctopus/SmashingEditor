@@ -253,6 +253,14 @@ public static class WorldCodeWriter
             ref changed);
         updated = SetAssignment(
             updated,
+            "Filter",
+            sceneObject.Render.Filter != SpriteFilter.Point
+                ? WorldLiterals.TextureFilterExpression(layout.FilterEnumName, sceneObject.Render.Filter)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
             "Tags",
             sceneObject.Tags.Count == 0 ? null : WorldLiterals.TagsExpression(sceneObject.Tags),
             layout,
@@ -328,6 +336,11 @@ public static class WorldCodeWriter
         if (sceneObject.Render.Billboard)
         {
             lines.Add("Billboard = true");
+        }
+
+        if (sceneObject.Render.Filter != SpriteFilter.Point)
+        {
+            lines.Add($"Filter = {layout.FilterEnumName}.{sceneObject.Render.Filter}");
         }
 
         if (sceneObject.Tags.Count > 0)
@@ -450,6 +463,12 @@ public static class WorldCodeWriter
             return es == ns;
         }
 
+        if (WorldLiterals.TryReadTextureFilter(existing, out SpriteFilter ef)
+            && WorldLiterals.TryReadTextureFilter(next, out SpriteFilter nf))
+        {
+            return ef == nf;
+        }
+
         if (WorldLiterals.TryReadVector(existing, out Vector3Data ev) && WorldLiterals.TryReadVector(next, out Vector3Data nv))
         {
             return VectorsEqual(ev, nv);
@@ -502,6 +521,7 @@ public static class WorldCodeWriter
         "Layer" => WorldLiterals.TryReadInt(existing, out int layer) && layer == 0,
         "Visible" => WorldLiterals.TryReadBool(existing, out bool visible) && visible,
         "Billboard" => WorldLiterals.TryReadBool(existing, out bool billboard) && !billboard,
+        "Filter" => WorldLiterals.TryReadTextureFilter(existing, out SpriteFilter filter) && filter == SpriteFilter.Point,
         "Shape" => WorldLiterals.TryReadMeshShape(existing, out MeshShape shape) && shape == MeshShape.Cube,
         "Tags" => WorldLiterals.TryReadStringArray(existing, out string[] tags) && tags.Length == 0,
         _ => false

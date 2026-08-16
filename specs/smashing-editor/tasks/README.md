@@ -14,8 +14,9 @@ Implementation-level breakdown of every epic and user story in [../epics/](../ep
 | E6 — Asset strings & polish | [06-assets-and-polish.md](./06-assets-and-polish.md) | 10 | Complete (ImGui inspector; T01–T02 moved to E8) |
 | E7 — Editor chrome (menus) | [07-editor-ui.md](./07-editor-ui.md) | 11 | Complete |
 | E8 — Real asset preview | [08-asset-preview.md](./08-asset-preview.md) | 17 | Complete |
-| E9 — Asset import & content registration | [09-asset-import.md](./09-asset-import.md) | 11 | Specced |
+| E9 — Asset import & content registration | [09-asset-import.md](./09-asset-import.md) | 11 | Complete |
 | E10 — AOT publishing & verification | [10-aot-publishing.md](./10-aot-publishing.md) | 9 | Was E7; IDs remapped E7-T* → E10-T* |
+| E11 — Lighting & effects preview | [11-lighting-and-effects-preview.md](./11-lighting-and-effects-preview.md) | 6 | Specced (after-MVP) |
 | Consumer — SuperSmasher.Client | [consumers-supersmasher.md](./consumers-supersmasher.md) | 17 | Reworked: world project, no editor reference |
 
 ## Task ID scheme

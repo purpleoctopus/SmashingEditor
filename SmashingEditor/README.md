@@ -18,8 +18,9 @@ Product specs live in [`../specs/smashing-editor/`](../specs/smashing-editor/REA
 | E6 — Asset strings & polish | Done (ImGui inspector; editor is JIT) |
 | E7 — Editor chrome (menus) | Done |
 | E8 — Real asset preview | Done |
-| E9 — Asset import | Specced |
+| E9 — Asset import | Done |
 | E10 — AOT publishing | Specced (was E7; Core AOT + JIT editor publish) |
+| E11 — Lighting & effects preview | Specced (after-MVP) |
 
 The editor opens a game's `GameName.World` class library, lets you place and move placeholders, and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites and glTF models can preview from **source files**. Opening an existing project without a profile still works (placeholders). The inspector is ImGui; the editor itself is JIT.
 
@@ -35,7 +36,7 @@ The editor opens a game's `GameName.World` class library, lets you place and mov
 |---------|---------|
 | `SmashingEditor.Core` | Scene model, JSON serialization, validation. BCL only — no MonoGame. |
 | `SmashingEditor.WorldCode` | C# world file read/write. The only project that references Roslyn. |
-| `SmashingEditor.Assets` | Project profile, asset path resolution, PNG/JPEG and glTF loaders. MonoGame lives here; Core does not. |
+| `SmashingEditor.Assets` | Project profile, asset path resolution, PNG/JPEG and glTF loaders, Content.mgcb append. MonoGame lives here; Core does not. |
 | `SmashingEditor.App` | The editor itself: MonoGame DesktopGL window, viewport, camera, overlay. |
 | `SmashingEditor.AotProbe` | Console harness proving Core works when published with Native AOT. |
 | `SmashingEditor.SampleWorld` | Compiling sample world under `samples/world/`. |
@@ -66,9 +67,9 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 
 | Input | Action |
 |-------|--------|
-| File | Open, Save, Save All, Save As, New, New World, Export JSON, Quit. Save on an untitled session picks a project folder. Unsaved Open/New offers Save / Discard / Cancel |
+| File | Open, Save, Save All, Save As, New, New World, Export JSON, Attach MGCB, Detach MGCB, Build Content, Quit. Save on an untitled session picks a project folder. Unsaved Open/New offers Save / Discard / Cancel |
 | Edit | Undo, Redo, Delete |
-| Object | Add Primitive (Cube / Sphere), Add Sprite. Import Mesh is stubbed until E9 |
+| Object | Add Primitive (Cube / Sphere), Add Sprite, Import Mesh, Import Sprite. Drop a file onto the window to import |
 | View | Free camera / scene preset, capture or replace camera preset, ground Y |
 | Settings | Grid size, orbit speed, load/clear asset manifest |
 | Inspector | Kind, asset, position, rotation, scale, layer, visible, billboard, tags |
@@ -132,6 +133,20 @@ That PNG is the grid and overlay without ImGui (screenshot mode skips the inspec
 Open the sample project from this folder with **File → Open…** (`samples/world/SmashingEditor.SampleWorld.csproj`). The sidebar lists both worlds; click or `[` / `]` to switch. The crate and poster should preview; objects without a resolvable file stay as colored placeholders (magenta if an asset name is set but missing, original orange/cyan if unassigned).
 
 Regenerate the sample art with `dotnet run --project SmashingEditor.App -- --write-samples`.
+
+### Importing an asset
+
+Save the world project first (`editor.profile.json` must exist). Then:
+
+1. **Object → Import Mesh…** or **Import Sprite…** (or drop one file onto the window).
+2. If the file is already under `assetRoot`, it is used in place. Otherwise pick a folder *inside* `assetRoot` (for example `assets/models`). Companion files (glTF `.bin` and images, OBJ `.mtl` and maps) are copied with it. Existing files are never overwritten.
+3. A new object is placed in view with `asset` set to the path relative to `assetRoot`, no extension (`props/crate`). Undo removes the object, not the files.
+4. If a content project is attached (**File → Attach MGCB…**), the first write to that `Content.mgcb` asks for confirmation, then appends one `#begin` block. Unrecognised mgcb files skip registration and still place the object.
+5. **File → Build Content…** runs MGCB on demand (`dotnet exec` of `mgcb.dll`, never `dotnet mgcb`). Import never starts a build.
+
+The sample world has art but no content project until you attach one. **File → Attach MGCB…** writes `contentProject` into `editor.profile.json` (path relative to the profile). **Detach MGCB** clears it. The editor's own `SmashingEditor.App/Content/Content.mgcb` is not used.
+
+`--world-selftest` covers classify/copy/companions, mgcb parse/append/idempotent, place+undo, and an MGCB child-process build when the tool is restored. A full SuperSmasher play-check waits on the consumer world project.
 
 ## Content
 

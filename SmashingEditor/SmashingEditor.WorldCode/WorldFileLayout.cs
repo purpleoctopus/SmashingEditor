@@ -9,6 +9,7 @@ public sealed class WorldFileLayout
     public const string DefaultObjectTypeName = "WorldObject";
     public const string DefaultKindEnumName = "WorldObjectKind";
     public const string DefaultMeshShapeEnumName = "WorldMeshShape";
+    public const string DefaultFilterEnumName = "WorldTextureFilter";
     public const string DefaultSettingsTypeName = "WorldSettings";
     public const string DefaultVectorTypeName = "Vector3";
     public const string DefaultCameraTypeName = "CameraSettings";
@@ -20,6 +21,8 @@ public sealed class WorldFileLayout
     public required string KindEnumName { get; init; }
 
     public string MeshShapeEnumName { get; init; } = DefaultMeshShapeEnumName;
+
+    public string FilterEnumName { get; init; } = DefaultFilterEnumName;
 
     public required string SettingsTypeName { get; init; }
 

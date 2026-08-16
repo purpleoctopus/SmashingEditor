@@ -127,6 +127,7 @@ static int SelfTest()
     Expect(json.Contains("\"kind\": \"sprite\"", StringComparison.Ordinal), "sprite kind serialized as \"sprite\"", failures);
     Expect(json.Contains("\"shape\": \"sphere\"", StringComparison.Ordinal), "sphere shape serialized", failures);
     Expect(!json.Contains("\"shape\": \"cube\"", StringComparison.Ordinal), "default cube shape omitted", failures);
+    Expect(!json.Contains("\"filter\"", StringComparison.Ordinal), "default point filter omitted", failures);
     Expect(json.Contains("\"groundY\": 0.5", StringComparison.Ordinal), "property names are camelCase", failures);
 
     SceneData reloaded = SceneSerializer.FromJson(json);
@@ -163,6 +164,18 @@ static int SelfTest()
     SceneObject sprite = reloaded.Objects[1];
     Expect(sprite.Kind == SceneObjectKind.Sprite, "sprite kind preserved", failures);
     Expect(sprite.Render.Billboard, "sprite billboards by default", failures);
+    Expect(sprite.Render.Filter == SpriteFilter.Point, "omitted filter defaults to point", failures);
+
+    SceneData filterScene = SceneData.CreateEmpty("filter");
+    SceneObject soft = SceneObject.CreateSprite("soft", Vector3Data.Zero);
+    soft.Render.Filter = SpriteFilter.Linear;
+    filterScene.Objects.Add(soft);
+    string filterJson = SceneSerializer.ToJson(filterScene);
+    Expect(filterJson.Contains("\"filter\": \"linear\"", StringComparison.Ordinal), "linear filter serialized", failures);
+    Expect(
+        SceneSerializer.FromJson(filterJson).Objects[0].Render.Filter == SpriteFilter.Linear,
+        "linear filter preserved",
+        failures);
 
     Expect(Matches(json, SceneSerializer.ToJson(reloaded)), "re-serializing is stable", failures);
 

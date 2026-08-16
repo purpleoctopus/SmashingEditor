@@ -64,9 +64,10 @@ SuperSmasher2.5D/
 | E5 | [2.5D authoring conventions](./epics/05-25d-conventions.md) | Should | Layers, camera presets, billboards | [9](./tasks/05-25d-conventions.md) |
 | E6 | [Asset strings & polish](./epics/06-assets-and-polish.md) | Could | Manifest picker, ImGui inspector, prefs | [10](./tasks/06-assets-and-polish.md) |
 | E7 | [Editor chrome (menus)](./epics/07-editor-ui.md) | Should | File / Edit / Object / View / Settings menu bar, undo | [11](./tasks/07-editor-ui.md) |
-| E8 | [Real asset preview](./epics/08-asset-preview.md) | Should | Source PNG/glTF preview, project profile, no `.xnb` mode | [16](./tasks/08-asset-preview.md) |
-| E9 | [Asset import & content registration](./epics/09-asset-import.md) | Should | Load-model command, copy into content, `Content.mgcb` entry | [11](./tasks/09-asset-import.md) |
+| E8 | [Real asset preview](./epics/08-asset-preview.md) | Should | Source PNG/glTF preview, project profile, no `.xnb` mode | [17](./tasks/08-asset-preview.md) |
+| E9 | [Asset import & content registration](./epics/09-asset-import.md) | Should | Load-model command, copy into content, `Content.mgcb` entry | [11](./tasks/09-asset-import.md) (done) |
 | E10 | [AOT publishing & verification](./epics/10-aot-publishing.md) | MVP | Core AOT smoke; editor JIT publish | [9](./tasks/10-aot-publishing.md) |
+| E11 | [Lighting & effects preview](./epics/11-lighting-and-effects-preview.md) | Could (after-MVP) | Extra lights, custom `Effect` and mask maps by path | [6](./tasks/11-lighting-and-effects-preview.md) |
 
 Implementation-level breakdown for every story lives in [tasks/](./tasks/README.md).
 
@@ -88,10 +89,11 @@ flowchart LR
   E6 --> E7
   E4 --> E8
   E8 --> E9
+  E8 --> E11
   E1 --> E10
 ```
 
-Build **E1 → E4** for a usable standalone editor. E5–E6 improve 2.5D workflows and the ImGui inspector. **E7** adds a File / Edit / Object menu bar (undo, primitives; Import Mesh waits for E9). **E8 → E9** turn the editor from a layout tool into one that shows and imports real art. **E10** (formerly E7) gates **Core** Native AOT (AotProbe) and a self-contained JIT editor publish. SuperSmasher integration can start after E1 and is validated after E4.
+Build **E1 → E4** for a usable standalone editor. E5–E6 improve 2.5D workflows and the ImGui inspector. **E7** adds a File / Edit / Object menu bar (undo, primitives). **E8 → E9** turn the editor from a layout tool into one that shows and imports real art. **E11** (after-MVP) adds extra lights and custom-effect preview on top of E8. **E10** (formerly E7) gates **Core** Native AOT (AotProbe) and a self-contained JIT editor publish. SuperSmasher integration can start after E1 and is validated after E4.
 
 E10's Core AOT smoke test should be run opportunistically from E1 onward — serialization breakage is much cheaper to find early than after a game integrates.
 
@@ -111,7 +113,7 @@ A `GameName.World` project holds world files and their types only — **no `Cont
 - [Architecture](./architecture.md)
 - [World code format](./world-code-format.md) · [Roslyn AOT spike](./spikes/roslyn-aot.md)
 - [Data model](./data-model.md)
-- [Asset preview](./asset-preview.md) · [Asset import & pipeline integration](./asset-pipeline-integration.md)
+- [Asset preview](./asset-preview.md) · [Asset import & pipeline integration](./asset-pipeline-integration.md) · [Lighting & effects preview](./lighting-and-effects-preview.md)
 - [.NET 10 & Native AOT constraints](./aot-constraints.md)
 - [Tasks](./tasks/README.md)
 - [Backlog](./backlog.md)

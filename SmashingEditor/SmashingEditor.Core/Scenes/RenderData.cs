@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SmashingEditor.Core.Scenes;
 
 /// <summary>
@@ -11,4 +13,8 @@ public sealed class RenderData
     public bool Visible { get; set; } = true;
 
     public bool Billboard { get; set; }
+
+    /// <summary>Sprite texture sampling. Omitted from JSON when point so existing files stay sharp.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public SpriteFilter Filter { get; set; }
 }

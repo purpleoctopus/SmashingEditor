@@ -68,6 +68,7 @@ Property initializers are used rather than constructor arguments because they ar
 | `Id`, `Asset` | String literal |
 | `Kind` | Member access on the kind enum, e.g. `WorldObjectKind.Mesh` |
 | `Shape` | Optional `WorldMeshShape.Sphere` (omit = cube). Scaffolded types include `WorldMeshShape`. |
+| `Filter` | Optional `WorldTextureFilter.Linear` (omit = point). Scaffolded types include `WorldTextureFilter`. Sprites honour it in preview; meshes ignore it. |
 | `Position`, `Rotation`, `Scale` | `new Vector3(x, y, z)` with three numeric literals, optionally negated |
 | `Layer` | Integer literal |
 | `Visible`, `Billboard` | `true` / `false` |
@@ -104,6 +105,8 @@ namespace SuperSmasher.World;
 
 public enum WorldObjectKind { Mesh, Sprite }
 
+public enum WorldTextureFilter { Point, Linear }
+
 public sealed class WorldSettings
 {
     public float GroundY { get; init; }
@@ -128,6 +131,7 @@ public sealed class WorldObject
     public int Layer { get; init; }
     public bool Visible { get; init; } = true;
     public bool Billboard { get; init; }
+    public WorldTextureFilter Filter { get; init; }
     public string[] Tags { get; init; } = [];
 }
 ```

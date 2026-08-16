@@ -5,7 +5,7 @@
 **Outcome:** Opening a world shows the game's actual sprites and models at their authored transforms, so layout can be judged in the editor instead of by launching the game.  
 **Tasks:** [../tasks/08-asset-preview.md](../tasks/08-asset-preview.md)
 
-Design, fidelity limits, and format trade-offs: [../asset-preview.md](../asset-preview.md). Importing new assets is [E9](./09-asset-import.md).
+Design, fidelity limits, and format trade-offs: [../asset-preview.md](../asset-preview.md). Importing new assets is [E9](./09-asset-import.md). Lighting and custom-effect preview is after-MVP [E11](./11-lighting-and-effects-preview.md).
 
 Assets are loaded from **source files** (PNG, glTF, OBJ), not from built `.xnb`, so preview works on a fresh clone with no content build. Third-party loaders are confined to `SmashingEditor.Assets`; Core stays dependency-free.
 

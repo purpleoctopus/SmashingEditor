@@ -132,6 +132,13 @@ public sealed class EditorSceneState
         return obj;
     }
 
+    public SceneObject PlaceImported(SceneObjectKind kind, Vector3Data position, string asset)
+    {
+        SceneObject obj = Place(kind, position);
+        obj.Asset = asset;
+        return obj;
+    }
+
     public bool RemoveSelected()
     {
         SceneObject? selected = SelectedObject;
@@ -293,6 +300,25 @@ public sealed class EditorSceneState
 
         BeforeMutate();
         selected.Render.Billboard = billboard;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetSelectedFilter(SpriteFilter filter)
+    {
+        SceneObject? selected = SelectedObject;
+        if (selected is null || selected.Kind != SceneObjectKind.Sprite)
+        {
+            return false;
+        }
+
+        if (!Enum.IsDefined(filter))
+        {
+            return false;
+        }
+
+        BeforeMutate();
+        selected.Render.Filter = filter;
         Touch();
         return true;
     }

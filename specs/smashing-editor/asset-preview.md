@@ -2,7 +2,7 @@
 
 The editor renders a world's **real sprites and models**, not placeholders. Placeholders remain only as the fallback for an asset that is missing, unresolvable, or in a format the editor cannot read.
 
-Scheduled as [Epic E8](./epics/08-asset-preview.md). Importing new assets and registering them with a game's content pipeline is the companion epic, [E9](./epics/09-asset-import.md) — design in [asset-pipeline-integration.md](./asset-pipeline-integration.md).
+Scheduled as [Epic E8](./epics/08-asset-preview.md). Importing new assets is [E9](./epics/09-asset-import.md). Custom lights and shader preview are after-MVP [E11](./epics/11-lighting-and-effects-preview.md).
 
 ## Source-first, with a fidelity caveat
 
@@ -19,9 +19,9 @@ The cost is that **preview is a close approximation, not a pixel-exact match**, 
 |---|---|---|
 | `TextureProcessor` premultiplies alpha by default | Transparent edges look brighter or haloed | Premultiply after decoding, matching the default |
 | Textures may be resized to power-of-two or compressed (DXT) | Slight blur or colour banding in game, not in editor | Accept; document as expected |
-| `ModelProcessor` may apply a scale or generate tangent frames | Model appears at a different size than in game | Read the pipeline scale from the content project when present |
+| `ModelProcessor` may apply a scale or generate tangent frames | Model appears at a different size than in game | Read `/processorParam:Scale` from the profile's `contentProject` when present (default 1). Tangent frames are not generated in preview |
 | Exporter axis conventions (Z-up vs Y-up) | Model lies on its side | glTF is Y-up; do not auto-rotate. Correct with object rotation (typically X = -90). HUD shows `axis glTF Y-up` |
-| Materials, custom shaders, effects | Editor shows flat lit geometry | Out of scope — preview uses `BasicEffect` only |
+| Materials, custom shaders, effects | Editor shows flat lit geometry | E8: `BasicEffect` only. After-MVP: [E11](./epics/11-lighting-and-effects-preview.md) |
 
 An author verifies once against the running game rather than trusting the editor for final appearance. That trade is deliberate: layout fidelity is what the editor is for, and it buys a preview that always works.
 
@@ -32,6 +32,8 @@ Built `.xnb` preview (E8-US6 / E8-T14) is **not implemented**. Source assets are
 `Texture2D.FromStream` decodes PNG and JPEG with no content pipeline involved. DesktopGL's image path is already exercised under Native AOT by the `--screenshot` mode's `SaveAsPng`, so decoding is expected to work — confirm it in a published binary before relying on it, since that is inference rather than measurement.
 
 **Sizing.** Decided in E8-T01 and written into [data-model.md](./data-model.md#sprite-sizing): world size is `(textureWidth / pixelsPerUnit) * scale.X` by `(textureHeight / pixelsPerUnit) * scale.Y`. Non-square art keeps its aspect; `scale` is a multiplier, not the only size. Default `pixelsPerUnit` is 100. A missing texture still uses the 1×1 placeholder quad. **The editor and every consumer must apply this same formula.**
+
+**Filtering.** Sprites default to point (nearest-neighbour) filtering so low-resolution pixel art stays crisp. The inspector Filter combo writes `render.filter` (`point` or `linear`) on the sprite; preview samples with that mode. Meshes still use linear filtering.
 
 ## Models
 
@@ -49,7 +51,7 @@ What remains open is the **loader**, not the format (E8-T05):
 
 MGCB 3.8.5.1 **can** build `.glb` with `OpenAssetImporter` / `ModelProcessor` (verified on linux-x64). No conversion step.
 
-Loaded geometry renders with `BasicEffect` and a fixed light rig. The editor reads positions, indices, normals, and a diffuse texture — not materials, animation, skinning, or morph targets.
+Loaded geometry renders with `BasicEffect` and a fixed light rig. The editor reads positions, indices, normals, and a diffuse texture — not materials, animation, skinning, or morph targets. Extra lights and custom `Effect` preview are after-MVP [E11](./epics/11-lighting-and-effects-preview.md).
 
 ## Loading built content
 

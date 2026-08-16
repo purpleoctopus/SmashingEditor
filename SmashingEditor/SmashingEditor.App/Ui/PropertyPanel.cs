@@ -8,6 +8,7 @@ namespace SmashingEditor.App;
 internal static class PropertyPanel
 {
     private static readonly string[] KindNames = ["mesh", "sprite"];
+    private static readonly string[] FilterNames = ["point", "linear"];
 
     public static void Draw(EditorSceneState scene, ManifestSession manifest)
     {
@@ -131,6 +132,18 @@ internal static class PropertyPanel
         else if (ImGui.Checkbox("Billboard", ref billboard))
         {
             scene.TrySetSelectedBillboard(billboard);
+        }
+
+        int filter = selected.Render.Filter == SpriteFilter.Linear ? 1 : 0;
+        if (selected.Kind != SceneObjectKind.Sprite)
+        {
+            ImGui.BeginDisabled();
+            ImGui.Combo("Filter", ref filter, FilterNames, FilterNames.Length);
+            ImGui.EndDisabled();
+        }
+        else if (ImGui.Combo("Filter", ref filter, FilterNames, FilterNames.Length))
+        {
+            scene.TrySetSelectedFilter(filter == 1 ? SpriteFilter.Linear : SpriteFilter.Point);
         }
 
         string tags = string.Join(", ", selected.Tags);

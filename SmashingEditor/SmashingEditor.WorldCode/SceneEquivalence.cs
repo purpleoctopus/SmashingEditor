@@ -72,7 +72,8 @@ public static class SceneEquivalence
 
             if (left.Render.Layer != right.Render.Layer
                 || left.Render.Visible != right.Render.Visible
-                || left.Render.Billboard != right.Render.Billboard)
+                || left.Render.Billboard != right.Render.Billboard
+                || left.Render.Filter != right.Render.Filter)
             {
                 mismatch = $"'{left.Id}' render mismatch";
                 return false;

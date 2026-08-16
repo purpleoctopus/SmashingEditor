@@ -93,13 +93,17 @@ internal static class EditorSessionSelfTest
             Check(scene.SelectedObject?.Render.Visible == false, "visible stored");
             Check(scene.TrySetSelectedKind(SceneObjectKind.Sprite), "inspector can change kind");
             Check(scene.SelectedObject is { Kind: SceneObjectKind.Sprite, Render.Billboard: true }, "sprite kind defaults billboard on");
+            Check(scene.TrySetSelectedFilter(SpriteFilter.Linear), "inspector can set filter");
+            Check(scene.SelectedObject?.Render.Filter == SpriteFilter.Linear, "filter stored");
             Check(scene.TrySetSelectedTags(["spawn", "breakable"]), "inspector can set tags");
             Check(scene.SelectedObject?.Tags is ["spawn", "breakable"], "tags stored");
 
             TestUndo(scene, Check);
             TestSphereRoundTrip(scene, arenaPath, Check);
+            TestFilterRoundTrip(scene, Check);
             TestPreviewDoesNotAffectSave(scene, projectDir, Check);
             TestSpriteSizing(Check);
+            TestImport(scene, projectDir, Check);
 
             ManifestSession manifest = new();
             EditorSettings settings = new();
@@ -182,7 +186,7 @@ internal static class EditorSessionSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation.");
+            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import.");
             return 0;
         }
 
@@ -217,6 +221,22 @@ internal static class EditorSessionSelfTest
             "default cube is not written to the world file");
     }
 
+    private static void TestFilterRoundTrip(EditorSceneState scene, Action<bool, string> check)
+    {
+        WorldFileCommands.Execute(["world", "World"], scene);
+        scene.Place(SceneObjectKind.Sprite, new Vector3Data(-2f, 0f, 0f));
+        check(scene.SelectedObject?.Render.Filter == SpriteFilter.Point, "placed sprite defaults to point filter");
+        check(scene.TrySetSelectedFilter(SpriteFilter.Linear), "inspector can set linear filter");
+        WorldFileCommands.Save(scene);
+        WorldReadResult reread = WorldCodeReader.ReadFile(scene.FilePath!);
+        check(
+            reread.Scene.Objects.Exists(obj => obj.Render.Filter == SpriteFilter.Linear),
+            "linear filter survives world-file save");
+        check(
+            !File.ReadAllText(scene.FilePath!).Contains("WorldTextureFilter.Point", StringComparison.Ordinal),
+            "default point filter is not written to the world file");
+    }
+
     private static void TestPreviewDoesNotAffectSave(EditorSceneState scene, string projectDir, Action<bool, string> check)
     {
         string assets = Path.Combine(projectDir, "assets", "props");
@@ -248,6 +268,129 @@ internal static class EditorSessionSelfTest
         check(half.X == 1f && half.Y == 1f, "scale multiplies pixel size");
         Vector3 placeholder = ObjectTransform.VisualScale(sprite, null, 100f);
         check(placeholder.X == 0.5f && placeholder.Y == 1f, "missing texture uses authored scale only");
+
+        SceneObject billboard = SceneObject.CreateSprite("spin", Vector3Data.Zero);
+        Vector3 camera = new(0f, 1f, 10f);
+        Vector3[] facing = ObjectTransform.WorldCorners(billboard, camera);
+        Vector3 front = Vector3.Transform(new Vector3(0f, 0.5f, -0.1f), ObjectTransform.WorldMatrix(billboard, camera));
+        Vector3 back = Vector3.Transform(new Vector3(0f, 0.5f, 0.1f), ObjectTransform.WorldMatrix(billboard, camera));
+        check(
+            Vector3.DistanceSquared(front, camera) < Vector3.DistanceSquared(back, camera),
+            "billboard front (−Z) faces the camera");
+
+        Vector3 right = Vector3.Transform(new Vector3(0.5f, 0.5f, 0f), ObjectTransform.WorldMatrix(billboard, camera));
+        check(right.X > 0f, "billboard +X is world right (not mirrored)");
+
+        billboard.Transform.Rotation = new Vector3Data(0f, 0f, 90f);
+        Vector3[] spun = ObjectTransform.WorldCorners(billboard, camera);
+        check(
+            MathF.Abs(spun[0].X - facing[0].X) > 0.2f || MathF.Abs(spun[0].Y - facing[0].Y) > 0.2f,
+            "billboard Z rotation changes the sprite");
+    }
+
+    private static void TestImport(EditorSceneState scene, string projectDir, Action<bool, string> check)
+    {
+        WorldFileCommands.Execute(["world", "World"], scene);
+        ProjectProfile? profile = ProjectProfileStore.LoadBeside(scene.FilePath, scene.Project?.ProjectPath, out string profileMessage);
+        check(profile is not null, $"import test profile ({profileMessage})");
+        if (profile is null)
+        {
+            return;
+        }
+
+        string crate = Path.Combine(profile.ResolvedAssetRoot, "props", "crate.glb");
+        Directory.CreateDirectory(Path.GetDirectoryName(crate)!);
+        GltfSampleWriter.WriteCubeGlbFile(crate);
+        int before = scene.Objects.Count;
+        AssetStagePlan? plan = AssetStager.TryPlan(crate, null, profile, out string planError);
+        check(plan is not null, $"in-root import plan ({planError})");
+        AssetImportOutcome placed = AssetImportCommands.Execute(
+            plan!,
+            scene,
+            new Vector3Data(1f, 0f, 2f),
+            profile,
+            writeContentProject: false);
+        check(placed.Placed && scene.Objects.Count == before + 1, $"import places an object ({placed.Message})");
+        check(scene.SelectedObject is { Asset: "props/crate", Kind: SceneObjectKind.Mesh }, "imported asset string is props/crate");
+        check(scene.Undo.Undo(scene) && scene.Objects.Count == before, "undo import is one step");
+        check(File.Exists(crate), "undo does not delete staged files");
+        scene.Undo.Redo(scene);
+
+        string mgcbDir = Path.Combine(projectDir, "Content");
+        Directory.CreateDirectory(mgcbDir);
+        string mgcb = Path.Combine(mgcbDir, "Content.mgcb");
+        File.WriteAllText(
+            mgcb,
+            """
+
+            /outputDir:bin
+            /intermediateDir:obj
+            /platform:DesktopGL
+            /config:
+            /profile:Reach
+            /compress:False
+
+            #---------------------------------- Content ---------------------------------#
+
+            """.ReplaceLineEndings("\n"));
+        File.WriteAllText(
+            Path.Combine(projectDir, ProjectProfile.FileName),
+            """{"assetRoot":"assets","contentProject":"Content/Content.mgcb","modelExtensions":[".glb",".gltf"]}""");
+        ProjectProfile? withMgcb = ProjectProfileStore.LoadBeside(scene.FilePath, scene.Project?.ProjectPath, out _);
+        check(withMgcb?.ResolvedContentProject is not null, "profile contentProject resolves");
+
+        string outside = Path.Combine(projectDir, "from-elsewhere");
+        Directory.CreateDirectory(outside);
+        string outsideGlb = Path.Combine(outside, "box.glb");
+        GltfSampleWriter.WriteCubeGlbFile(outsideGlb);
+        string dest = Path.Combine(profile.ResolvedAssetRoot, "models");
+        AssetStagePlan? copyPlan = AssetStager.TryPlan(outsideGlb, dest, withMgcb!, out string copyError);
+        check(copyPlan is not null, $"outside copy plan ({copyError})");
+        int count = scene.Objects.Count;
+        AssetImportOutcome copied = AssetImportCommands.Execute(
+            copyPlan!,
+            scene,
+            new Vector3Data(0f, 0f, 0f),
+            withMgcb!,
+            writeContentProject: true);
+        check(copied.Placed && scene.Objects.Count == count + 1, $"copy+register places ({copied.Message})");
+        check(scene.SelectedObject?.Asset == "models/box", "copied asset name");
+        check(File.Exists(Path.Combine(dest, "box.glb")), "file copied under assetRoot");
+        string mgcbText = File.ReadAllText(mgcb);
+        check(mgcbText.Contains("#begin ../assets/models/box.glb", StringComparison.Ordinal), "mgcb begin path is relative to the content project");
+        check(copied.Message.Contains("registered", StringComparison.Ordinal), "registration reported");
+
+        WorldFileCommands.Save(scene);
+        string worldText = File.ReadAllText(scene.FilePath!);
+        check(worldText.Contains("models/box", StringComparison.Ordinal), "world file stores the asset string");
+
+        File.WriteAllText(Path.Combine(projectDir, "notes.mgcb"), "not a content project");
+        File.WriteAllText(
+            Path.Combine(projectDir, ProjectProfile.FileName),
+            """{"assetRoot":"assets","contentProject":"notes.mgcb","modelExtensions":[".glb"]}""");
+        ProjectProfile? badMgcb = ProjectProfileStore.LoadBeside(scene.FilePath, scene.Project?.ProjectPath, out _)!;
+        string other = Path.Combine(outside, "other.glb");
+        GltfSampleWriter.WriteCubeGlbFile(other);
+        AssetStagePlan? skipPlan = AssetStager.TryPlan(other, Path.Combine(profile.ResolvedAssetRoot, "extra"), badMgcb, out _)!;
+        int still = scene.Objects.Count;
+        AssetImportOutcome skipped = AssetImportCommands.Execute(
+            skipPlan,
+            scene,
+            new Vector3Data(4f, 0f, 0f),
+            badMgcb,
+            writeContentProject: true);
+        check(skipped.Placed && scene.Objects.Count == still + 1, $"unwritable mgcb still places ({skipped.Message})");
+        check(skipped.Message.Contains("unrecognised", StringComparison.Ordinal), "unwritable mgcb is reported");
+
+        if (ContentBuildCommands.FindMgcbDll() is not null)
+        {
+            ContentBuildResult built = ContentBuildCommands.RunAsync(mgcb).GetAwaiter().GetResult();
+            check(built.ExitCode == 0, $"MGCB builds the appended file ({built.Summary})");
+        }
+        else
+        {
+            check(ContentBuildCommands.MissingToolMessage(mgcb) is not null, "missing MGCB is reported as a tool restore");
+        }
     }
 
     private static void TestSelectionBounds(Action<bool, string> check)

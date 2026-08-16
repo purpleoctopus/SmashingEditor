@@ -19,11 +19,11 @@ Registration is **opt-in per project**: a game that does not use MGCB skips it a
 
 **Acceptance criteria**
 
-- [ ] **Object → Import Mesh…** (stub in E7) opens the same native file dialog as File → Open, or accepts a dropped file. Overlay command remains as fallback.
-- [ ] Extension classified as sprite or model from the profile's lists; unknown extensions refused with a message.
-- [ ] A new object is created with the derived asset name, placed in view, and selected.
-- [ ] The object previews from the source file immediately (E8).
-- [ ] Import is a single undoable-in-spirit step: a failure part-way leaves no scene object and no partial file.
+- [x] **Object → Import Mesh…** (stub in E7) opens the same native file dialog as File → Open, or accepts a dropped file. Overlay command remains as fallback.
+- [x] Extension classified as sprite or model from the profile's lists; unknown extensions refused with a message.
+- [x] A new object is created with the derived asset name, placed in view, and selected.
+- [x] The object previews from the source file immediately (E8).
+- [x] Import is a single undoable-in-spirit step: a failure part-way leaves no scene object and no partial file.
 
 ---
 
@@ -35,10 +35,10 @@ Registration is **opt-in per project**: a game that does not use MGCB skips it a
 
 **Acceptance criteria**
 
-- [ ] A file already under `assetRoot` is registered in place, never duplicated.
-- [ ] A file from elsewhere is copied into a subfolder the author chooses.
-- [ ] An existing file at the destination is never overwritten silently.
-- [ ] Sibling files a model needs (`.bin`, textures referenced by an OBJ/MTL or glTF) are copied alongside it, or the author is told what is missing.
+- [x] A file already under `assetRoot` is registered in place, never duplicated.
+- [x] A file from elsewhere is copied into a subfolder the author chooses.
+- [x] An existing file at the destination is never overwritten silently.
+- [x] Sibling files a model needs (`.bin`, textures referenced by an OBJ/MTL or glTF) are copied alongside it, or the author is told what is missing.
 
 ---
 
@@ -50,12 +50,12 @@ Registration is **opt-in per project**: a game that does not use MGCB skips it a
 
 **Acceptance criteria**
 
-- [ ] Entry appended with importer and processor from the documented default table, overridable per extension in the profile.
-- [ ] Everything else in the file is byte-identical afterwards, including global properties and comments.
-- [ ] Already-registered paths report as such; no duplicate `#begin` is ever written (MGCB fails the build on duplicates).
-- [ ] Write is atomic, then re-read and verified.
-- [ ] Unrecognised file structure is refused — import still adds and previews the object, only registration is skipped.
-- [ ] The lines to be added are shown for confirmation before the first write to a given content project.
+- [x] Entry appended with importer and processor from the documented default table, overridable per extension in the profile.
+- [x] Everything else in the file is byte-identical afterwards, including global properties and comments.
+- [x] Already-registered paths report as such; no duplicate `#begin` is ever written (MGCB fails the build on duplicates).
+- [x] Write is atomic, then re-read and verified.
+- [x] Unrecognised file structure is refused — import still adds and previews the object, only registration is skipped.
+- [x] The lines to be added are shown for confirmation before the first write to a given content project.
 
 ---
 
@@ -67,9 +67,9 @@ Registration is **opt-in per project**: a game that does not use MGCB skips it a
 
 **Acceptance criteria**
 
-- [ ] Name is the path relative to `assetRoot`, forward slashes, extension dropped.
-- [ ] Convention documented in [../data-model.md](../data-model.md) and honoured by the reference consumer.
-- [ ] The world file stores that string unchanged; `asset` stays opaque to the format.
+- [x] Name is the path relative to `assetRoot`, forward slashes, extension dropped.
+- [x] Convention documented in [../data-model.md](../data-model.md) and honoured by the reference consumer.
+- [x] The world file stores that string unchanged; `asset` stays opaque to the format.
 
 ---
 
@@ -81,10 +81,10 @@ Registration is **opt-in per project**: a game that does not use MGCB skips it a
 
 **Acceptance criteria**
 
-- [ ] Explicit command only; never triggered automatically by an import.
-- [ ] Runs the game's content build as a child process and streams its output into the editor log.
-- [ ] Missing tool manifest or SDK is reported as such, not as an opaque failure.
-- [ ] Editor stays responsive while it runs, and a failed build changes nothing in the scene.
+- [x] Explicit command only; never triggered automatically by an import.
+- [x] Runs the game's content build as a child process and streams its output into the editor log.
+- [x] Missing tool manifest or SDK is reported as such, not as an opaque failure.
+- [x] Editor stays responsive while it runs, and a failed build changes nothing in the scene.
 
 ## Definition of done (epic)
 

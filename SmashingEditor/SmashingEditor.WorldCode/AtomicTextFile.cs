@@ -37,4 +37,32 @@ public static class AtomicTextFile
             throw;
         }
     }
+
+    public static void WriteBytes(string path, byte[] contents)
+    {
+        string fullPath = Path.GetFullPath(path);
+        string? directory = Path.GetDirectoryName(fullPath);
+        if (string.IsNullOrEmpty(directory))
+        {
+            throw new IOException($"Cannot resolve directory for '{path}'.");
+        }
+
+        Directory.CreateDirectory(directory);
+        string tempPath = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+
+        try
+        {
+            File.WriteAllBytes(tempPath, contents);
+            File.Move(tempPath, fullPath, overwrite: true);
+        }
+        catch
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+
+            throw;
+        }
+    }
 }

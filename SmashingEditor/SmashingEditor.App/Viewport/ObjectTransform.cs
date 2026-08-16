@@ -13,20 +13,29 @@ public static class ObjectTransform
 
     public static Vector3Data FromXna(Vector3 value) => new(value.X, value.Y, value.Z);
 
-    public static Vector3 VisualScale(SceneObject obj, Vector2? spritePixels, float pixelsPerUnit)
+    public static Vector3 VisualScale(
+        SceneObject obj,
+        Vector2? spritePixels,
+        float pixelsPerUnit,
+        float pipelineScale = 1f)
     {
         Vector3 scale = ToXna(obj.Transform.Scale);
-        if (obj.Kind != SceneObjectKind.Sprite
-            || spritePixels is not Vector2 pixels
-            || pixelsPerUnit <= 0f)
+        if (obj.Kind == SceneObjectKind.Sprite
+            && spritePixels is Vector2 pixels
+            && pixelsPerUnit > 0f)
         {
-            return scale;
+            return new Vector3(
+                scale.X * (pixels.X / pixelsPerUnit),
+                scale.Y * (pixels.Y / pixelsPerUnit),
+                scale.Z);
         }
 
-        return new Vector3(
-            scale.X * (pixels.X / pixelsPerUnit),
-            scale.Y * (pixels.Y / pixelsPerUnit),
-            scale.Z);
+        if (obj.Kind == SceneObjectKind.Mesh && pipelineScale > 0f && pipelineScale != 1f)
+        {
+            return scale * pipelineScale;
+        }
+
+        return scale;
     }
 
     public static Matrix WorldMatrix(SceneObject obj, Vector3 cameraPosition, Vector3? visualScale = null)
@@ -36,7 +45,7 @@ public static class ObjectTransform
 
         if (obj.Kind == SceneObjectKind.Sprite && obj.Render.Billboard)
         {
-            return BillboardWorld(position, scale, cameraPosition);
+            return BillboardWorld(position, scale, cameraPosition, ToXna(obj.Transform.Rotation));
         }
 
         Vector3 rotation = ToXna(obj.Transform.Rotation);
@@ -49,24 +58,54 @@ public static class ObjectTransform
     }
 
     /// <summary>
-    /// Y-axis billboard: the quad stays vertical and yaws to face the camera. Full spherical
-    /// billboards would tilt sprites onto the ground plane in a 2.5D view.
+    /// Y-axis billboard: the quad stays vertical and yaws so its front (local −Z) faces the
+    /// camera without mirroring. Authored Euler rotation is applied in the sprite's local frame
+    /// so Z spins the art, X tilts it, and Y offsets yaw from the camera.
     /// </summary>
-    public static Matrix BillboardWorld(Vector3 position, Vector3 scale, Vector3 cameraPosition)
+    public static Matrix BillboardWorld(
+        Vector3 position,
+        Vector3 scale,
+        Vector3 cameraPosition,
+        Vector3 rotationDegrees)
     {
-        Vector3 forward = cameraPosition - position;
-        forward.Y = 0f;
+        return Matrix.CreateScale(scale)
+               * Matrix.CreateFromYawPitchRoll(
+                   MathHelper.ToRadians(rotationDegrees.Y),
+                   MathHelper.ToRadians(rotationDegrees.X),
+                   MathHelper.ToRadians(rotationDegrees.Z))
+               * BillboardOrientation(position, cameraPosition);
+    }
 
-        if (forward.LengthSquared() < 1e-8f)
+    public static Matrix BillboardOrientation(Vector3 position, Vector3 cameraPosition)
+    {
+        Vector3 toCamera = cameraPosition - position;
+        toCamera.Y = 0f;
+        if (toCamera.LengthSquared() < 1e-8f)
         {
-            forward = Vector3.Forward;
+            toCamera = Vector3.Backward;
         }
         else
         {
-            forward.Normalize();
+            toCamera.Normalize();
         }
 
-        return Matrix.CreateScale(scale) * Matrix.CreateWorld(position, forward, Vector3.Up);
+        Vector3 z = -toCamera;
+        Vector3 x = Vector3.Cross(z, Vector3.Up);
+        if (x.LengthSquared() < 1e-8f)
+        {
+            x = Vector3.Right;
+        }
+        else
+        {
+            x.Normalize();
+        }
+
+        Vector3 y = Vector3.Cross(x, z);
+        return new Matrix(
+            x.X, x.Y, x.Z, 0f,
+            y.X, y.Y, y.Z, 0f,
+            z.X, z.Y, z.Z, 0f,
+            position.X, position.Y, position.Z, 1f);
     }
 
     /// <summary>

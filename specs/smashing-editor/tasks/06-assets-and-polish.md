@@ -83,7 +83,7 @@ Wire the binding into `EditorGame`'s draw loop and input handling, ensuring ImGu
 
 **Story:** E6-US3 · **Depends on:** E6-T06 · **Size:** M
 
-Panel for the selection: position, rotation, scale, kind, asset, layer, visible, billboard, tags. Edits apply live and mark the scene dirty.
+Panel for the selection: position, rotation, scale, kind, asset, layer, visible, billboard, filter, tags. Edits apply live and mark the scene dirty.
 
 **Done when**
 - [x] All listed fields editable with live viewport updates.

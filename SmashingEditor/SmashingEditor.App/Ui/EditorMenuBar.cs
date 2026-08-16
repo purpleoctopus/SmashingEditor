@@ -1,5 +1,6 @@
 using System.Numerics;
 using ImGuiNET;
+using SmashingEditor.Assets;
 using SmashingEditor.Core.Scenes;
 
 namespace SmashingEditor.App;
@@ -23,6 +24,15 @@ internal sealed class EditorMenuBar
     private Task<NativeDialogPick>? _dialog;
     private Action<NativeDialogPick>? _onDialog;
     private Action? _afterSaveAs;
+    private Func<Vector3Data> ImportPlacement { get; set; } = () => Vector3Data.Zero;
+    private AssetKind _importKind;
+    private string _importSource = string.Empty;
+    private AssetStagePlan? _importPlan;
+    private ProjectProfile? _importProfile;
+    private bool _openMgcbPopup;
+    private string _mgcbPreview = string.Empty;
+    private readonly HashSet<string> _mgcbConfirmed = new(StringComparer.OrdinalIgnoreCase);
+    private Task<ContentBuildResult>? _contentBuild;
 
     public float Height { get; private set; }
 
@@ -35,7 +45,8 @@ internal sealed class EditorMenuBar
         ManifestSession manifest,
         EditorStatus status,
         Action rebuildGrid,
-        Action toggleCamera)
+        Action toggleCamera,
+        Func<Vector3Data>? importPlacement = null)
     {
         Scene = scene;
         Camera = camera;
@@ -44,6 +55,10 @@ internal sealed class EditorMenuBar
         Status = status;
         RebuildGrid = rebuildGrid;
         ToggleCamera = toggleCamera;
+        if (importPlacement is not null)
+        {
+            ImportPlacement = importPlacement;
+        }
     }
 
     public void RequestOpen() => BeginOpen();
@@ -79,10 +94,12 @@ internal sealed class EditorMenuBar
         Action quit,
         Action rebuildGrid,
         Action toggleCamera,
-        Func<SceneObjectKind, MeshShape, string> place)
+        Func<SceneObjectKind, MeshShape, string> place,
+        Func<Vector3Data> importPlacement)
     {
-        Bind(scene, camera, settings, manifest, status, rebuildGrid, toggleCamera);
+        Bind(scene, camera, settings, manifest, status, rebuildGrid, toggleCamera, importPlacement);
         PollDialog();
+        PollContentBuild();
         if (!_editingGround)
         {
             _groundY = scene.Settings.GroundY;
@@ -167,6 +184,39 @@ internal sealed class EditorMenuBar
 
         ImGui.Separator();
 
+        if (ImGui.MenuItem("Attach MGCB..."))
+        {
+            BeginAttachMgcb();
+        }
+
+        ProjectProfile? profile = CurrentProfile();
+        bool attached = profile?.ResolvedContentProject is not null;
+        if (ImGui.MenuItem("Detach MGCB", enabled: attached))
+        {
+            Status.Message = ProjectProfileStore.DetachContentProject(Scene.FilePath, Scene.Project?.ProjectPath);
+        }
+        else if (!attached && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip("No content project attached.");
+        }
+
+        if (attached && profile!.ContentProject is string attachedPath)
+        {
+            ImGui.TextDisabled(attachedPath);
+        }
+
+        bool building = _contentBuild is not null && !_contentBuild.IsCompleted;
+        if (ImGui.MenuItem("Build Content...", enabled: !building && attached))
+        {
+            BeginContentBuild();
+        }
+        else if (!attached && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip("Attach a Content.mgcb first.");
+        }
+
+        ImGui.Separator();
+
         if (ImGui.MenuItem("Quit", "Esc"))
         {
             quit();
@@ -229,12 +279,14 @@ internal sealed class EditorMenuBar
             Status.Message = place(SceneObjectKind.Sprite, MeshShape.Cube);
         }
 
-        ImGui.BeginDisabled();
-        ImGui.MenuItem("Import Mesh...");
-        ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        if (ImGui.MenuItem("Import Mesh..."))
         {
-            ImGui.SetTooltip("Scheduled for E9");
+            BeginImport(AssetKind.Model);
+        }
+
+        if (ImGui.MenuItem("Import Sprite..."))
+        {
+            BeginImport(AssetKind.Sprite);
         }
 
         ImGui.EndMenu();
@@ -332,6 +384,7 @@ internal sealed class EditorMenuBar
         DrawNewWorldPopup();
         DrawUnsavedPopup();
         DrawPathPopup();
+        DrawMgcbConfirmPopup();
     }
 
     private void DrawNewWorldPopup()
@@ -616,6 +669,287 @@ internal sealed class EditorMenuBar
             });
     }
 
+    private void BeginAttachMgcb()
+    {
+        if (WorldFileCommands.NeedsProjectFolder(Scene))
+        {
+            Status.Message = "attach mgcb: save the project first";
+            return;
+        }
+
+        ProjectProfile? profile = CurrentProfile();
+        string? start = profile?.ResolvedContentProject is string attached
+            ? Path.GetDirectoryName(attached)
+            : profile?.ProfileDirectory;
+        start ??= Settings.LastOpenedFolder;
+        BeginDialog(
+            NativePathDialog.OpenFileAsync("Attach Content.mgcb", start, "Content project | *.mgcb"),
+            pick =>
+            {
+                if (pick.Result == NativeDialogResult.Picked)
+                {
+                    Status.Message = ProjectProfileStore.AttachContentProject(
+                        Scene.FilePath,
+                        Scene.Project?.ProjectPath,
+                        pick.Path);
+                    return;
+                }
+
+                if (pick.Result == NativeDialogResult.Unavailable)
+                {
+                    PromptPath(PathPromptKind.AttachMgcb, force: false);
+                    if (start is not null)
+                    {
+                        _pathBuffer = start;
+                    }
+                }
+            });
+    }
+
+    private ProjectProfile? CurrentProfile() =>
+        WorldFileCommands.NeedsProjectFolder(Scene)
+            ? null
+            : ProjectProfileStore.LoadBeside(Scene.FilePath, Scene.Project?.ProjectPath, out _);
+
+    public void RequestImportDrop(string[] files)
+    {
+        if (Scene is null || DialogOpen || _openMgcbPopup)
+        {
+            return;
+        }
+
+        if (files.Length != 1)
+        {
+            Status.Message = "import: drop one file at a time";
+            return;
+        }
+
+        ProjectProfile? profile = AssetImportCommands.TryLoadProfile(Scene, out string message);
+        if (profile is null)
+        {
+            Status.Message = message;
+            return;
+        }
+
+        AssetKind? kind = AssetClassifier.Classify(files[0], profile);
+        if (kind is null)
+        {
+            Status.Message = $"import: unsupported extension '{Path.GetExtension(files[0])}'";
+            return;
+        }
+
+        _importKind = kind.Value;
+        _importProfile = profile;
+        OnImportSource(files[0]);
+    }
+
+    private void BeginImport(AssetKind kind)
+    {
+        ProjectProfile? profile = AssetImportCommands.TryLoadProfile(Scene, out string message);
+        if (profile is null)
+        {
+            Status.Message = message;
+            return;
+        }
+
+        _importKind = kind;
+        _importProfile = profile;
+        string title = kind == AssetKind.Model ? "Import mesh" : "Import sprite";
+        BeginDialog(
+            NativePathDialog.OpenFileAsync(title, Settings.LastOpenedFolder, AssetImportCommands.Filter(profile, kind)),
+            pick =>
+            {
+                if (pick.Result == NativeDialogResult.Picked)
+                {
+                    OnImportSource(pick.Path);
+                    return;
+                }
+
+                if (pick.Result == NativeDialogResult.Unavailable)
+                {
+                    PromptPath(kind == AssetKind.Model ? PathPromptKind.ImportMesh : PathPromptKind.ImportSprite, force: false);
+                }
+            });
+    }
+
+    private void OnImportSource(string sourcePath)
+    {
+        if (_importProfile is null)
+        {
+            return;
+        }
+
+        _importSource = sourcePath;
+        if (AssetImportCommands.NeedsDestination(sourcePath, _importProfile))
+        {
+            string start = AssetImportCommands.DefaultDestination(_importProfile, _importKind);
+            BeginDialog(
+                NativePathDialog.PickFolderAsync("Copy into asset folder", start),
+                pick =>
+                {
+                    if (pick.Result == NativeDialogResult.Picked)
+                    {
+                        ContinueImport(pick.Path);
+                        return;
+                    }
+
+                    if (pick.Result == NativeDialogResult.Unavailable)
+                    {
+                        PromptPath(PathPromptKind.ImportDest, force: false);
+                        _pathBuffer = start;
+                    }
+                });
+            return;
+        }
+
+        ContinueImport(destinationDirectory: null);
+    }
+
+    private void ContinueImport(string? destinationDirectory)
+    {
+        if (_importProfile is null)
+        {
+            return;
+        }
+
+        AssetImportOutcome planned = AssetImportCommands.Plan(
+            _importSource,
+            destinationDirectory,
+            _importKind,
+            _importProfile);
+        if (planned.Plan is null)
+        {
+            Status.Message = planned.Message;
+            return;
+        }
+
+        _importPlan = planned.Plan;
+        if (AssetImportCommands.NeedsMgcbConfirm(planned.Plan, _importProfile, _mgcbConfirmed))
+        {
+            _mgcbPreview = AssetImportCommands.PreviewMgcbBlock(planned.Plan, _importProfile, out _);
+            _openMgcbPopup = true;
+            return;
+        }
+
+        FinishImport(writeContentProject: _importProfile.ResolvedContentProject is not null);
+    }
+
+    private void FinishImport(bool writeContentProject)
+    {
+        if (_importPlan is null || _importProfile is null)
+        {
+            return;
+        }
+
+        AssetImportOutcome result = AssetImportCommands.Execute(
+            _importPlan,
+            Scene,
+            ImportPlacement(),
+            _importProfile,
+            writeContentProject);
+        Status.Message = result.Message;
+        _importPlan = null;
+        _importSource = string.Empty;
+    }
+
+    private void DrawMgcbConfirmPopup()
+    {
+        if (_openMgcbPopup)
+        {
+            ImGui.OpenPopup("Register in Content.mgcb");
+            _openMgcbPopup = false;
+        }
+
+        bool open = true;
+        if (!ImGui.BeginPopupModal("Register in Content.mgcb", ref open, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            return;
+        }
+
+        ImGui.TextUnformatted("Add this block to the content project?");
+        ImGui.Spacing();
+        ImGui.TextUnformatted(_mgcbPreview.Trim());
+        ImGui.Spacing();
+        if (ImGui.Button("Register"))
+        {
+            if (_importProfile?.ResolvedContentProject is string mgcb)
+            {
+                _mgcbConfirmed.Add(Path.GetFullPath(mgcb));
+            }
+
+            ImGui.CloseCurrentPopup();
+            FinishImport(writeContentProject: true);
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Skip"))
+        {
+            ImGui.CloseCurrentPopup();
+            FinishImport(writeContentProject: false);
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            _importPlan = null;
+            _importSource = string.Empty;
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.EndPopup();
+    }
+
+    private void BeginContentBuild()
+    {
+        if (_contentBuild is not null)
+        {
+            return;
+        }
+
+        ProjectProfile? profile = AssetImportCommands.TryLoadProfile(Scene, out string message);
+        if (profile is null)
+        {
+            Status.Message = message;
+            return;
+        }
+
+        string? mgcb = profile.ResolvedContentProject;
+        if (mgcb is null)
+        {
+            Status.Message = "build content: set contentProject in editor.profile.json";
+            return;
+        }
+
+        string? missing = ContentBuildCommands.MissingToolMessage(mgcb);
+        if (missing is not null)
+        {
+            Status.Message = missing;
+            return;
+        }
+
+        Status.Message = "building content…";
+        _contentBuild = ContentBuildCommands.RunAsync(mgcb);
+    }
+
+    private void PollContentBuild()
+    {
+        if (_contentBuild is not { IsCompleted: true } task)
+        {
+            return;
+        }
+
+        _contentBuild = null;
+        ContentBuildResult result = task.IsFaulted
+            ? new ContentBuildResult
+            {
+                ExitCode = 1,
+                Output = task.Exception?.GetBaseException().Message ?? "faulted",
+                Summary = "build content failed"
+            }
+            : task.GetAwaiter().GetResult();
+        Status.Message = result.Summary;
+    }
+
     private void BeginDialog(Task<NativeDialogPick> task, Action<NativeDialogPick> onComplete)
     {
         if (_dialog is not null)
@@ -702,6 +1036,13 @@ internal sealed class EditorMenuBar
             PathPromptKind.SaveAs => WorldFileCommands.Execute(["saveas", path], Scene),
             PathPromptKind.Export => WorldFileCommands.Execute(["export", EnsureJsonExtension(path)], Scene),
             PathPromptKind.Manifest => Manifest.Load(path),
+            PathPromptKind.AttachMgcb => ProjectProfileStore.AttachContentProject(
+                Scene.FilePath,
+                Scene.Project?.ProjectPath,
+                path),
+            PathPromptKind.ImportMesh => ApplyImportSource(path),
+            PathPromptKind.ImportSprite => ApplyImportSource(path),
+            PathPromptKind.ImportDest => ApplyImportDest(path),
             _ => Status.Message
         };
 
@@ -718,8 +1059,24 @@ internal sealed class EditorMenuBar
         PathPromptKind.SaveAs => "Project folder",
         PathPromptKind.Export => "Export .scene.json path",
         PathPromptKind.Manifest => "Manifest .json path",
+        PathPromptKind.AttachMgcb => "Content.mgcb path",
+        PathPromptKind.ImportMesh => "Mesh file (.gltf / .glb)",
+        PathPromptKind.ImportSprite => "Sprite file (.png / .jpg)",
+        PathPromptKind.ImportDest => "Folder under the asset root",
         _ => "Path"
     };
+
+    private string ApplyImportSource(string path)
+    {
+        OnImportSource(path);
+        return Status.Message ?? string.Empty;
+    }
+
+    private string ApplyImportDest(string path)
+    {
+        ContinueImport(path);
+        return Status.Message ?? string.Empty;
+    }
 
     private static string EnsureJsonExtension(string path)
     {
@@ -747,6 +1104,10 @@ internal sealed class EditorMenuBar
         NewForce,
         SaveAs,
         Export,
-        Manifest
+        Manifest,
+        AttachMgcb,
+        ImportMesh,
+        ImportSprite,
+        ImportDest
     }
 }

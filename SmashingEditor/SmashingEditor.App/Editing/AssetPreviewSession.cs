@@ -23,8 +23,11 @@ internal sealed class AssetPreviewSession : IDisposable
     private AssetResolver _resolver = new(null);
     private ProjectProfile? _profile;
     private string? _boundProfilePath;
+    private DateTime _profileWriteTime;
     private string? _profileMessage;
     private bool _profileAnnounced;
+    private ContentProjectDocument? _contentProject;
+    private DateTime _contentProjectTime;
 
     public float PixelsPerUnit => _profile?.ResolvedPixelsPerUnit ?? ProjectProfile.DefaultPixelsPerUnit;
 
@@ -44,20 +47,35 @@ internal sealed class AssetPreviewSession : IDisposable
     public void Bind(string? worldPath, string? projectPath)
     {
         string? profilePath = ProjectProfileStore.FindProfilePath(worldPath, projectPath);
+        DateTime writeTime = ProfileWriteTime(profilePath);
         if (string.Equals(profilePath, _boundProfilePath, StringComparison.OrdinalIgnoreCase)
+            && writeTime == _profileWriteTime
             && (profilePath is not null || worldPath is null))
         {
             return;
         }
 
-        ClearCache();
-        _reported.Clear();
-        _messages.Clear();
+        bool sameFile = string.Equals(profilePath, _boundProfilePath, StringComparison.OrdinalIgnoreCase)
+                        && profilePath is not null;
+        if (!sameFile)
+        {
+            ClearCache();
+            _reported.Clear();
+            _messages.Clear();
+        }
+
         _boundProfilePath = profilePath;
+        _profileWriteTime = writeTime;
         _profile = ProjectProfileStore.LoadBeside(worldPath, projectPath, out _profileMessage);
         _resolver = new AssetResolver(_profile);
-        _profileAnnounced = false;
+        _profileAnnounced = sameFile;
+        _contentProject = null;
     }
+
+    private static DateTime ProfileWriteTime(string? profilePath) =>
+        profilePath is not null && File.Exists(profilePath)
+            ? File.GetLastWriteTimeUtc(profilePath)
+            : default;
 
     public void Sync(IReadOnlyList<SceneObject> objects)
     {
@@ -145,10 +163,44 @@ internal sealed class AssetPreviewSession : IDisposable
                 entry.Mesh,
                 entry.PixelSize,
                 entry.LocalBounds,
-                null),
+                null,
+                PipelineScale(obj)),
             PreviewStatus.Failed => new PreviewSlot(PreviewStatus.Failed, null, null, null, null, entry.Reason),
-            _ => PreviewSlot.Pending
+            _ => new PreviewSlot(PreviewStatus.Pending, null, null, null, null, null, PipelineScale(obj))
         };
+    }
+
+    private float PipelineScale(SceneObject obj)
+    {
+        if (obj.Kind != SceneObjectKind.Mesh || string.IsNullOrWhiteSpace(obj.Asset))
+        {
+            return 1f;
+        }
+
+        ContentProjectDocument? document = ContentProject();
+        return ContentProjectFile.ModelScale(document, obj.Asset);
+    }
+
+    private ContentProjectDocument? ContentProject()
+    {
+        string? path = _profile?.ResolvedContentProject;
+        if (path is null || !File.Exists(path))
+        {
+            _contentProject = null;
+            return null;
+        }
+
+        DateTime written = File.GetLastWriteTimeUtc(path);
+        if (_contentProject is not null
+            && string.Equals(_contentProject.Path, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)
+            && _contentProjectTime == written)
+        {
+            return _contentProject;
+        }
+
+        _contentProject = ContentProjectFile.TryLoad(path, out _);
+        _contentProjectTime = written;
+        return _contentProject;
     }
 
     public void Dispose() => ClearCache();
@@ -349,7 +401,8 @@ internal readonly struct PreviewSlot
         GpuMesh? mesh,
         Vector2? pixelSize,
         BoundingBox? localBounds,
-        string? reason)
+        string? reason,
+        float pipelineScale = 1f)
     {
         Status = status;
         Texture = texture;
@@ -357,6 +410,7 @@ internal readonly struct PreviewSlot
         PixelSize = pixelSize;
         LocalBounds = localBounds;
         Reason = reason;
+        PipelineScale = pipelineScale > 0f ? pipelineScale : 1f;
     }
 
     public PreviewStatus Status { get; }
@@ -370,6 +424,8 @@ internal readonly struct PreviewSlot
     public BoundingBox? LocalBounds { get; }
 
     public string? Reason { get; }
+
+    public float PipelineScale { get; }
 
     public static PreviewSlot Unassigned { get; } = new(PreviewStatus.Unassigned, null, null, null, null, null);
 

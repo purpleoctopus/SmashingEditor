@@ -50,7 +50,11 @@ Hidden objects (`render.visible == false`) are skipped. The comparer is `SpriteD
 
 ### Billboard default
 
-Sprites default to `render.billboard: true`. That is a Y-axis (cylindrical) billboard: the quad stays vertical and yaws to face the camera. `false` uses `transform.rotation` as Euler degrees (X/Y/Z = pitch/yaw/roll). Meshes ignore the flag.
+Sprites default to `render.billboard: true`. That is a Y-axis (cylindrical) billboard: the quad stays vertical and yaws so its front faces the camera. Authored `transform.rotation` is still applied in the sprite's local frame (Z spins the art, X tilts, Y offsets from the camera yaw). `false` uses `transform.rotation` as world Euler degrees (X/Y/Z = pitch/yaw/roll) with no camera facing. Meshes ignore the flag.
+
+### Texture filter
+
+Sprites default to `render.filter: point` (nearest-neighbour). `linear` is bilinear magnification for softer art. Omit the field to keep point. JSON uses `JsonStringEnumConverter<SpriteFilter>`. World files write `Filter = WorldTextureFilter.Linear` only when not point. Meshes ignore the field. Do **not** bump `version`.
 
 ### Ground height
 
@@ -116,7 +120,7 @@ width  = (textureWidth  / pixelsPerUnit) * scale.X
 height = (textureHeight / pixelsPerUnit) * scale.Y
 ```
 
-The quad sits on `y = 0`, is centered on X, and extends along +Y. `scale.Z` does not affect sprites. `pixelsPerUnit` comes from the project profile (default **100**).
+The quad sits on `y = 0`, is centered on X, and extends along +Y. `scale.Z` does not affect sprites. `pixelsPerUnit` comes from the project profile (default **100**). Sampling is `render.filter` — see [Texture filter](#texture-filter).
 
 **Worked example.** A 200×100 PNG at `pixelsPerUnit` 100 and scale `(1, 1, 1)` occupies **2 × 1** world units — the art's aspect ratio is preserved. Scale `(0.5, 1, 1)` occupies 1 × 1. A 100×100 PNG at the same PPU occupies 1 × 1 at scale 1, matching the placeholder quad.
 

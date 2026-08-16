@@ -31,8 +31,8 @@ internal static class ObjectPicker
 
             PreviewSlot slot = preview(obj);
             Vector3? scale = slot.Status == PreviewStatus.Ready
-                ? ObjectTransform.VisualScale(obj, slot.PixelSize, pixelsPerUnit)
-                : null;
+                ? ObjectTransform.VisualScale(obj, slot.PixelSize, pixelsPerUnit, slot.PipelineScale)
+                : ObjectTransform.VisualScale(obj, null, pixelsPerUnit, slot.PipelineScale);
             BoundingBox bounds = ObjectTransform.WorldBounds(obj, cameraPosition, scale, slot.LocalBounds);
             float? distance = ray.Intersects(bounds);
             if (distance is float d && d >= 0f && d < nearest)

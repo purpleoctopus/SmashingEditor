@@ -86,9 +86,12 @@ public sealed class EditorGame : Game
         Window.Title = "SmashingEditor";
         Window.AllowUserResizing = true;
         Window.TextInput += OnTextInput;
+        Window.FileDrop += OnFileDrop;
 
         base.Initialize();
     }
+
+    private void OnFileDrop(object? sender, FileDropEventArgs e) => _menu.RequestImportDrop(e.Files);
 
     protected override void LoadContent()
     {
@@ -253,7 +256,8 @@ public sealed class EditorGame : Game
             Exit,
             RebuildGrid,
             ToggleCameraMode,
-            PlaceFromMenu);
+            PlaceFromMenu,
+            ImportPlacement);
         PropertyPanel.Draw(_scene, _manifest);
         _menu.DrawDialogBlocker();
         _imgui.AfterLayout();
@@ -456,6 +460,12 @@ public sealed class EditorGame : Game
         _scene.Place(kind, ObjectTransform.FromXna(hit), shape);
         _gizmo.EndDrag();
         _status.Message = null;
+    }
+
+    private Vector3Data ImportPlacement()
+    {
+        Vector3 hit = PlacementPoint(Mouse.GetState(), preferLookAt: true);
+        return ObjectTransform.FromXna(hit);
     }
 
     private string PlaceFromMenu(SceneObjectKind kind, MeshShape shape)

@@ -77,6 +77,18 @@ internal static class WorldLiterals
                && Enum.IsDefined(shape);
     }
 
+    public static bool TryReadTextureFilter(ExpressionSyntax expression, out SpriteFilter filter)
+    {
+        filter = default;
+        if (expression is not MemberAccessExpressionSyntax member)
+        {
+            return false;
+        }
+
+        return Enum.TryParse(member.Name.Identifier.Text, ignoreCase: false, out filter)
+               && Enum.IsDefined(filter);
+    }
+
     public static bool TryReadVector(ExpressionSyntax expression, out Vector3Data vector)
     {
         vector = default;
@@ -236,6 +248,9 @@ internal static class WorldLiterals
 
     public static ExpressionSyntax MeshShapeExpression(string shapeEnumName, MeshShape shape) =>
         SyntaxFactory.ParseExpression($"{shapeEnumName}.{shape}");
+
+    public static ExpressionSyntax TextureFilterExpression(string filterEnumName, SpriteFilter filter) =>
+        SyntaxFactory.ParseExpression($"{filterEnumName}.{filter}");
 
     public static ExpressionSyntax TagsExpression(IReadOnlyList<string> tags)
     {

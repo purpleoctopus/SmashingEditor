@@ -86,10 +86,14 @@ internal static class NativePathDialog
 
         if (!string.IsNullOrEmpty(defaultDirectory))
         {
-            string prefix = defaultDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                            + Path.DirectorySeparatorChar;
-            args.Add("--filename");
-            args.Add(prefix);
+            string? existing = ExistingDirectory(defaultDirectory);
+            if (existing is not null)
+            {
+                string prefix = existing.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                                + Path.DirectorySeparatorChar;
+                args.Add("--filename");
+                args.Add(prefix);
+            }
         }
 
         if (!folder && !string.IsNullOrEmpty(filter))
@@ -115,9 +119,7 @@ internal static class NativePathDialog
             return NativeDialogResult.Unavailable;
         }
 
-        string start = string.IsNullOrEmpty(defaultDirectory)
-            ? Environment.CurrentDirectory
-            : defaultDirectory;
+        string start = ExistingDirectory(defaultDirectory) ?? Environment.CurrentDirectory;
 
         var args = new List<string> { "--title", title };
         if (folder)
@@ -177,7 +179,11 @@ internal static class NativePathDialog
         script.Append("$d.CheckFileExists = $false; ");
         if (!string.IsNullOrEmpty(defaultDirectory))
         {
-            script.Append($"$d.InitialDirectory = '{EscapePs(defaultDirectory)}'; ");
+            string? existing = ExistingDirectory(defaultDirectory);
+            if (existing is not null)
+            {
+                script.Append($"$d.InitialDirectory = '{EscapePs(existing)}'; ");
+            }
         }
 
         if (!string.IsNullOrEmpty(filter))
@@ -197,7 +203,11 @@ internal static class NativePathDialog
         script.Append($"$d.Description = '{EscapePs(title)}'; ");
         if (!string.IsNullOrEmpty(defaultDirectory))
         {
-            script.Append($"$d.SelectedPath = '{EscapePs(defaultDirectory)}'; ");
+            string? existing = ExistingDirectory(defaultDirectory);
+            if (existing is not null)
+            {
+                script.Append($"$d.SelectedPath = '{EscapePs(existing)}'; ");
+            }
         }
 
         script.Append("if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }");
@@ -261,6 +271,33 @@ internal static class NativePathDialog
         {
             return NativeDialogResult.Unavailable;
         }
+    }
+
+    private static string? ExistingDirectory(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        string current = Path.GetFullPath(path);
+        while (!string.IsNullOrEmpty(current))
+        {
+            if (Directory.Exists(current))
+            {
+                return current;
+            }
+
+            string? parent = Path.GetDirectoryName(current);
+            if (parent is null || string.Equals(parent, current, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            current = parent;
+        }
+
+        return null;
     }
 
     private static bool HasCommand(string name)

@@ -56,6 +56,7 @@ public static class WorldCodeReader
         HashSet<string> ids = new(StringComparer.Ordinal);
         string kindEnumName = WorldFileLayout.DefaultKindEnumName;
         string meshShapeEnumName = WorldFileLayout.DefaultMeshShapeEnumName;
+        string filterEnumName = WorldFileLayout.DefaultFilterEnumName;
         string vectorTypeName = WorldFileLayout.DefaultVectorTypeName;
 
         foreach (CollectionElementSyntax element in objectsCollection.Elements)
@@ -75,7 +76,7 @@ public static class WorldCodeReader
             }
 
             objectTypeName = creation.Type.ToString();
-            SceneObject parsed = ReadObject(creation, path, ref kindEnumName, ref meshShapeEnumName, ref vectorTypeName);
+            SceneObject parsed = ReadObject(creation, path, ref kindEnumName, ref meshShapeEnumName, ref filterEnumName, ref vectorTypeName);
             if (!ids.Add(parsed.Id))
             {
                 throw Fail(path, LineOf(creation), $"Duplicate id '{parsed.Id}'.");
@@ -139,6 +140,7 @@ public static class WorldCodeReader
                 ObjectTypeName = objectTypeName,
                 KindEnumName = kindEnumName,
                 MeshShapeEnumName = meshShapeEnumName,
+                FilterEnumName = filterEnumName,
                 SettingsTypeName = settingsTypeName,
                 VectorTypeName = vectorTypeName,
                 CameraTypeName = cameraTypeName,
@@ -154,6 +156,7 @@ public static class WorldCodeReader
         string path,
         ref string kindEnumName,
         ref string meshShapeEnumName,
+        ref string filterEnumName,
         ref string vectorTypeName)
     {
         string id = string.Empty;
@@ -166,6 +169,7 @@ public static class WorldCodeReader
         int layer = 0;
         bool visible = true;
         bool billboard = false;
+        SpriteFilter filter = SpriteFilter.Point;
         string[] tags = [];
         bool hasId = false;
         bool hasKind = false;
@@ -270,6 +274,18 @@ public static class WorldCodeReader
                     }
 
                     break;
+                case "Filter":
+                    if (assignment.Right is MemberAccessExpressionSyntax filterMember)
+                    {
+                        filterEnumName = filterMember.Expression.ToString();
+                    }
+
+                    if (!WorldLiterals.TryReadTextureFilter(assignment.Right, out filter))
+                    {
+                        throw Fail(path, line, "Filter must be an enum member such as WorldTextureFilter.Linear.");
+                    }
+
+                    break;
                 case "Tags":
                     if (!WorldLiterals.TryReadStringArray(assignment.Right, out tags))
                     {
@@ -305,7 +321,7 @@ public static class WorldCodeReader
             Shape = shape,
             Asset = asset,
             Transform = new TransformData { Position = position, Rotation = rotation, Scale = scale },
-            Render = new RenderData { Layer = layer, Visible = visible, Billboard = billboard },
+            Render = new RenderData { Layer = layer, Visible = visible, Billboard = billboard, Filter = filter },
             Tags = [.. tags]
         };
     }
