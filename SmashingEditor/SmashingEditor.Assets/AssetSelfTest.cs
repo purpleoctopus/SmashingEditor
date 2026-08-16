@@ -258,6 +258,13 @@ public static class AssetSelfTest
         check(AssetBrowser.TryDelete(assets, "props/sprites", out string deleteFolderError) && !Directory.Exists(Path.Combine(assets, "props", "sprites")), $"delete folder ({deleteFolderError})");
         check(!AssetBrowser.TryDelete(assets, string.Empty, out string deleteRoot) && deleteRoot.Contains("asset root", StringComparison.Ordinal), $"refuse delete root ({deleteRoot})");
         check(!AssetBrowser.TryDelete(assets, "../secret", out string deleteEscape) && deleteEscape.Contains("escapes", StringComparison.Ordinal), $"refuse delete escape ({deleteEscape})");
+
+        check(AssetBrowser.ToAssetName("decals/poster.png", isDirectory: false) == "decals/poster", "file asset name drops extension");
+        check(AssetBrowser.ToAssetName("decals", isDirectory: true) == "decals", "folder asset name keeps path");
+        check(AssetBrowser.RewriteAsset("decals/poster", "decals/poster.png", "decals/hero.png", isDirectory: false) == "decals/hero", "rewrite file rename");
+        check(AssetBrowser.RewriteAsset("decals/poster.png", "decals/poster.png", "decals/hero.png", isDirectory: false) == "decals/hero.png", "rewrite authored extension");
+        check(AssetBrowser.RewriteAsset("decals/poster", "decals", "art", isDirectory: true) == "art/poster", "rewrite folder prefix");
+        check(AssetBrowser.RewriteAsset("decalsfoo", "decals", "art", isDirectory: true) == "decalsfoo", "folder prefix does not match decalsfoo");
     }
 
     private static void TestImport(string tempDir, Action<bool, string> check)

@@ -18,4 +18,6 @@ public sealed class EditorSettings
     public bool ShowInspector { get; set; } = true;
 
     public bool ShowAssets { get; set; } = true;
+
+    public bool ShowWorlds { get; set; } = true;
 }

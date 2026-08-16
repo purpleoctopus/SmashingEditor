@@ -23,7 +23,7 @@ Product specs live in [`../specs/smashing-editor/`](../specs/smashing-editor/REA
 | E11 — Lighting & effects preview | Specced (after-MVP) |
 | E12 — AOT publishing | Specced (Core AOT + JIT editor publish) |
 
-The editor opens a game's `GameName.World` class library, lets you place and move placeholders, and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites and glTF models can preview from **source files**. Opening an existing project without a profile still works (placeholders). The inspector and Assets panel are ImGui windows (dock or float); the editor itself is JIT.
+The editor opens a game's `GameName.World` class library, lets you place and move placeholders, and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites and glTF models can preview from **source files**. Opening an existing project without a profile still works (placeholders). Inspector, Assets, and Worlds are ImGui windows (dock or float); the editor itself is JIT.
 
 ## Requirements
 
@@ -71,10 +71,11 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 | File | Open, Save, Save All, Save As, New, New World, Export JSON, Attach MGCB, Detach MGCB, Build Content, Quit. Save on an untitled session picks a project folder. Unsaved Open/New offers Save / Discard / Cancel |
 | Edit | Undo, Redo, Delete |
 | Object | Add Primitive (Cube / Sphere), Add Sprite, Import Mesh, Import Sprite. Drop a file onto the window to import |
-| View | Free camera / scene preset, capture or replace camera preset, ground Y, show/hide Inspector and Assets |
+| View | Free camera / scene preset, capture or replace camera preset, ground Y, show/hide Inspector, Assets, and Worlds |
 | Settings | Grid size, orbit speed, load/clear asset manifest |
 | Inspector | Kind, asset, position, rotation, scale, layer, visible, billboard, filter, tags. Floating by default; drag the title bar to dock. Close hides it; **View → Inspector** brings it back |
-| Assets | Folders and files under `assetRoot` (contents only). Docked to the bottom by default. Right-click to add / rename / delete; drag onto a folder to move. Import lands in the asset-root directory |
+| Assets | Folders and files under `assetRoot` (contents only). Docked to the bottom by default. Right-click to add / rename / delete; F2 or double-click to rename in place; Delete key removes the selected file or folder (with confirm). Drag onto a folder to move. Move and rename rewrite scene `asset` strings on every world. Import lands in the asset-root directory |
+| Worlds | World files in the open project. Docked to the left by default. **New World** drafts another world file. Right-click to rename (in place) or delete; F2 / Delete match Assets. Click a row to switch (`*` means unsaved). Close hides it; **View → Worlds** brings it back |
 | Left click | Select the nearest object, or clear selection if the click hits nothing |
 | Left drag on RGB arrows | Move the selection along that world axis |
 | `Tab` / `Shift+Tab` | Cycle selection forward / back |
@@ -85,7 +86,7 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 | `[` / `]` | Previous / next world in the open project |
 | `V` | Toggle free orbit and the scene camera preset |
 | `G` / `Shift+G` / `Ctrl+G` | Snap selection Y to ground / +0.01 / +0.1 |
-| `Delete` | Remove the selected object |
+| `Delete` | Remove the selected object, or the selected asset when the Assets panel is focused |
 | Right mouse drag | Orbit around the camera target |
 | Middle mouse drag | Pan the target across the view plane |
 | Mouse wheel | Zoom (clamped to 1.5–150 units); ignored while the pointer is over ImGui |
@@ -188,7 +189,7 @@ Either shape is accepted; `label` is display-only and defaults to `id` when omit
 
 Click a row in the right-hand list to set `asset` on the current selection. A missing or malformed file prints a warning and leaves editing usable; a failed reload keeps the previous list.
 
-Preferences (grid size, orbit speed, last opened folder, Inspector/Assets visibility) live in `editor.settings.json` under the user application-data directory (`~/.config/SmashingEditor/` on Linux). Dock layout is `imgui.ini` beside that file. Missing or corrupt settings fall back to defaults. Screenshot mode does not read or write those files.
+Preferences (grid size, orbit speed, last opened folder, Inspector/Assets/Worlds visibility) live in `editor.settings.json` under the user application-data directory (`~/.config/SmashingEditor/` on Linux). Dock layout is `imgui.ini` beside that file. Missing or corrupt settings fall back to defaults. Screenshot mode does not read or write those files.
 
 ## Working on this code
 

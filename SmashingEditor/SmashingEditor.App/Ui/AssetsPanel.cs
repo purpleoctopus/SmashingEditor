@@ -4,7 +4,7 @@ using SmashingEditor.Assets;
 
 namespace SmashingEditor.App;
 
-/// <summary>Dockable tree of the project <c>assetRoot</c>. Create, rename, delete, and move; does not write the world file.</summary>
+/// <summary>Dockable tree of the project <c>assetRoot</c>. Create, rename, delete, and move. Move/rename retarget scene asset strings; the world file is not written until save.</summary>
 internal sealed class AssetsPanel
 {
     private const string DragPayload = "SMASH_ASSET";
@@ -22,9 +22,13 @@ internal sealed class AssetsPanel
     private bool _actionIsDirectory;
     private bool _openNamePopup;
     private bool _openDeletePopup;
+    private bool _namePopupShown;
+    private bool _deletePopupShown;
     private bool _focusName;
     private string? _dragRelative;
     private bool _dragIsDirectory;
+
+    public bool IsFocused { get; private set; }
 
     public void Invalidate() => _dirty = true;
 
@@ -32,15 +36,19 @@ internal sealed class AssetsPanel
     {
         if (!open)
         {
+            IsFocused = false;
             return;
         }
 
         ImGui.SetNextWindowSize(new Vector2(640f, 220f), ImGuiCond.FirstUseEver);
         if (!ImGui.Begin(EditorDockSpace.AssetsWindow, ref open))
         {
+            IsFocused = false;
             ImGui.End();
             return;
         }
+
+        IsFocused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
 
         ProjectProfile? profile = ProjectProfileStore.LoadBeside(
             scene.FilePath,
@@ -56,14 +64,13 @@ internal sealed class AssetsPanel
         else if (_root.Children.Count == 0)
         {
             ImGui.TextDisabled("(empty)");
-            AcceptDrop(assetRoot, destinationFolder: string.Empty, status);
-            OfferContextMenu(assetRoot, relative: null, isDirectory: true);
+            AcceptDrop(scene, assetRoot, destinationFolder: string.Empty, status);
         }
         else
         {
             foreach (AssetBrowserNode child in _root.Children)
             {
-                DrawNode(child, assetRoot, status);
+                DrawNode(child, scene, assetRoot, status);
             }
         }
 
@@ -79,10 +86,11 @@ internal sealed class AssetsPanel
             Select(relative: null, isDirectory: true);
         }
 
-        AcceptDrop(assetRoot, destinationFolder: string.Empty, status);
-        OfferContextMenu(assetRoot, relative: null, isDirectory: true);
+        AcceptDrop(scene, assetRoot, destinationFolder: string.Empty, status);
+        OfferContextMenu(assetRoot, relative: null, isDirectory: true, popupId: "##asset-empty");
 
-        DrawNamePopup(assetRoot, status);
+        HandleShortcuts(assetRoot);
+        DrawNamePopup(scene, assetRoot, status);
         DrawDeletePopup(assetRoot, status);
         ImGui.End();
     }
@@ -113,9 +121,17 @@ internal sealed class AssetsPanel
         }
     }
 
-    private void DrawNode(AssetBrowserNode node, string? assetRoot, EditorStatus status)
+    private void DrawNode(AssetBrowserNode node, EditorSceneState scene, string? assetRoot, EditorStatus status)
     {
-        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.OpenOnArrow;
+        bool renaming = _nameAction == NameAction.Rename
+            && string.Equals(node.RelativePath, _actionRelative, StringComparison.OrdinalIgnoreCase);
+
+        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.OpenOnArrow;
+        if (!renaming)
+        {
+            flags |= ImGuiTreeNodeFlags.SpanAvailWidth;
+        }
+
         if (!node.IsDirectory)
         {
             flags |= ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
@@ -126,33 +142,53 @@ internal sealed class AssetsPanel
             flags |= ImGuiTreeNodeFlags.Selected;
         }
 
-        bool opened = ImGui.TreeNodeEx(node.RelativePath, flags, node.Name);
+        if (renaming)
+        {
+            ImGui.SetNextItemAllowOverlap();
+        }
+
+        bool opened = ImGui.TreeNodeEx(node.RelativePath, flags, renaming ? string.Empty : node.Name);
         if (ImGui.IsItemClicked() || ImGui.IsItemClicked(ImGuiMouseButton.Right))
         {
             Select(node.RelativePath, node.IsDirectory);
         }
 
-        OfferDrag(node);
-        string dropFolder = node.IsDirectory
-            ? node.RelativePath
-            : AssetBrowser.ParentDirectory(node.RelativePath, isDirectory: false);
-        AcceptDrop(assetRoot, dropFolder, status);
-        OfferContextMenu(assetRoot, node.RelativePath, node.IsDirectory);
+        if (!renaming
+            && ImGui.IsItemHovered()
+            && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+        {
+            BeginRename(node.RelativePath, node.IsDirectory);
+        }
+
+        if (renaming)
+        {
+            ImGui.SameLine();
+            DrawInlineRename(scene, assetRoot, status);
+        }
+        else
+        {
+            OfferDrag(node);
+            string dropFolder = node.IsDirectory
+                ? node.RelativePath
+                : AssetBrowser.ParentDirectory(node.RelativePath, isDirectory: false);
+            AcceptDrop(scene, assetRoot, dropFolder, status);
+            OfferContextMenu(assetRoot, node.RelativePath, node.IsDirectory);
+        }
 
         if (node.IsDirectory && opened)
         {
             foreach (AssetBrowserNode child in node.Children)
             {
-                DrawNode(child, assetRoot, status);
+                DrawNode(child, scene, assetRoot, status);
             }
 
             ImGui.TreePop();
         }
     }
 
-    private void OfferContextMenu(string? assetRoot, string? relative, bool isDirectory)
+    private void OfferContextMenu(string? assetRoot, string? relative, bool isDirectory, string? popupId = null)
     {
-        if (!ImGui.BeginPopupContextItem())
+        if (!(popupId is null ? ImGui.BeginPopupContextItem() : ImGui.BeginPopupContextItem(popupId)))
         {
             return;
         }
@@ -181,14 +217,12 @@ internal sealed class AssetsPanel
         ImGui.Separator();
         if (ImGui.MenuItem("Rename"))
         {
-            BeginNameAction(NameAction.Rename, createParent, relative, isDirectory, Path.GetFileName(relative!.Replace('\\', '/')));
+            BeginRename(relative!, isDirectory);
         }
 
         if (ImGui.MenuItem("Delete"))
         {
-            _actionRelative = relative;
-            _actionIsDirectory = isDirectory;
-            _openDeletePopup = true;
+            RequestDelete(relative, isDirectory);
         }
 
         ImGui.EndDisabled();
@@ -204,6 +238,81 @@ internal sealed class AssetsPanel
         _nameBuffer = name;
         _openNamePopup = true;
         _focusName = true;
+    }
+
+    private void BeginRename(string relative, bool isDirectory)
+    {
+        _nameAction = NameAction.Rename;
+        _createParent = AssetBrowser.ContainingDirectory(relative);
+        _actionRelative = relative;
+        _actionIsDirectory = isDirectory;
+        _nameBuffer = Path.GetFileName(relative.Replace('\\', '/'));
+        _openNamePopup = false;
+        _focusName = true;
+        Select(relative, isDirectory);
+    }
+
+    private void RequestDelete(string? relative, bool isDirectory)
+    {
+        if (string.IsNullOrEmpty(relative))
+        {
+            return;
+        }
+
+        _actionRelative = relative;
+        _actionIsDirectory = isDirectory;
+        _openDeletePopup = true;
+    }
+
+    private void HandleShortcuts(string? assetRoot)
+    {
+        if (!IsFocused
+            || assetRoot is null
+            || _root is null
+            || _nameAction == NameAction.Rename
+            || _deletePopupShown
+            || ImGui.GetIO().WantTextInput
+            || string.IsNullOrEmpty(_selectedRelative))
+        {
+            return;
+        }
+
+        if (ImGui.IsKeyPressed(ImGuiKey.Delete, repeat: false))
+        {
+            RequestDelete(_selectedRelative, _selectedIsDirectory);
+        }
+
+        if (ImGui.IsKeyPressed(ImGuiKey.F2, repeat: false))
+        {
+            BeginRename(_selectedRelative, _selectedIsDirectory);
+        }
+    }
+
+    private void DrawInlineRename(EditorSceneState scene, string? assetRoot, EditorStatus status)
+    {
+        if (_focusName)
+        {
+            ImGui.SetKeyboardFocusHere();
+            _focusName = false;
+        }
+
+        ImGui.SetNextItemWidth(MathF.Max(80f, ImGui.GetContentRegionAvail().X));
+        bool submitted = ImGui.InputText(
+            "##asset-rename",
+            ref _nameBuffer,
+            128,
+            ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
+        bool escape = ImGui.IsKeyPressed(ImGuiKey.Escape, repeat: false);
+        if (escape)
+        {
+            _nameAction = NameAction.None;
+            return;
+        }
+
+        if ((submitted || ImGui.IsItemDeactivatedAfterEdit()) && _nameAction == NameAction.Rename)
+        {
+            TryApplyNameAction(scene, assetRoot, status);
+        }
     }
 
     private void OfferDrag(AssetBrowserNode node)
@@ -226,7 +335,7 @@ internal sealed class AssetsPanel
         ImGui.SetDragDropPayload(DragPayload, (IntPtr)(&dummy), sizeof(int));
     }
 
-    private unsafe void AcceptDrop(string? assetRoot, string destinationFolder, EditorStatus status)
+    private unsafe void AcceptDrop(EditorSceneState scene, string? assetRoot, string destinationFolder, EditorStatus status)
     {
         if (!ImGui.BeginDragDropTarget())
         {
@@ -236,13 +345,13 @@ internal sealed class AssetsPanel
         ImGuiPayloadPtr payload = ImGui.AcceptDragDropPayload(DragPayload);
         if (payload.NativePtr != null && _dragRelative is not null)
         {
-            TryMoveDropped(assetRoot, destinationFolder, status);
+            TryMoveDropped(scene, assetRoot, destinationFolder, status);
         }
 
         ImGui.EndDragDropTarget();
     }
 
-    private void TryMoveDropped(string? assetRoot, string destinationFolder, EditorStatus status)
+    private void TryMoveDropped(EditorSceneState scene, string? assetRoot, string destinationFolder, EditorStatus status)
     {
         if (assetRoot is null || _dragRelative is null)
         {
@@ -272,7 +381,7 @@ internal sealed class AssetsPanel
             return;
         }
 
-        status.Message = $"moved {source} → {destination}";
+        ReportPathChange(scene, status, source, destination, sourceIsDirectory, "moved");
         Select(destination, sourceIsDirectory);
         Invalidate();
     }
@@ -287,9 +396,9 @@ internal sealed class AssetsPanel
         _selectedIsDirectory = isDirectory;
     }
 
-    private void DrawNamePopup(string? assetRoot, EditorStatus status)
+    private void DrawNamePopup(EditorSceneState scene, string? assetRoot, EditorStatus status)
     {
-        if (_openNamePopup)
+        if (_openNamePopup && _nameAction is NameAction.CreateFolder or NameAction.CreateFile)
         {
             ImGui.OpenPopup("Asset name");
             _openNamePopup = false;
@@ -298,13 +407,16 @@ internal sealed class AssetsPanel
         bool popupOpen = true;
         if (!ImGui.BeginPopupModal("Asset name", ref popupOpen, ImGuiWindowFlags.AlwaysAutoResize))
         {
-            if (!popupOpen)
+            if (_namePopupShown)
             {
                 _nameAction = NameAction.None;
+                _namePopupShown = false;
             }
 
             return;
         }
+
+        _namePopupShown = true;
 
         if (_focusName)
         {
@@ -312,17 +424,11 @@ internal sealed class AssetsPanel
             _focusName = false;
         }
 
-        string label = _nameAction switch
-        {
-            NameAction.CreateFolder => "Folder name",
-            NameAction.CreateFile => "File name",
-            _ => "Name"
-        };
+        string label = _nameAction == NameAction.CreateFile ? "File name" : "Folder name";
         bool submitted = ImGui.InputText(label, ref _nameBuffer, 128, ImGuiInputTextFlags.EnterReturnsTrue);
-        string confirm = _nameAction == NameAction.Rename ? "Rename" : "Create";
-        if ((ImGui.Button(confirm) || submitted) && _nameAction != NameAction.None)
+        if ((ImGui.Button("Create") || submitted) && _nameAction != NameAction.None)
         {
-            if (TryApplyNameAction(assetRoot, status))
+            if (TryApplyNameAction(scene, assetRoot, status))
             {
                 ImGui.CloseCurrentPopup();
             }
@@ -338,7 +444,7 @@ internal sealed class AssetsPanel
         ImGui.EndPopup();
     }
 
-    private bool TryApplyNameAction(string? assetRoot, EditorStatus status)
+    private bool TryApplyNameAction(EditorSceneState scene, string? assetRoot, EditorStatus status)
     {
         NameAction action = _nameAction;
         if (assetRoot is null || action == NameAction.None)
@@ -357,13 +463,20 @@ internal sealed class AssetsPanel
             if (!AssetBrowser.TryRename(assetRoot, _actionRelative, _nameBuffer, out string renamed, out string renameError))
             {
                 status.Message = renameError;
+                _focusName = true;
                 return false;
             }
 
             _nameAction = NameAction.None;
-            status.Message = string.Equals(_actionRelative, renamed, StringComparison.OrdinalIgnoreCase)
-                ? $"renamed {renamed}"
-                : $"renamed {_actionRelative} → {renamed}";
+            if (string.Equals(_actionRelative, renamed, StringComparison.OrdinalIgnoreCase))
+            {
+                status.Message = $"renamed {renamed}";
+            }
+            else
+            {
+                ReportPathChange(scene, status, _actionRelative, renamed, _actionIsDirectory, "renamed");
+            }
+
             Select(renamed, _actionIsDirectory);
             Invalidate();
             return true;
@@ -396,13 +509,16 @@ internal sealed class AssetsPanel
         bool popupOpen = true;
         if (!ImGui.BeginPopupModal("Delete asset", ref popupOpen, ImGuiWindowFlags.AlwaysAutoResize))
         {
-            if (!popupOpen)
+            if (_deletePopupShown)
             {
                 _actionRelative = null;
+                _deletePopupShown = false;
             }
 
             return;
         }
+
+        _deletePopupShown = true;
 
         string target = _actionRelative ?? string.Empty;
         ImGui.TextUnformatted(_actionIsDirectory
@@ -449,6 +565,20 @@ internal sealed class AssetsPanel
         {
             Select(relative: null, isDirectory: true);
         }
+    }
+
+    private static void ReportPathChange(
+        EditorSceneState scene,
+        EditorStatus status,
+        string source,
+        string destination,
+        bool isDirectory,
+        string verb)
+    {
+        int refs = scene.RetargetAssets(source, destination, isDirectory);
+        status.Message = refs == 0
+            ? $"{verb} {source} → {destination}"
+            : $"{verb} {source} → {destination} ({refs} asset ref{(refs == 1 ? "" : "s")})";
     }
 
     private enum NameAction

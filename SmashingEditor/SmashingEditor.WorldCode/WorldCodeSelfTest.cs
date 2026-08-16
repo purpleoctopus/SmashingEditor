@@ -178,6 +178,23 @@ public static class WorldCodeSelfTest
                 File.ReadAllText(Path.Combine(projectDir, WorldScaffolder.TypesFileName)) == projectTypes,
                 "adding a world does not overwrite types");
 
+            string arenaPath = Path.Combine(projectDir, "Arena.cs");
+            string pitPath = Path.Combine(projectDir, "Pit.cs");
+            string arenaText = File.ReadAllText(arenaPath);
+            string pitText = WorldCodeWriter.RenameClass(arenaText, "Arena", "Pit", arenaPath);
+            Check(pitText.Contains("class Pit", StringComparison.Ordinal) && !pitText.Contains("class Arena", StringComparison.Ordinal), "rename class in world file");
+            File.WriteAllText(pitPath, pitText);
+            File.Delete(arenaPath);
+            WorldProjectFile.RenameSceneCompile(project.Project.ProjectPath, "Arena.cs", "Pit.cs");
+            IReadOnlyList<string> renamedList = WorldProject.ListWorldFiles(projectDir);
+            Check(renamedList.Any(file => Path.GetFileName(file) == "Pit.cs"), "renamed Scene compile is listed");
+            Check(
+                WorldScaffolder.TryValidateWorldName("Cave", out string caveId, out _) && caveId == "Cave",
+                "valid world name");
+            Check(
+                !WorldScaffolder.TryValidateWorldName("a/b", out _, out string slashError) && slashError.Contains("identifier", StringComparison.Ordinal),
+                $"refuse world name a/b ({slashError})");
+
             string decoyPath = Path.Combine(projectDir, "Scaffolder.cs");
             File.WriteAllText(
                 decoyPath,
@@ -187,6 +204,9 @@ public static class WorldCodeSelfTest
             Check(
                 listed.All(file => Path.GetFileName(file) != "Scaffolder.cs"),
                 "files not listed as Scene compiles are not worlds");
+
+            WorldProjectFile.RemoveSceneCompile(project.Project.ProjectPath, "Pit.cs");
+            Check(WorldProject.ListWorldFiles(projectDir).Count == 1, "removed Scene compile is not listed");
 
             string emptyDir = Path.Combine(tempDir, "Empty.World");
             Directory.CreateDirectory(emptyDir);

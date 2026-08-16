@@ -19,9 +19,9 @@ Selecting a file does **not** have to assign `Asset` on the scene object in this
 Dear ImGui docking inside the existing MonoGame window (`ImGui.NET` 1.91.x). **Not** a second SDL/`GameWindow`.
 
 - `DockSpaceOverViewport` + `PassthruCentralNode`: the 3D view is the uncovered centre.
-- **Defaults (first run):** Assets docked **bottom**; Inspector **floating**.
+- **Defaults (first run):** Assets docked **bottom**; Worlds docked **left**; Inspector **floating**.
 - The author docks or undocks by dragging the window title bar onto or off a dock node.
-- Layout is saved (`imgui.ini` beside editor settings, or equivalent). **View → Assets** / **View → Inspector** re-show a closed panel.
+- Layout is saved (`imgui.ini` beside editor settings, or equivalent). **View → Assets** / **View → Inspector** / **View → Worlds** re-show a closed panel.
 
 Menu bar stays a main menu bar, not a docked window.
 
@@ -33,13 +33,13 @@ Right-click in the Assets panel:
 - A folder → create inside that folder; **Rename** / **Delete** apply to the folder.
 - A file → create in that file's parent; **Rename** / **Delete** apply to the file.
 
-Names are a **single path segment** typed in ImGui. Empty file is zero bytes with the name as typed (including extension if the author supplies one). The editor does not invent `.png` or `.txt`. Delete of a folder is recursive and asks for confirmation.
+Rename edits the name in the tree (Enter or click away commits; Escape cancels). F2 or double-click starts rename on the selection. Delete (key or menu) asks for confirmation; folders delete contents. Names are a **single path segment**. Empty file is zero bytes with the name as typed (including extension if the author supplies one). The editor does not invent `.png` or `.txt`.
 
-Overwrite is forbidden. The world file is never written by these actions. Scene `asset` strings are not rewritten.
+Overwrite is forbidden. The world file is not written by these actions. Moving or renaming a file or folder **does** rewrite matching scene `asset` strings on every world in the open project (in memory; save still writes the files). Delete does not clear leftover `asset` strings.
 
 ## Moving files
 
-Drag a file or folder onto another folder to move it there. Drop on empty space in the panel to move to the asset root. Dropping onto a file uses that file's parent folder. Overwrite is forbidden. A folder cannot be moved into itself or a descendant. Scene `asset` strings are not rewritten.
+Drag a file or folder onto another folder to move it there. Drop on empty space in the panel to move to the asset root. Dropping onto a file uses that file's parent folder. Overwrite is forbidden. A folder cannot be moved into itself or a descendant. Matching scene `asset` strings are rewritten the same way as rename (exact file match, or folder prefix `old/` → `new/`). `Content.mgcb` entries are not rewritten.
 
 ## Import destination (E9 amendment)
 

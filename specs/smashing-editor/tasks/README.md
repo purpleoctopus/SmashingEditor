@@ -15,7 +15,7 @@ Implementation-level breakdown of every epic and user story in [../epics/](../ep
 | E7 — Editor chrome (menus) | [07-editor-ui.md](./07-editor-ui.md) | 11 | Complete |
 | E8 — Real asset preview | [08-asset-preview.md](./08-asset-preview.md) | 17 | Complete |
 | E9 — Asset import & content registration | [09-asset-import.md](./09-asset-import.md) | 11 | Complete |
-| E10 — Asset browser | [10-asset-browser.md](./10-asset-browser.md) | 9 | Complete |
+| E10 — Asset browser | [10-asset-browser.md](./10-asset-browser.md) | 10 | Complete |
 | E11 — Lighting & effects preview | [11-lighting-and-effects-preview.md](./11-lighting-and-effects-preview.md) | 6 | Specced (after-MVP; was E10) |
 | E12 — AOT publishing & verification | [12-aot-publishing.md](./12-aot-publishing.md) | 9 | Was E7, then E10, then E11; IDs remapped → E12-T* |
 | Consumer — SuperSmasher.Client | [consumers-supersmasher.md](./consumers-supersmasher.md) | 17 | Reworked: world project, no editor reference |

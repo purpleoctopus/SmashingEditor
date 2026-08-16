@@ -25,12 +25,12 @@ public sealed class EditorGame : Game
     private PlaceholderRenderer _placeholders = null!;
     private TranslateGizmo _gizmo = null!;
     private StatusOverlay _overlay = null!;
-    private WorldListOverlay _worldList = null!;
     private ManifestOverlay _manifestList = null!;
     private ImGuiRenderer _imgui = null!;
     private readonly EditorMenuBar _menu = new();
     private readonly AssetPreviewSession _preview = new();
     private readonly AssetsPanel _assets = new();
+    private readonly WorldsPanel _worlds = new();
     private bool _applyDefaultDockLayout;
 
     private readonly EditorSettings _settings;
@@ -103,7 +103,6 @@ public sealed class EditorGame : Game
         _gizmo = new TranslateGizmo(GraphicsDevice);
         SpriteFont font = Content.Load<SpriteFont>("EditorFont");
         _overlay = new StatusOverlay(GraphicsDevice, font);
-        _worldList = new WorldListOverlay(GraphicsDevice, font);
         _manifestList = new ManifestOverlay(GraphicsDevice, font);
         _imgui = new ImGuiRenderer(this, persistLayout: _screenshotPath is null);
         _imgui.RebuildFontAtlas();
@@ -169,7 +168,6 @@ public sealed class EditorGame : Game
         _grid.Dispose();
         _imgui.Dispose();
         _manifestList.Dispose();
-        _worldList.Dispose();
         _preview.Dispose();
         _overlay.Dispose();
         _spriteBatch.Dispose();
@@ -232,17 +230,10 @@ public sealed class EditorGame : Game
         int bar = world.Y;
         BuildStatusLines();
         _overlay.Draw(_spriteBatch, _statusLines, bar);
-        _worldList.Draw(
-            _spriteBatch,
-            full.Width,
-            bar,
-            _scene.WorldFiles,
-            _scene.FilePath,
-            _scene.IsWorldDirty);
         _manifestList.Draw(
             _spriteBatch,
             full.Width,
-            ManifestOverlay.TopBelow(_worldList.Bottom),
+            bar,
             _manifest.Entries,
             _scene.SelectedObject?.Asset);
     }
@@ -269,6 +260,9 @@ public sealed class EditorGame : Game
         bool assets = _settings.ShowAssets;
         _assets.Draw(_scene, _status, ref assets);
         _settings.ShowAssets = assets;
+        bool worlds = _settings.ShowWorlds;
+        _worlds.Draw(_scene, _status, ref worlds);
+        _settings.ShowWorlds = worlds;
         _menu.DrawDialogBlocker();
         _imgui.AfterLayout();
     }
@@ -397,7 +391,7 @@ public sealed class EditorGame : Game
 
         bool overPanel = OverSidePanel(mouse);
 
-        if (!imguiKeys && Pressed(keyboard, Keys.Delete))
+        if (!imguiKeys && !_assets.IsFocused && !_worlds.IsFocused && Pressed(keyboard, Keys.Delete))
         {
             _gizmo.EndDrag();
             _scene.RemoveSelected();
@@ -744,16 +738,10 @@ public sealed class EditorGame : Game
     }
 
     private bool OverSidePanel(MouseState mouse) =>
-        _worldList.Contains(mouse.X, mouse.Y) || _manifestList.Contains(mouse.X, mouse.Y);
+        _manifestList.Contains(mouse.X, mouse.Y);
 
     private void HandleSidePanelClick(MouseState mouse)
     {
-        if (_worldList.TryHit(mouse.X, mouse.Y, out int worldIndex))
-        {
-            _status.Message = WorldFileCommands.SwitchToIndex(_scene, worldIndex);
-            return;
-        }
-
         if (_manifestList.TryHit(mouse.X, mouse.Y, out int assetIndex)
             && assetIndex >= 0
             && assetIndex < _manifest.Entries.Count)

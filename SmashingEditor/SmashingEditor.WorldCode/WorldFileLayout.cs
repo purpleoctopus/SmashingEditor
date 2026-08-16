@@ -30,7 +30,7 @@ public sealed class WorldFileLayout
 
     public string CameraTypeName { get; init; } = DefaultCameraTypeName;
 
-    public required string ClassName { get; init; }
+    public required string ClassName { get; set; }
 
     public required string NamespaceName { get; init; }
 

@@ -215,6 +215,46 @@ public static class WorldScaffolder
         return builder.ToString();
     }
 
+    public static bool TryValidateWorldName(string raw, out string identifier, out string error)
+    {
+        identifier = string.Empty;
+        string trimmed = (raw ?? string.Empty).Trim();
+        if (trimmed.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = trimmed[..^3];
+        }
+
+        if (trimmed.Length == 0)
+        {
+            error = "name is empty";
+            return false;
+        }
+
+        if (trimmed.Contains('/') || trimmed.Contains('\\') || trimmed.Contains('.'))
+        {
+            error = "name must be a single C# identifier";
+            return false;
+        }
+
+        identifier = ToTypeName(trimmed);
+        if (!string.Equals(identifier, trimmed, StringComparison.Ordinal))
+        {
+            identifier = string.Empty;
+            error = "name must be a C# identifier";
+            return false;
+        }
+
+        if (string.Equals(identifier, Path.GetFileNameWithoutExtension(TypesFileName), StringComparison.OrdinalIgnoreCase))
+        {
+            identifier = string.Empty;
+            error = "that name is reserved";
+            return false;
+        }
+
+        error = string.Empty;
+        return true;
+    }
+
     public static string ToNamespace(string raw)
     {
         string[] parts = raw.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

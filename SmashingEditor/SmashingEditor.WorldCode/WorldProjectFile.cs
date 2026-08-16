@@ -78,7 +78,91 @@ public static class WorldProjectFile
         }
 
         group.Add(compile);
+        WriteDocument(fullPath, document);
+    }
 
+    public static void RenameSceneCompile(string projectPath, string oldWorldFileName, string newWorldFileName)
+    {
+        string fullPath = Path.GetFullPath(projectPath);
+        string oldInclude = Path.GetFileName(oldWorldFileName);
+        string newInclude = Path.GetFileName(newWorldFileName);
+        if (string.Equals(oldInclude, newInclude, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (ReadSceneFiles(fullPath).Any(file =>
+                string.Equals(Path.GetFileName(file), newInclude, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new WorldCodeFormatException(fullPath, 0, $"World already exists ({newInclude}).");
+        }
+
+        XDocument document = XDocument.Load(fullPath);
+        XNamespace ns = document.Root?.Name.Namespace ?? XNamespace.None;
+        bool renamed = false;
+        foreach (XElement compile in document.Descendants(ns + "Compile"))
+        {
+            if (!IsSceneCompile(compile, ns))
+            {
+                continue;
+            }
+
+            XAttribute? include = compile.Attribute("Include") ?? compile.Attribute("Update");
+            if (include is null
+                || !string.Equals(Path.GetFileName(include.Value), oldInclude, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            include.Value = newInclude;
+            renamed = true;
+        }
+
+        if (!renamed)
+        {
+            return;
+        }
+
+        WriteDocument(fullPath, document);
+    }
+
+    public static void RemoveSceneCompile(string projectPath, string worldFileName)
+    {
+        string fullPath = Path.GetFullPath(projectPath);
+        string includeName = Path.GetFileName(worldFileName);
+        XDocument document = XDocument.Load(fullPath);
+        XNamespace ns = document.Root?.Name.Namespace ?? XNamespace.None;
+        List<XElement> remove = [];
+        foreach (XElement compile in document.Descendants(ns + "Compile"))
+        {
+            if (!IsSceneCompile(compile, ns))
+            {
+                continue;
+            }
+
+            string? include = compile.Attribute("Include")?.Value ?? compile.Attribute("Update")?.Value;
+            if (include is not null
+                && string.Equals(Path.GetFileName(include), includeName, StringComparison.OrdinalIgnoreCase))
+            {
+                remove.Add(compile);
+            }
+        }
+
+        if (remove.Count == 0)
+        {
+            return;
+        }
+
+        foreach (XElement compile in remove)
+        {
+            compile.Remove();
+        }
+
+        WriteDocument(fullPath, document);
+    }
+
+    private static void WriteDocument(string fullPath, XDocument document)
+    {
         using MemoryStream stream = new();
         XmlWriterSettings settings = new()
         {

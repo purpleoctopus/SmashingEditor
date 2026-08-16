@@ -53,6 +53,33 @@ public static class WorldCodeWriter
         return root.ReplaceNode(worldClass, newClass).ToFullString();
     }
 
+    public static string RenameClass(string originalText, string oldClassName, string newClassName, string path)
+    {
+        if (string.Equals(oldClassName, newClassName, StringComparison.Ordinal))
+        {
+            return originalText;
+        }
+
+        SyntaxTree tree = CSharpSyntaxTree.ParseText(originalText, path: path);
+        CompilationUnitSyntax root = (CompilationUnitSyntax)tree.GetRoot();
+        ClassDeclarationSyntax? worldClass = root.DescendantNodes()
+            .OfType<ClassDeclarationSyntax>()
+            .FirstOrDefault(declaration => declaration.Identifier.Text == oldClassName);
+        worldClass ??= root.DescendantNodes()
+            .OfType<ClassDeclarationSyntax>()
+            .FirstOrDefault(declaration => declaration.Members.OfType<PropertyDeclarationSyntax>()
+                .Any(property => property.Identifier.Text == WorldFileLayout.ObjectsMemberName));
+        if (worldClass is null)
+        {
+            throw new WorldCodeFormatException(path, 0, "Could not find the world class to rename.");
+        }
+
+        SyntaxToken identifier = worldClass.Identifier;
+        ClassDeclarationSyntax renamed = worldClass.WithIdentifier(
+            SyntaxFactory.Identifier(identifier.LeadingTrivia, newClassName, identifier.TrailingTrivia));
+        return root.ReplaceNode(worldClass, renamed).ToFullString();
+    }
+
     private static PropertyDeclarationSyntax UpdateSettings(
         PropertyDeclarationSyntax property,
         SceneSettings settings,

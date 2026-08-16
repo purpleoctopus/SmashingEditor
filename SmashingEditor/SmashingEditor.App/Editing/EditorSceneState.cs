@@ -1,3 +1,4 @@
+using SmashingEditor.Assets;
 using SmashingEditor.Core.Scenes;
 using SmashingEditor.WorldCode;
 
@@ -407,6 +408,107 @@ public sealed class EditorSceneState
         _active.IsDirty = true;
     }
 
+    /// <summary>
+    /// Updates <see cref="SceneObject.Asset"/> on every open world after a file or folder under
+    /// <c>assetRoot</c> moved or was renamed. Unvisited project worlds are loaded into buffers.
+    /// The world files are marked dirty; they are not written until save.
+    /// </summary>
+    public int RetargetAssets(string sourceRelative, string destinationRelative, bool isDirectory)
+    {
+        string from = AssetPathSafety.ToForwardSlashes(sourceRelative).Trim('/');
+        string to = AssetPathSafety.ToForwardSlashes(destinationRelative).Trim('/');
+        if (from.Length == 0 || string.Equals(from, to, StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        EnsureProjectWorldsBuffered();
+        if (CountAssetMatches(_active.Scene, sourceRelative, destinationRelative, isDirectory) > 0)
+        {
+            BeforeMutate();
+        }
+
+        int updated = 0;
+        foreach (OpenWorldBuffer buffer in _buffers)
+        {
+            int count = RewriteSceneAssets(buffer.Scene, sourceRelative, destinationRelative, isDirectory);
+            if (count == 0)
+            {
+                continue;
+            }
+
+            buffer.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
+            buffer.IsDirty = true;
+            updated += count;
+        }
+
+        return updated;
+    }
+
+    private void EnsureProjectWorldsBuffered()
+    {
+        foreach (string path in WorldFiles)
+        {
+            if (FindBuffer(path) is not null || !File.Exists(path))
+            {
+                continue;
+            }
+
+            try
+            {
+                WorldReadResult read = WorldPersistence.Open(path);
+                _buffers.Add(BufferFrom(read, path, dirty: false));
+            }
+            catch (Exception exception) when (
+                exception is WorldCodeFormatException or IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private static int CountAssetMatches(
+        SceneData scene,
+        string sourceRelative,
+        string destinationRelative,
+        bool isDirectory)
+    {
+        int count = 0;
+        foreach (SceneObject obj in scene.Objects)
+        {
+            if (!string.Equals(
+                    obj.Asset,
+                    AssetBrowser.RewriteAsset(obj.Asset, sourceRelative, destinationRelative, isDirectory),
+                    StringComparison.Ordinal))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static int RewriteSceneAssets(
+        SceneData scene,
+        string sourceRelative,
+        string destinationRelative,
+        bool isDirectory)
+    {
+        int count = 0;
+        foreach (SceneObject obj in scene.Objects)
+        {
+            string rewritten = AssetBrowser.RewriteAsset(obj.Asset, sourceRelative, destinationRelative, isDirectory);
+            if (string.Equals(obj.Asset, rewritten, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            obj.Asset = rewritten;
+            count++;
+        }
+
+        return count;
+    }
+
     private void BeforeMutate(string? coalesceKey = null) => Undo.Record(this, coalesceKey);
 
     internal string CaptureJson() => SceneSerializer.ToJson(_active.Scene);
@@ -452,6 +554,135 @@ public sealed class EditorSceneState
         _buffers.Add(buffer);
         Undo.Clear();
         Activate(buffer);
+    }
+
+    public string RenameWorld(string sourcePath, string newName)
+    {
+        if (Project is null)
+        {
+            throw new WorldCodeFormatException(sourcePath, 0, "no world project open; open a .csproj");
+        }
+
+        if (!WorldScaffolder.TryValidateWorldName(newName, out string identifier, out string error))
+        {
+            throw new WorldCodeFormatException(sourcePath, 0, error);
+        }
+
+        string source = Path.GetFullPath(sourcePath);
+        OpenWorldBuffer buffer = BufferFor(source);
+        string directory = Path.GetDirectoryName(source) ?? Project.Directory;
+        string destination = Path.GetFullPath(Path.Combine(directory, identifier + ".cs"));
+        if (string.Equals(source, destination, StringComparison.OrdinalIgnoreCase))
+        {
+            return identifier;
+        }
+
+        if (ContainsWorld(destination) || File.Exists(destination))
+        {
+            throw new WorldCodeFormatException(destination, 0, $"{identifier}.cs is already in this project");
+        }
+
+        if (buffer.SourceText is null || buffer.Layout is null)
+        {
+            throw new WorldCodeFormatException(source, 0, "world has no source to rename");
+        }
+
+        string oldClass = buffer.Layout.ClassName;
+        buffer.SourceText = WorldCodeWriter.RenameClass(buffer.SourceText, oldClass, identifier, source);
+        buffer.Layout.ClassName = identifier;
+
+        if (File.Exists(source))
+        {
+            AtomicTextFile.Write(destination, buffer.SourceText);
+            File.Delete(source);
+        }
+
+        if (ListContainsPath(Project.WorldFiles, source))
+        {
+            WorldProjectFile.RenameSceneCompile(Project.ProjectPath, Path.GetFileName(source), Path.GetFileName(destination));
+            Project = WorldProject.Load(Project.ProjectPath);
+        }
+
+        buffer.FilePath = destination;
+        return identifier;
+    }
+
+    public string DeleteWorld(string path)
+    {
+        if (Project is null)
+        {
+            throw new WorldCodeFormatException(path, 0, "no world project open; open a .csproj");
+        }
+
+        string fullPath = Path.GetFullPath(path);
+        bool registered = ListContainsPath(Project.WorldFiles, fullPath);
+        if (registered && Project.WorldFiles.Count <= 1)
+        {
+            throw new WorldCodeFormatException(fullPath, 0, "cannot delete the last world in the project");
+        }
+
+        if (!registered && WorldFiles.Count <= 1)
+        {
+            throw new WorldCodeFormatException(fullPath, 0, "cannot delete the last world");
+        }
+
+        if (IsCurrentPath(fullPath))
+        {
+            string? other = null;
+            foreach (string file in WorldFiles)
+            {
+                if (!string.Equals(file, fullPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    other = file;
+                    break;
+                }
+            }
+
+            if (other is null)
+            {
+                throw new WorldCodeFormatException(fullPath, 0, "cannot delete the last world");
+            }
+
+            SwitchTo(other);
+        }
+
+        OpenWorldBuffer? buffer = FindBuffer(fullPath);
+        if (buffer is not null)
+        {
+            _buffers.Remove(buffer);
+        }
+
+        if (File.Exists(fullPath))
+        {
+            File.Delete(fullPath);
+        }
+
+        if (registered)
+        {
+            WorldProjectFile.RemoveSceneCompile(Project.ProjectPath, Path.GetFileName(fullPath));
+            Project = WorldProject.Load(Project.ProjectPath);
+        }
+
+        return Path.GetFileNameWithoutExtension(fullPath);
+    }
+
+    private OpenWorldBuffer BufferFor(string path)
+    {
+        OpenWorldBuffer? buffer = FindBuffer(path);
+        if (buffer is not null)
+        {
+            return buffer;
+        }
+
+        if (!File.Exists(path))
+        {
+            throw new WorldCodeFormatException(path, 0, "File not found.");
+        }
+
+        WorldReadResult read = WorldPersistence.Open(path);
+        buffer = BufferFrom(read, path, dirty: false);
+        _buffers.Add(buffer);
+        return buffer;
     }
 
     public void SwitchTo(string path)
@@ -639,7 +870,7 @@ public sealed class EditorSceneState
 
     private sealed class OpenWorldBuffer
     {
-        public string? FilePath { get; init; }
+        public string? FilePath { get; set; }
 
         public required SceneData Scene { get; set; }
 

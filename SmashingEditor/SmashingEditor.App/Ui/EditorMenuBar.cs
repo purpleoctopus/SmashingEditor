@@ -338,6 +338,12 @@ internal sealed class EditorMenuBar
             Settings.ShowAssets = assets;
         }
 
+        bool worlds = Settings.ShowWorlds;
+        if (ImGui.MenuItem("Worlds", string.Empty, ref worlds))
+        {
+            Settings.ShowWorlds = worlds;
+        }
+
         ImGui.Separator();
 
         if (ImGui.MenuItem("Capture Camera Preset"))

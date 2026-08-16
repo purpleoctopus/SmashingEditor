@@ -239,6 +239,18 @@ internal static class WorldFileCommands
         return OpenedMessage(scene, "drafted");
     }
 
+    public static string RenameWorld(EditorSceneState scene, string path, string newName) => Guard(() =>
+    {
+        string name = scene.RenameWorld(path, newName);
+        return $"renamed {name}";
+    });
+
+    public static string DeleteWorld(EditorSceneState scene, string path) => Guard(() =>
+    {
+        string name = scene.DeleteWorld(path);
+        return $"deleted {name}";
+    });
+
     private static string SwitchWorld(string[] parts, EditorSceneState scene)
     {
         if (parts.Length != 2)

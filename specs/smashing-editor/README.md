@@ -66,7 +66,7 @@ SuperSmasher2.5D/
 | E7 | [Editor chrome (menus)](./epics/07-editor-ui.md) | Should | File / Edit / Object / View / Settings menu bar, undo | [11](./tasks/07-editor-ui.md) |
 | E8 | [Real asset preview](./epics/08-asset-preview.md) | Should | Source PNG/glTF preview, project profile, no `.xnb` mode | [17](./tasks/08-asset-preview.md) |
 | E9 | [Asset import & content registration](./epics/09-asset-import.md) | Should | Load-model command, copy into content, `Content.mgcb` entry | [11](./tasks/09-asset-import.md) (done) |
-| E10 | [Asset browser](./epics/10-asset-browser.md) | Should | Assets panel, create folder/file, dock Inspector/Assets, import to `assets/` root | [9](./tasks/10-asset-browser.md) |
+| E10 | [Asset browser](./epics/10-asset-browser.md) | Should | Assets panel, create folder/file, dock Inspector/Assets/Worlds, import to `assets/` root, retarget refs | [10](./tasks/10-asset-browser.md) |
 | E11 | [Lighting & effects preview](./epics/11-lighting-and-effects-preview.md) | Could (after-MVP) | Extra lights, custom `Effect` and mask maps by path | [6](./tasks/11-lighting-and-effects-preview.md) |
 | E12 | [AOT publishing & verification](./epics/12-aot-publishing.md) | MVP | Core AOT smoke; editor JIT publish | [9](./tasks/12-aot-publishing.md) |
 

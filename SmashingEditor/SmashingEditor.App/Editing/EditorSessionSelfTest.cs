@@ -170,6 +170,8 @@ internal static class EditorSessionSelfTest
             Check(settings.CameraOrbitSpeed == 0.02f, $"camspeed command ({speed})");
 
             TestSelectionBounds(Check);
+            TestAssetRetarget(scene, projectDir, worldPath, arenaPath, Check);
+            TestWorldRenameDelete(scene, projectDir, worldPath, arenaPath, Check);
             TestEditorSettings(tempDir, Check);
         }
         finally
@@ -186,7 +188,7 @@ internal static class EditorSessionSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import.");
+            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import, asset retarget, world rename/delete.");
             return 0;
         }
 
@@ -424,6 +426,100 @@ internal static class EditorSessionSelfTest
         return MathF.Abs(min - expectedMin) < 1e-4f && MathF.Abs(max - expectedMax) < 1e-4f;
     }
 
+    private static void TestAssetRetarget(
+        EditorSceneState scene,
+        string projectDir,
+        string worldPath,
+        string arenaPath,
+        Action<bool, string> check)
+    {
+        string assets = Path.Combine(projectDir, ProjectProfile.DefaultAssetRoot);
+        Directory.CreateDirectory(Path.Combine(assets, "decals"));
+        File.WriteAllText(Path.Combine(assets, "decals", "poster.png"), "png");
+
+        WorldFileCommands.Execute(["world", "World"], scene);
+        scene.Place(SceneObjectKind.Sprite, new Vector3Data(11f, 0f, 11f));
+        check(scene.TrySetSelectedAsset("decals/poster"), "world sprite can reference poster");
+
+        WorldFileCommands.Execute(["world", "Arena"], scene);
+        scene.Place(SceneObjectKind.Sprite, new Vector3Data(12f, 0f, 12f));
+        check(scene.TrySetSelectedAsset("decals/poster"), "arena sprite can reference poster");
+
+        WorldFileCommands.SaveAll(scene);
+        string opened = WorldFileCommands.Execute(["open", worldPath], scene);
+        check(scene.IsCurrentPath(worldPath), $"re-open World.cs only ({opened})");
+
+        check(
+            AssetBrowser.TryRename(assets, "decals/poster.png", "hero.png", out string renamed, out string renameError)
+            && renamed == "decals/hero.png",
+            $"rename poster ({renameError})");
+        int renamedRefs = scene.RetargetAssets("decals/poster.png", renamed, isDirectory: false);
+        check(renamedRefs == 2, $"rename retargets both worlds (got {renamedRefs})");
+        check(CountWithAsset(scene, "decals/hero") == 1, "active world uses renamed asset");
+
+        WorldFileCommands.Execute(["world", "Arena"], scene);
+        check(CountWithAsset(scene, "decals/hero") == 1, "unvisited world was loaded and retargeted");
+        check(scene.IsWorldDirty(worldPath) && scene.IsWorldDirty(arenaPath), "retarget marks both worlds dirty");
+
+        check(
+            AssetBrowser.TryRename(assets, "decals", "posters", out string folder, out string folderError)
+            && folder == "posters",
+            $"rename folder ({folderError})");
+        int folderRefs = scene.RetargetAssets("decals", folder, isDirectory: true);
+        check(folderRefs == 2, $"folder rename retargets both worlds (got {folderRefs})");
+        check(CountWithAsset(scene, "posters/hero") == 1, "folder prefix applied on Arena");
+        WorldFileCommands.Execute(["world", "World"], scene);
+        check(CountWithAsset(scene, "posters/hero") == 1, "folder prefix applied on World");
+    }
+
+    private static int CountWithAsset(EditorSceneState scene, string asset)
+    {
+        int count = 0;
+        foreach (SceneObject obj in scene.Objects)
+        {
+            if (string.Equals(obj.Asset, asset, StringComparison.Ordinal))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static void TestWorldRenameDelete(
+        EditorSceneState scene,
+        string projectDir,
+        string worldPath,
+        string arenaPath,
+        Action<bool, string> check)
+    {
+        WorldFileCommands.Execute(["newworld", "RenameMe"], scene);
+        string source = Path.Combine(projectDir, "RenameMe.cs");
+        string destination = Path.Combine(projectDir, "RenamedWorld.cs");
+        string renamed = WorldFileCommands.RenameWorld(scene, source, "RenamedWorld");
+        check(renamed.Contains("renamed RenamedWorld", StringComparison.Ordinal), $"rename draft ({renamed})");
+        check(scene.IsCurrentPath(destination), "rename switches the draft path");
+        check(!File.Exists(source), "rename of a draft does not leave the old path");
+
+        WorldFileCommands.SaveAll(scene);
+        check(File.Exists(destination), "saveall writes the renamed world");
+        check(
+            File.ReadAllText(destination).Contains("class RenamedWorld", StringComparison.Ordinal),
+            "renamed class is written");
+        string csproj = File.ReadAllText(scene.Project!.ProjectPath);
+        check(csproj.Contains("RenamedWorld.cs", StringComparison.Ordinal), "csproj lists the new name");
+        check(!csproj.Contains("RenameMe.cs", StringComparison.Ordinal), "csproj drops the old name");
+
+        string deleted = WorldFileCommands.DeleteWorld(scene, destination);
+        check(deleted.Contains("deleted RenamedWorld", StringComparison.Ordinal), $"delete world ({deleted})");
+        check(!File.Exists(destination), "delete removes the world file");
+        check(!File.ReadAllText(scene.Project.ProjectPath).Contains("RenamedWorld.cs", StringComparison.Ordinal), "delete unregisters the Scene compile");
+        check(scene.IsCurrentPath(worldPath) || scene.IsCurrentPath(arenaPath), "delete switches away from the removed world");
+
+        string refused = WorldFileCommands.RenameWorld(scene, worldPath, "a/b");
+        check(refused.Contains("identifier", StringComparison.Ordinal), $"refuse invalid world name ({refused})");
+    }
+
     private static void TestEditorSettings(string tempDir, Action<bool, string> check)
     {
         string path = Path.Combine(tempDir, "editor.settings.json");
@@ -440,7 +536,8 @@ internal static class EditorSessionSelfTest
             CameraOrbitSpeed = 0.01f,
             LastOpenedFolder = tempDir,
             ShowInspector = false,
-            ShowAssets = true
+            ShowAssets = true,
+            ShowWorlds = false
         };
         EditorSettingsStore.Save(path, original);
         EditorSettings reloaded = EditorSettingsStore.Load(path, out string? warning);
@@ -450,7 +547,8 @@ internal static class EditorSessionSelfTest
             && reloaded.CameraOrbitSpeed == 0.01f
             && reloaded.LastOpenedFolder == tempDir
             && !reloaded.ShowInspector
-            && reloaded.ShowAssets,
+            && reloaded.ShowAssets
+            && !reloaded.ShowWorlds,
             "settings round-trip through source-generated JSON");
     }
 }

@@ -271,6 +271,70 @@ public static class AssetBrowser
         return slash < 0 ? string.Empty : path[..slash];
     }
 
+    /// <summary>
+    /// Scene <c>asset</c> string for a browser path: folders keep their relative path; files drop the extension.
+    /// </summary>
+    public static string ToAssetName(string relativePath, bool isDirectory)
+    {
+        string path = AssetPathSafety.ToForwardSlashes(relativePath ?? string.Empty).Trim('/');
+        if (path.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (isDirectory)
+        {
+            return path;
+        }
+
+        string directory = ContainingDirectory(path);
+        string stem = Path.GetFileNameWithoutExtension(path);
+        return string.IsNullOrEmpty(directory) ? stem : directory + "/" + stem;
+    }
+
+    /// <summary>
+    /// Rewrites a scene asset string after a file or folder under <c>assetRoot</c> moved or was renamed.
+    /// Returns the original string when it does not refer to that path.
+    /// </summary>
+    public static string RewriteAsset(
+        string asset,
+        string sourceRelative,
+        string destinationRelative,
+        bool isDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(asset))
+        {
+            return asset;
+        }
+
+        string current = AssetPathSafety.ToForwardSlashes(asset).Trim('/');
+        string fromFile = AssetPathSafety.ToForwardSlashes(sourceRelative).Trim('/');
+        string toFile = AssetPathSafety.ToForwardSlashes(destinationRelative).Trim('/');
+        if (!isDirectory && string.Equals(current, fromFile, StringComparison.OrdinalIgnoreCase))
+        {
+            return toFile;
+        }
+
+        string from = ToAssetName(sourceRelative, isDirectory);
+        string to = ToAssetName(destinationRelative, isDirectory);
+        if (from.Length == 0)
+        {
+            return asset;
+        }
+
+        if (string.Equals(current, from, StringComparison.OrdinalIgnoreCase))
+        {
+            return to;
+        }
+
+        if (isDirectory && current.StartsWith(from + "/", StringComparison.OrdinalIgnoreCase))
+        {
+            return to + current[from.Length..];
+        }
+
+        return asset;
+    }
+
     private static bool TryResolveCreatePath(
         string assetRoot,
         string? parentRelative,

@@ -115,3 +115,17 @@ Remove the New Folder / New File toolbar buttons. Right-click empty space (or th
 **Done when**
 - [x] No New Folder / New File buttons on the Assets panel.
 - [x] Rename and delete self-tests cover success, overwrite, unsafe names, and root escape.
+
+---
+
+### E10-T10 — Worlds panel and asset retarget
+
+**Story:** E10-US1, E10-US3 · **Depends on:** E10-T09 · **Size:** M
+
+Replace the SpriteBatch worlds overlay with a dockable **Worlds** ImGui window (same host as Inspector and Assets). First-run: dock left. **View → Worlds** toggles visibility. Click a row to switch worlds (`[` / `]` stay). After a successful Assets move or rename, rewrite matching `SceneObject.Asset` strings on every world in the project (load unvisited worlds into buffers; do not write files until save). Folder moves use a path-prefix match so `decalsfoo` is not treated as `decals`. Delete does not clear leftover refs. Do not rewrite `Content.mgcb`.
+
+**Done when**
+- [x] Worlds is an ImGui window; the SpriteBatch world list is gone.
+- [x] Fresh settings: Worlds docked left, Assets bottom, Inspector floating.
+- [x] Rename/move of a file or folder updates `asset` on objects in the active world and in other project worlds (including ones not yet visited this session).
+- [x] `AssetSelfTest` covers `RewriteAsset`; `EditorSessionSelfTest` covers cross-world retarget and `ShowWorlds` settings round-trip.
