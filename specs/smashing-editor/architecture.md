@@ -26,9 +26,10 @@ SmashingEditor/
 │   └── SmashingEditor.WorldCode.csproj
 ├── SmashingEditor.Assets/          # net10.0 class library; MonoGame + asset loaders (E8/E9)
 │   ├── ProjectProfile.cs           # Asset roots, extensions, pixels-per-unit
+│   ├── ProjectProfileStore.cs      # Load existing profile; WriteScaffold on File → New
 │   ├── AssetResolver.cs            # Opaque asset string -> file on disk
 │   ├── TextureLoader.cs            # PNG/JPEG via Texture2D.FromStream
-│   ├── ModelLoader.cs              # Source geometry (format decided in E8-T05)
+│   ├── GltfModelLoader.cs          # Minimal glTF 2.0 / GLB reader
 │   ├── ContentProjectFile.cs       # Content.mgcb read/append (E9)
 │   └── SmashingEditor.Assets.csproj
 └── SmashingEditor.App/             # net10.0 MonoGame DesktopGL WinExe, JIT (no PublishAot)
@@ -54,7 +55,7 @@ SmashingEditor.App       ──►  SmashingEditor.WorldCode  ──►  Smashin
 SmashingEditor.App       ──►  SmashingEditor.Assets     ──►  SmashingEditor.Core
 SmashingEditor.App       ──►  SmashingEditor.Core
 SmashingEditor.WorldCode ──►  Microsoft.CodeAnalysis.CSharp
-SmashingEditor.Assets    ──►  MonoGame.Framework.DesktopGL (+ a model loader, pending E8-T05)
+SmashingEditor.Assets    ──►  MonoGame.Framework.DesktopGL + hand-written glTF reader
 SmashingEditor.Core      ──►  (BCL only)
 ```
 
@@ -84,7 +85,7 @@ Because Core is AOT-clean and depends only on the BCL, a consumer can be `net10.
 - **World space:** right-handed, Y-up (MonoGame default).
 - **Ground plane:** `settings.groundY` (default `0`).
 - **Mesh objects:** full position, Euler rotation, scale.
-- **Sprite objects:** world-space transform; preview mode configurable in E5. On-screen size follows the single rule decided in E8-T01 and documented in [data-model.md](./data-model.md).
+- **Sprite objects:** world-space transform; billboard preview from E5. On-screen size is `(texturePixels / pixelsPerUnit) * scale` per [data-model.md](./data-model.md#sprite-sizing).
 
 Camera presets in the editor are **authoring aids**. Consumers define their own runtime camera; optional `settings.camera` in JSON can document intended gameplay view (see [data-model.md](./data-model.md)).
 

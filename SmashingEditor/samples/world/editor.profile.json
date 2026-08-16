@@ -1,0 +1,6 @@
+{
+  "assetRoot": "assets",
+  "spriteExtensions": [".png", ".jpg", ".jpeg"],
+  "modelExtensions": [".gltf", ".glb"],
+  "pixelsPerUnit": 100
+}

@@ -15,7 +15,7 @@ All projects target **.NET 10 (`net10.0`)**. **Games and `SmashingEditor.Core` p
 | **Portable folder** | Everything needed to build the editor lives under `SmashingEditor/` and can move to its own repository later. |
 | **Zero consumer dependency** | A game using world code references nothing from SmashingEditor; the editor edits a source file by path. Referencing `SmashingEditor.Core` is opt-in, only for reading `.scene.json`. |
 | **Editor never reformats** | Writing into a game's source file must preserve everything the editor did not change, and refuse files it cannot round-trip. The same rule applies to a game's `Content.mgcb`. |
-| **Assets by path, not by reference** | Preview and import read a game's assets through a per-project profile the user configures. No profile still means a working editor. |
+| **Assets by path, not by reference** | Preview and import read a game's assets through a per-project profile. **New** writes a default (`assets/` beside the world); existing games still add or edit the file by hand. No profile still means a working editor. |
 | **AOT-clean core** | `SmashingEditor.Core` ships zero trim/AOT warnings so any consumer can publish Native AOT without extra work. |
 
 ## Repository layout
@@ -64,7 +64,7 @@ SuperSmasher2.5D/
 | E5 | [2.5D authoring conventions](./epics/05-25d-conventions.md) | Should | Layers, camera presets, billboards | [9](./tasks/05-25d-conventions.md) |
 | E6 | [Asset strings & polish](./epics/06-assets-and-polish.md) | Could | Manifest picker, ImGui inspector, prefs | [10](./tasks/06-assets-and-polish.md) |
 | E7 | [Editor chrome (menus)](./epics/07-editor-ui.md) | Should | File / Edit / Object / View / Settings menu bar, undo | [11](./tasks/07-editor-ui.md) |
-| E8 | [Real asset preview](./epics/08-asset-preview.md) | Should | Assign, load, and render the game's actual sprites and models | [16](./tasks/08-asset-preview.md) |
+| E8 | [Real asset preview](./epics/08-asset-preview.md) | Should | Source PNG/glTF preview, project profile, no `.xnb` mode | [16](./tasks/08-asset-preview.md) |
 | E9 | [Asset import & content registration](./epics/09-asset-import.md) | Should | Load-model command, copy into content, `Content.mgcb` entry | [11](./tasks/09-asset-import.md) |
 | E10 | [AOT publishing & verification](./epics/10-aot-publishing.md) | MVP | Core AOT smoke; editor JIT publish | [9](./tasks/10-aot-publishing.md) |
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using SmashingEditor.Assets;
 using SmashingEditor.Core.Scenes;
 using SmashingEditor.WorldCode;
 
@@ -176,7 +177,7 @@ internal static class WorldFileCommands
             return $"saved {path}";
         }
 
-        scene.LoadOpen(WorldPersistence.CreateProject(path, namespaceName, scene.Peek()));
+        scene.LoadOpen(CreateProject(path, namespaceName, scene.Peek()));
         return OpenedMessage(scene, "created");
     }
 
@@ -208,7 +209,7 @@ internal static class WorldFileCommands
             namespaceName = WorldScaffolder.ResolveProjectTarget(path, null).NamespaceName;
         }
 
-        scene.LoadOpen(WorldPersistence.CreateProject(path, namespaceName));
+        scene.LoadOpen(CreateProject(path, namespaceName));
         return OpenedMessage(scene, "created");
     }
 
@@ -307,6 +308,17 @@ internal static class WorldFileCommands
         }
 
         return null;
+    }
+
+    private static WorldOpenResult CreateProject(string path, string namespaceName, SceneData? seed = null)
+    {
+        WorldOpenResult created = WorldPersistence.CreateProject(path, namespaceName, seed);
+        if (created.Project is not null)
+        {
+            ProjectProfileStore.WriteScaffold(created.Project.Directory);
+        }
+
+        return created;
     }
 
     private static string OpenedMessage(EditorSceneState scene, string verb = "opened")

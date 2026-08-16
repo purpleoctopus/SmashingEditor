@@ -29,6 +29,7 @@ public sealed class EditorGame : Game
     private ManifestOverlay _manifestList = null!;
     private ImGuiRenderer _imgui = null!;
     private readonly EditorMenuBar _menu = new();
+    private readonly AssetPreviewSession _preview = new();
 
     private readonly EditorSettings _settings;
     private readonly ManifestSession _manifest = new();
@@ -107,11 +108,10 @@ public sealed class EditorGame : Game
     {
         KeyboardState keyboard = Keyboard.GetState();
         MouseState mouse = Mouse.GetState();
-        bool imguiKeys = _imgui.WantCaptureKeyboard;
-        bool imguiMouse = _imgui.WantCaptureMouse;
-
-        _menu.PollDialog(_scene, _status, _worldList, _manifestList);
+        _menu.PollDialog();
         bool dialogOpen = _menu.DialogOpen;
+        bool imguiKeys = _imgui.WantCaptureKeyboard || dialogOpen;
+        bool imguiMouse = _imgui.WantCaptureMouse || dialogOpen;
 
         if (!dialogOpen && !imguiKeys && keyboard.IsKeyDown(Keys.Escape))
         {
@@ -127,6 +127,8 @@ public sealed class EditorGame : Game
 
             UpdateEditing(keyboard, mouse, imguiKeys, imguiMouse);
         }
+
+        PumpPreview();
 
         _previousMouse = mouse;
         _previousKeyboard = keyboard;
@@ -162,6 +164,7 @@ public sealed class EditorGame : Game
         _imgui.Dispose();
         _manifestList.Dispose();
         _worldList.Dispose();
+        _preview.Dispose();
         _overlay.Dispose();
         _spriteBatch.Dispose();
     }
@@ -204,7 +207,9 @@ public sealed class EditorGame : Game
             _scene.SelectedId,
             _camera.Position,
             view,
-            projection);
+            projection,
+            _preview.Lookup,
+            _preview.PixelsPerUnit);
 
         if (_scene.SelectedObject is SceneObject selected)
         {
@@ -595,7 +600,13 @@ public sealed class EditorGame : Game
         }
 
         Ray ray = _camera.ScreenPointToRay(new Point(mouse.X, mouse.Y), world);
-        if (ObjectPicker.TryPick(ray, _scene.Objects, _camera.Position, out string id))
+        if (ObjectPicker.TryPick(
+                ray,
+                _scene.Objects,
+                _camera.Position,
+                _preview.Lookup,
+                _preview.PixelsPerUnit,
+                out string id))
         {
             _scene.Select(id);
         }
@@ -669,7 +680,16 @@ public sealed class EditorGame : Game
             : string.Empty;
         string drag = _gizmo.Dragging == GizmoAxis.None ? string.Empty : $"   drag {_gizmo.Dragging}";
         string asset = string.IsNullOrEmpty(selected.Asset) ? string.Empty : $"   asset {selected.Asset}";
-        return $"selected  {selected.Id}   {kind}   layer {selected.Render.Layer}   ({p.X:0.##}, {p.Y:0.##}, {p.Z:0.##}){billboard}{asset}{drag}";
+        PreviewSlot slot = _preview.Lookup(selected);
+        string preview = slot.Status switch
+        {
+            PreviewStatus.Ready when selected.Kind == SceneObjectKind.Mesh => "   preview model   axis glTF Y-up",
+            PreviewStatus.Ready => "   preview image",
+            PreviewStatus.Failed => $"   missing ({slot.Reason})",
+            PreviewStatus.Pending => "   loading",
+            _ => string.Empty
+        };
+        return $"selected  {selected.Id}   {kind}   layer {selected.Render.Layer}   ({p.X:0.##}, {p.Y:0.##}, {p.Z:0.##}){billboard}{asset}{preview}{drag}";
     }
 
     private string CameraLine()
@@ -738,6 +758,22 @@ public sealed class EditorGame : Game
         {
             string id = _manifest.Entries[assetIndex].Id;
             _status.Message = _scene.TrySetSelectedAsset(id) ? $"asset {id}" : "nothing selected";
+        }
+    }
+
+    private void PumpPreview()
+    {
+        int before = _preview.Messages.Count;
+        _preview.Bind(_scene.FilePath, _scene.Project?.ProjectPath);
+        _preview.Sync(_scene.Objects);
+        _preview.Pump(GraphicsDevice);
+        if (_preview.TakeProfileMessage() is string profile)
+        {
+            _status.Message = profile;
+        }
+        else if (_preview.Messages.Count > before)
+        {
+            _status.Message = _preview.Messages[^1];
         }
     }
 

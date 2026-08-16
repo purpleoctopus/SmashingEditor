@@ -7,12 +7,14 @@ namespace SmashingEditor.App;
 /// Picks the nearest object whose world bounds the cursor ray hits. Linear scan is enough at MVP
 /// scale; a spatial index is a later concern.
 /// </summary>
-public static class ObjectPicker
+internal static class ObjectPicker
 {
     public static bool TryPick(
         Ray ray,
         IReadOnlyList<SceneObject> objects,
         Vector3 cameraPosition,
+        Func<SceneObject, PreviewSlot> preview,
+        float pixelsPerUnit,
         out string id)
     {
         id = string.Empty;
@@ -27,7 +29,11 @@ public static class ObjectPicker
                 continue;
             }
 
-            BoundingBox bounds = ObjectTransform.WorldBounds(obj, cameraPosition);
+            PreviewSlot slot = preview(obj);
+            Vector3? scale = slot.Status == PreviewStatus.Ready
+                ? ObjectTransform.VisualScale(obj, slot.PixelSize, pixelsPerUnit)
+                : null;
+            BoundingBox bounds = ObjectTransform.WorldBounds(obj, cameraPosition, scale, slot.LocalBounds);
             float? distance = ray.Intersects(bounds);
             if (distance is float d && d >= 0f && d < nearest)
             {

@@ -136,11 +136,11 @@ The editor scaffolds this file once when creating a new world and never touches 
 
 Type names are read from the file being opened, so a project may rename `WorldObject` or the kind enum. For new files the names above are the defaults.
 
-A world project contains these types and its world files, and nothing else — in particular **no `Content.mgcb` and no assets.** `Asset` stays an opaque string that the consuming game resolves through its own content pipeline; the editor draws a labelled placeholder for it. Optionally rendering the real art is designed in [asset-preview.md](./asset-preview.md) and does not change this format.
+A world project contains these types and its world files. `Asset` stays an opaque string that the consuming game resolves through its own content pipeline. The editor does **not** put `Content.mgcb` or art into the class library: on **File → New** / **Save As** (new project) it writes a sibling `editor.profile.json` and an empty `assets/` folder that are not compile items. Preview of real art is [asset-preview.md](./asset-preview.md) and does not change this format. Save still rewrites only `Settings` and `Objects`.
 
 The editor identifies world files from the opened `.csproj`: `Compile` items whose metadata `<Category>Scene</Category>` is set. `EnableDefaultCompileItems` is false so only listed files compile — `WorldTypes.cs` is included without that category and is never opened as a world. Nested folders with their own `.csproj` are irrelevant because they are not in this project's `Compile` list. World files carry no format header.
 
-`new` scaffolds the library as a folder you can drop into a game repo: `{Name}.csproj`, `WorldTypes.cs`, and a first `World.cs`. Adding the csproj to a parent `.sln` is left to the game author.
+`new` scaffolds the library as a folder you can drop into a game repo: `{Name}.csproj`, `WorldTypes.cs`, a first `World.cs`, `editor.profile.json`, and empty `assets/`. Adding the csproj to a parent `.sln` is left to the game author.
 
 ## Relationship to `SmashingEditor.Core`
 

@@ -8,11 +8,13 @@ namespace SmashingEditor.App;
 /// Draws mesh cubes and sprite quads from shared buffers. Geometry is unit-sized and sits on
 /// local y = 0; each object supplies its world matrix.
 /// </summary>
-public sealed class PlaceholderRenderer : IDisposable
+internal sealed class PlaceholderRenderer : IDisposable
 {
     private static readonly Color MeshColor = new(214, 122, 64);
     private static readonly Color SpriteColor = new(72, 168, 196);
     private static readonly Color SelectionColor = new(250, 220, 80);
+    private static readonly Color MissingColor = new(220, 64, 96);
+    private static readonly Color PendingColor = new(160, 160, 168);
 
     private static readonly int[] BoxEdges =
     [
@@ -72,7 +74,9 @@ public sealed class PlaceholderRenderer : IDisposable
         string? selectedId,
         Vector3 cameraPosition,
         Matrix view,
-        Matrix projection)
+        Matrix projection,
+        Func<SceneObject, PreviewSlot>? preview = null,
+        float pixelsPerUnit = 100f)
     {
         graphicsDevice.DepthStencilState = DepthStencilState.Default;
         graphicsDevice.BlendState = BlendState.Opaque;
@@ -106,32 +110,27 @@ public sealed class PlaceholderRenderer : IDisposable
                 continue;
             }
 
-            _litEffect.World = ObjectTransform.WorldMatrix(obj, cameraPosition);
-            _litEffect.DiffuseColor = MeshColor.ToVector3();
-            graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
-            if (obj.Shape == MeshShape.Sphere)
-            {
-                DrawIndexed(graphicsDevice, _litEffect, _sphereVertices, _sphereIndices, _spherePrimitives);
-            }
-            else
-            {
-                DrawIndexed(graphicsDevice, _litEffect, _cubeVertices, _cubeIndices, 12);
-            }
+            PreviewSlot slot = preview?.Invoke(obj) ?? PreviewSlot.Unassigned;
+            DrawMesh(graphicsDevice, obj, slot, cameraPosition);
         }
 
         Vector3Data camera = ObjectTransform.FromXna(cameraPosition);
         _sprites.Sort((left, right) => SpriteDrawOrder.Compare(left, right, camera));
         graphicsDevice.RasterizerState = RasterizerState.CullNone;
-        _litEffect.DiffuseColor = SpriteColor.ToVector3();
+        graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+        graphicsDevice.BlendState = BlendState.AlphaBlend;
         for (int i = 0; i < _sprites.Count; i++)
         {
-            _litEffect.World = ObjectTransform.WorldMatrix(_sprites[i], cameraPosition);
-            DrawIndexed(graphicsDevice, _litEffect, _quadVertices, _quadIndices, 2);
+            PreviewSlot slot = preview?.Invoke(_sprites[i]) ?? PreviewSlot.Unassigned;
+            DrawSprite(graphicsDevice, _sprites[i], slot, cameraPosition, pixelsPerUnit);
         }
 
+        graphicsDevice.BlendState = BlendState.Opaque;
+        graphicsDevice.DepthStencilState = DepthStencilState.Default;
         if (selected is not null)
         {
-            DrawSelection(graphicsDevice, selected, cameraPosition);
+            PreviewSlot selectedSlot = preview?.Invoke(selected) ?? PreviewSlot.Unassigned;
+            DrawSelection(graphicsDevice, selected, selectedSlot, cameraPosition, pixelsPerUnit);
         }
     }
 
@@ -147,11 +146,88 @@ public sealed class PlaceholderRenderer : IDisposable
         _lineEffect.Dispose();
     }
 
-    private void DrawSelection(GraphicsDevice graphicsDevice, SceneObject selected, Vector3 cameraPosition)
+    private void DrawMesh(GraphicsDevice graphicsDevice, SceneObject obj, PreviewSlot slot, Vector3 cameraPosition)
     {
-        // WorldCorners applies scale and rotation from WorldMatrix, so the wireframe matches
-        // non-uniformly scaled and rotated objects rather than a unit box at the origin.
-        Vector3[] corners = ObjectTransform.WorldCorners(selected, cameraPosition);
+        graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+        graphicsDevice.BlendState = BlendState.Opaque;
+        graphicsDevice.DepthStencilState = DepthStencilState.Default;
+        _litEffect.World = ObjectTransform.WorldMatrix(obj, cameraPosition);
+        _litEffect.LightingEnabled = true;
+
+        if (slot.Status == PreviewStatus.Ready && slot.Mesh is GpuMesh mesh)
+        {
+            _litEffect.TextureEnabled = mesh.Diffuse is not null;
+            _litEffect.Texture = mesh.Diffuse;
+            _litEffect.DiffuseColor = Vector3.One;
+            DrawIndexed(graphicsDevice, _litEffect, mesh.Vertices, mesh.Indices, mesh.PrimitiveCount);
+            _litEffect.Texture = null;
+            _litEffect.TextureEnabled = false;
+            return;
+        }
+
+        _litEffect.TextureEnabled = false;
+        _litEffect.DiffuseColor = PlaceholderTint(slot, MeshColor).ToVector3();
+        if (obj.Shape == MeshShape.Sphere)
+        {
+            DrawIndexed(graphicsDevice, _litEffect, _sphereVertices, _sphereIndices, _spherePrimitives);
+        }
+        else
+        {
+            DrawIndexed(graphicsDevice, _litEffect, _cubeVertices, _cubeIndices, 12);
+        }
+    }
+
+    private void DrawSprite(
+        GraphicsDevice graphicsDevice,
+        SceneObject obj,
+        PreviewSlot slot,
+        Vector3 cameraPosition,
+        float pixelsPerUnit)
+    {
+        Vector3 scale = ObjectTransform.VisualScale(
+            obj,
+            slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
+            pixelsPerUnit);
+        _litEffect.World = ObjectTransform.WorldMatrix(obj, cameraPosition, scale);
+        _litEffect.LightingEnabled = false;
+
+        if (slot.Status == PreviewStatus.Ready && slot.Texture is Texture2D texture)
+        {
+            _litEffect.TextureEnabled = true;
+            _litEffect.Texture = texture;
+            _litEffect.DiffuseColor = Vector3.One;
+            DrawIndexed(graphicsDevice, _litEffect, _quadVertices, _quadIndices, 2);
+            _litEffect.Texture = null;
+            _litEffect.TextureEnabled = false;
+            _litEffect.LightingEnabled = true;
+            return;
+        }
+
+        _litEffect.TextureEnabled = false;
+        _litEffect.DiffuseColor = PlaceholderTint(slot, SpriteColor).ToVector3();
+        DrawIndexed(graphicsDevice, _litEffect, _quadVertices, _quadIndices, 2);
+        _litEffect.LightingEnabled = true;
+    }
+
+    private static Color PlaceholderTint(PreviewSlot slot, Color assignedEmpty) => slot.Status switch
+    {
+        PreviewStatus.Failed => MissingColor,
+        PreviewStatus.Pending => PendingColor,
+        _ => assignedEmpty
+    };
+
+    private void DrawSelection(
+        GraphicsDevice graphicsDevice,
+        SceneObject selected,
+        PreviewSlot slot,
+        Vector3 cameraPosition,
+        float pixelsPerUnit)
+    {
+        Vector3 scale = ObjectTransform.VisualScale(
+            selected,
+            slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
+            pixelsPerUnit);
+        Vector3[] corners = ObjectTransform.WorldCorners(selected, cameraPosition, scale, slot.LocalBounds);
         for (int i = 0; i < BoxEdges.Length; i++)
         {
             _selectionLines[i] = new VertexPositionColor(corners[BoxEdges[i]], SelectionColor);

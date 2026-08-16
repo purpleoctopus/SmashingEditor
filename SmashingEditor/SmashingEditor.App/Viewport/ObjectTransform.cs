@@ -13,10 +13,26 @@ public static class ObjectTransform
 
     public static Vector3Data FromXna(Vector3 value) => new(value.X, value.Y, value.Z);
 
-    public static Matrix WorldMatrix(SceneObject obj, Vector3 cameraPosition)
+    public static Vector3 VisualScale(SceneObject obj, Vector2? spritePixels, float pixelsPerUnit)
+    {
+        Vector3 scale = ToXna(obj.Transform.Scale);
+        if (obj.Kind != SceneObjectKind.Sprite
+            || spritePixels is not Vector2 pixels
+            || pixelsPerUnit <= 0f)
+        {
+            return scale;
+        }
+
+        return new Vector3(
+            scale.X * (pixels.X / pixelsPerUnit),
+            scale.Y * (pixels.Y / pixelsPerUnit),
+            scale.Z);
+    }
+
+    public static Matrix WorldMatrix(SceneObject obj, Vector3 cameraPosition, Vector3? visualScale = null)
     {
         Vector3 position = ToXna(obj.Transform.Position);
-        Vector3 scale = ToXna(obj.Transform.Scale);
+        Vector3 scale = visualScale ?? ToXna(obj.Transform.Scale);
 
         if (obj.Kind == SceneObjectKind.Sprite && obj.Render.Billboard)
         {
@@ -64,10 +80,14 @@ public static class ObjectTransform
         _ => new BoundingBox(-Vector3.One * 0.5f, Vector3.One * 0.5f)
     };
 
-    public static BoundingBox WorldBounds(SceneObject obj, Vector3 cameraPosition)
+    public static BoundingBox WorldBounds(
+        SceneObject obj,
+        Vector3 cameraPosition,
+        Vector3? visualScale = null,
+        BoundingBox? localBounds = null)
     {
-        Vector3[] corners = LocalBounds(obj.Kind).GetCorners();
-        Matrix world = WorldMatrix(obj, cameraPosition);
+        Vector3[] corners = (localBounds ?? LocalBounds(obj.Kind)).GetCorners();
+        Matrix world = WorldMatrix(obj, cameraPosition, visualScale);
         for (int i = 0; i < corners.Length; i++)
         {
             corners[i] = Vector3.Transform(corners[i], world);
@@ -76,10 +96,14 @@ public static class ObjectTransform
         return BoundingBox.CreateFromPoints(corners);
     }
 
-    public static Vector3[] WorldCorners(SceneObject obj, Vector3 cameraPosition)
+    public static Vector3[] WorldCorners(
+        SceneObject obj,
+        Vector3 cameraPosition,
+        Vector3? visualScale = null,
+        BoundingBox? localBounds = null)
     {
-        Vector3[] corners = LocalBounds(obj.Kind).GetCorners();
-        Matrix world = WorldMatrix(obj, cameraPosition);
+        Vector3[] corners = (localBounds ?? LocalBounds(obj.Kind)).GetCorners();
+        Matrix world = WorldMatrix(obj, cameraPosition, visualScale);
         for (int i = 0; i < corners.Length; i++)
         {
             corners[i] = Vector3.Transform(corners[i], world);

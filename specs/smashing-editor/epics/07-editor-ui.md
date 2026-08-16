@@ -33,7 +33,7 @@ This epic occupies the old E7 slot in the delivery order. AOT publishing moved t
 
 - [x] **Open…** — world file or `.csproj` (native file dialog; ImGui path prompt if no dialog tool). Unsaved Open/New offers Save / Discard / Cancel.
 - [x] **Save** / **Save All** — current world / every dirty world.
-- [x] **New…** — scaffold a world project (folder or `.csproj`).
+- [x] **New…** — scaffold a world project (folder or `.csproj`), including a default `editor.profile.json` and empty `assets/`.
 - [x] **New World** — in-memory extra world in the open project (`newworld`).
 - [x] **Save As…** / **Export JSON…** — same meaning as `saveas` / `export`.
 - [x] **Quit** — same as Esc.

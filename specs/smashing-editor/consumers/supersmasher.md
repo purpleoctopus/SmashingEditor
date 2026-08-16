@@ -71,7 +71,7 @@ The client shares the platform baseline: **`net10.0` + Native AOT**, per [aot-co
 - [ ] Empty `Asset` uses placeholder mesh/sprite matching editor visuals.
 - [ ] Mapping logic stays in Client, not in SmashingEditor and not in the World project.
 - [ ] `Asset` strings follow the content-relative naming convention in [../data-model.md](../data-model.md), so no translation table is needed.
-- [ ] Sprite sizing applies the **same rule** the editor uses (decided in E8-T01) — a mismatch misplaces every sprite.
+- [ ] Sprite sizing applies the **same rule** as the editor: world size `(textureWidth / pixelsPerUnit) * scale.X` by `(textureHeight / pixelsPerUnit) * scale.Y` ([data-model.md](../data-model.md#sprite-sizing)). Default `pixelsPerUnit` is 100. A mismatch misscales every sprite.
 
 ---
 

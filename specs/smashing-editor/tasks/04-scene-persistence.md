@@ -199,7 +199,7 @@ Add an explicit export command writing `.scene.json` through Core's existing ser
 
 **Story:** E4-US3 · **Depends on:** E4-T11 · **Size:** M
 
-`new` / `saveas` against a folder or `.csproj` writes an SDK-style class library by hand: `{Name}.csproj`, `WorldTypes.cs` if missing, and a first world file. Do not call `dotnet new`, MSBuild, or `dotnet sln add`. The csproj is self-contained (`net10.0`) so dropping the folder into a game repo is enough.
+`new` / `saveas` against a folder or `.csproj` writes an SDK-style class library by hand: `{Name}.csproj`, `WorldTypes.cs` if missing, and a first world file. Do not call `dotnet new`, MSBuild, or `dotnet sln add`. The csproj is self-contained (`net10.0`) so dropping the folder into a game repo is enough. Default `editor.profile.json` + empty `assets/` are written by the App (E8-T17), not by WorldCode.
 
 **Done when**
 - [x] Generated folder compiles with `dotnet build` on the csproj alone.

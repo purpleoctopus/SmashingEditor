@@ -53,7 +53,7 @@ Roslyn is confined to `SmashingEditor.WorldCode`. `SmashingEditor.Core` keeps ze
 **Acceptance criteria**
 
 - [x] New world prompts for a target folder (or `.csproj` path) and namespace.
-- [x] Editor writes a self-contained SDK-style `.csproj`, `WorldTypes.cs` if absent, and a first world file.
+- [x] Editor writes a self-contained SDK-style `.csproj`, `WorldTypes.cs` if absent, a first world file, a default `editor.profile.json`, and an empty `assets/` folder (profile details in [E8-US1](./08-asset-preview.md)).
 - [x] The types file is never overwritten if it already exists.
 - [x] A second world can be added to an already-open project (`newworld`); the `.cs` file and csproj Scene entry are written on save, not when the world is created.
 - [x] Scaffolding does not invoke `dotnet new`, MSBuild, or `dotnet sln add`.

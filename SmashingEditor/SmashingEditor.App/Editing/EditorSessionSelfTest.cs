@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using SmashingEditor.Assets;
 using SmashingEditor.Core.Scenes;
 using SmashingEditor.WorldCode;
 
@@ -24,14 +25,20 @@ internal static class EditorSessionSelfTest
         try
         {
             string projectDir = Path.Combine(tempDir, "Fresh.World");
-            WorldOpenResult opened = WorldPersistence.CreateProject(projectDir, "Fresh.World");
             EditorSceneState scene = EditorSceneState.CreateUntitled();
-            scene.LoadOpen(opened);
-
-            string drafted = WorldFileCommands.Execute(["newworld", "Arena"], scene);
+            string created = WorldFileCommands.Execute(["new", projectDir, "Fresh.World"], scene);
             string arenaPath = Path.Combine(projectDir, "Arena.cs");
             string worldPath = Path.Combine(projectDir, WorldScaffolder.DefaultWorldFileName);
-            string csprojPath = opened.Project!.ProjectPath;
+            string csprojPath = scene.Project!.ProjectPath;
+            string profilePath = Path.Combine(projectDir, ProjectProfile.FileName);
+
+            Check(created.Contains("created", StringComparison.Ordinal), $"new project ({created})");
+            Check(File.Exists(profilePath), "new project writes editor.profile.json");
+            Check(
+                Directory.Exists(Path.Combine(projectDir, ProjectProfile.DefaultAssetRoot)),
+                "new project creates assets/");
+
+            string drafted = WorldFileCommands.Execute(["newworld", "Arena"], scene);
 
             Check(drafted.Contains("drafted", StringComparison.Ordinal), $"newworld drafts ({drafted})");
             Check(!File.Exists(arenaPath), "newworld does not write a .cs file");
@@ -56,6 +63,7 @@ internal static class EditorSessionSelfTest
             scene.Place(SceneObjectKind.Sprite, new Vector3Data(0f, 0f, 2f));
             WorldFileCommands.Save(scene);
             Check(File.Exists(worldPath), "save writes the current world");
+            Check(File.Exists(profilePath), "save does not remove the scaffolded profile");
             Check(!File.Exists(arenaPath), "save does not write other worlds");
             Check(scene.IsWorldDirty(arenaPath), "unsaved draft stays dirty after save");
             Check(!scene.IsDirty, "current world is clean after save");
@@ -88,6 +96,8 @@ internal static class EditorSessionSelfTest
 
             TestUndo(scene, Check);
             TestSphereRoundTrip(scene, arenaPath, Check);
+            TestPreviewDoesNotAffectSave(scene, projectDir, Check);
+            TestSpriteSizing(Check);
 
             ManifestSession manifest = new();
             EditorSettings settings = new();
@@ -170,7 +180,7 @@ internal static class EditorSessionSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: in-memory worlds, save, saveall, manifest, settings, selection bounds, undo.");
+            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation.");
             return 0;
         }
 
@@ -203,6 +213,39 @@ internal static class EditorSessionSelfTest
         check(
             !File.ReadAllText(arenaPath).Contains("WorldMeshShape.Cube", StringComparison.Ordinal),
             "default cube is not written to the world file");
+    }
+
+    private static void TestPreviewDoesNotAffectSave(EditorSceneState scene, string projectDir, Action<bool, string> check)
+    {
+        string assets = Path.Combine(projectDir, "assets", "props");
+        Directory.CreateDirectory(assets);
+        GltfSampleWriter.WriteCubeGlbFile(Path.Combine(assets, "crate.glb"));
+        File.WriteAllText(
+            Path.Combine(projectDir, ProjectProfile.FileName),
+            """{"assetRoot":"assets","modelExtensions":[".glb"]}""");
+        WorldFileCommands.Execute(["world", "World"], scene);
+        scene.Place(SceneObjectKind.Mesh, new Vector3Data(0f, 0f, 0f));
+        scene.TrySetSelectedAsset("props/crate");
+        WorldFileCommands.Save(scene);
+        string withAssets = File.ReadAllText(scene.FilePath!);
+        string hidden = assets + ".hidden";
+        Directory.Move(assets, hidden);
+        WorldFileCommands.Save(scene);
+        string withoutAssets = File.ReadAllText(scene.FilePath!);
+        Directory.Move(hidden, assets);
+        check(withAssets == withoutAssets, "save is byte-identical when the asset root is missing");
+    }
+
+    private static void TestSpriteSizing(Action<bool, string> check)
+    {
+        SceneObject sprite = SceneObject.CreateSprite("poster", Vector3Data.Zero);
+        Vector3 sized = ObjectTransform.VisualScale(sprite, new Vector2(200f, 100f), 100f);
+        check(sized.X == 2f && sized.Y == 1f, "200x100 at ppu 100 is 2x1 world units");
+        sprite.Transform.Scale = new Vector3Data(0.5f, 1f, 1f);
+        Vector3 half = ObjectTransform.VisualScale(sprite, new Vector2(200f, 100f), 100f);
+        check(half.X == 1f && half.Y == 1f, "scale multiplies pixel size");
+        Vector3 placeholder = ObjectTransform.VisualScale(sprite, null, 100f);
+        check(placeholder.X == 0.5f && placeholder.Y == 1f, "missing texture uses authored scale only");
     }
 
     private static void TestSelectionBounds(Action<bool, string> check)

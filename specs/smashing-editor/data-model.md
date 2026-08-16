@@ -56,7 +56,7 @@ Sprites default to `render.billboard: true`. That is a Y-axis (cylindrical) bill
 
 `settings.groundY` is the placement plane. Objects sitting on the floor use `position.y == groundY`. To avoid z-fighting with the ground or overlapping quads, floating decals commonly sit at `groundY + 0.01` or `groundY + 0.1`.
 
-Sprite sizing is owned by E8-T01; see [Sprite sizing](#sprite-sizing) below. Do not invent a second rule here.
+Sprite world size is texture pixels divided by `pixelsPerUnit`, then multiplied by `transform.scale` — see [Sprite sizing](#sprite-sizing). The editor and every consumer must use that one rule.
 
 ## Scene object
 
@@ -109,7 +109,20 @@ Empty `asset` → editor and consumers use built-in placeholders (until real ass
 
 ### Sprite sizing
 
-**Undecided — owned by E8-T01.** Whether a sprite's on-screen size comes from `transform.scale` or from its texture's pixel dimensions at a pixels-per-unit ratio must be settled here before real sprite preview is built, and **every consumer must apply the same rule**. A mismatch between editor and game silently misplaces or misscales every sprite in every world.
+A sprite's world-space size is:
+
+```
+width  = (textureWidth  / pixelsPerUnit) * scale.X
+height = (textureHeight / pixelsPerUnit) * scale.Y
+```
+
+The quad sits on `y = 0`, is centered on X, and extends along +Y. `scale.Z` does not affect sprites. `pixelsPerUnit` comes from the project profile (default **100**).
+
+**Worked example.** A 200×100 PNG at `pixelsPerUnit` 100 and scale `(1, 1, 1)` occupies **2 × 1** world units — the art's aspect ratio is preserved. Scale `(0.5, 1, 1)` occupies 1 × 1. A 100×100 PNG at the same PPU occupies 1 × 1 at scale 1, matching the placeholder quad.
+
+An unassigned or missing texture keeps the 1×1 placeholder quad scaled only by `transform.scale`, so layout stays editable without a profile.
+
+Consumers that draw `Content.Load<Texture2D>(asset)` must apply this same formula. A different rule silently misscales every sprite in every world. SuperSmasher's obligation is recorded in [consumers/supersmasher.md](./consumers/supersmasher.md).
 
 ### `tags`
 

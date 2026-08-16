@@ -1,5 +1,30 @@
 using SmashingEditor.App;
+using SmashingEditor.Assets;
 using SmashingEditor.WorldCode;
+
+if (args is ["--write-samples"])
+{
+    string world = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "samples", "world"));
+    if (!Directory.Exists(world))
+    {
+        world = Path.GetFullPath("samples/world");
+    }
+
+    string assets = Path.Combine(world, "assets");
+    PngSampleWriter.WriteRgba(
+        Path.Combine(assets, "decals", "poster.png"),
+        200,
+        100,
+        (x, y) =>
+        {
+            bool edge = x < 8 || x >= 192 || y < 8 || y >= 92;
+            return edge ? ((byte)40, (byte)80, (byte)160, (byte)128) : ((byte)72, (byte)160, (byte)220, (byte)255);
+        });
+    GltfSampleWriter.WriteCubeGlbFile(Path.Combine(assets, "props", "crate.glb"));
+    GltfSampleWriter.WriteCubeGltf(Path.Combine(assets, "props"), "crate");
+    Console.WriteLine("wrote sample assets under " + assets);
+    return;
+}
 
 if (args is ["--world-selftest"] or ["--world-selftest", _])
 {
@@ -16,6 +41,12 @@ if (args is ["--world-selftest"] or ["--world-selftest", _])
     if (world != 0)
     {
         Environment.Exit(world);
+    }
+
+    int assets = SmashingEditor.Assets.AssetSelfTest.Run();
+    if (assets != 0)
+    {
+        Environment.Exit(assets);
     }
 
     Environment.Exit(EditorSessionSelfTest.Run());

@@ -62,3 +62,5 @@
 ## Definition of done (epic)
 
 2.5D-oriented metadata lives in generic JSON; editor preview matches documented rules; no SuperSmasher-specific code.
+
+Sprite world size is **not** defined here. It is the single rule in [data-model.md — Sprite sizing](../data-model.md#sprite-sizing) (E8-T01): pixels ÷ `pixelsPerUnit`, then `transform.scale`.

@@ -177,7 +177,7 @@ Packages that **games or Core** consume must still be AOT-safe. Packages confine
 | `System.Text.Json` | Supported | Source generation required in Core (and still used in App prefs) |
 | `ImGui.NET` (E6) | **Adopted in App only** | Native cimgui per RID is acceptable because the editor is JIT. Renderer is the ImGui.NET XNA/MonoGame sample (`ImGuiRenderer` + `DrawVertDeclaration`). Not referenced from Core |
 | File dialogs (E7) | **Verified in App** | Child-process zenity / kdialog / Windows Forms. ImGui path prompt if no dialog tool is present |
-| glTF loader (E8) | **Verify — spike required (E8-T05)** | **Game** loaders must be managed-only. **Editor** preview may use native libraries. Core JSON must not use reflection-based `System.Text.Json` overloads |
+| glTF loader (E8) | **Adopted: hand-written reader in Assets** | Positions, indices, normals, UVs, one base-color image. SharpGLTF rejected (AOT extras). MGCB 3.8.5.1 builds `.glb`. See [spikes/gltf-loader.md](./spikes/gltf-loader.md) |
 
 Packages that emit IL trim/AOT warnings are rejected from **Core and games** unless the warnings can be resolved locally. App is exempt.
 

@@ -19,11 +19,13 @@ Assets are loaded from **source files** (PNG, glTF, OBJ), not from built `.xnb`,
 
 **Acceptance criteria**
 
-- [ ] Optional profile file beside the world file, committed with the game and not compiled into it.
-- [ ] Every field optional; a missing profile falls back to placeholders and says so.
-- [ ] Paths resolve relative to the profile, so it works on any machine and in CI.
-- [ ] Read through the source-generated JSON context; no reflection-based deserialization.
-- [ ] Asset resolution cannot read outside the configured asset root.
+- [x] Optional profile file beside the world file, committed with the game and not compiled into it.
+- [x] **File → New** and **Save As** (new project folder) write a default `editor.profile.json` (`assetRoot`: `assets/`) and create an empty `assets/` folder. They never overwrite an existing profile.
+- [x] **File → Save** never creates or rewrites the profile — only `Settings` and `Objects` in the world file.
+- [x] Every field optional; a missing profile on an existing project falls back to placeholders and says so.
+- [x] Paths resolve relative to the profile, so it works on any machine and in CI.
+- [x] Read through the source-generated JSON context; no reflection-based deserialization.
+- [x] Asset resolution cannot read outside the configured asset root.
 
 ---
 
@@ -35,11 +37,11 @@ Assets are loaded from **source files** (PNG, glTF, OBJ), not from built `.xnb`,
 
 **Acceptance criteria**
 
-- [ ] PNG and JPEG load via `Texture2D.FromStream` — no MGCB dependency, no built game.
-- [ ] Verified in an **AOT-published** binary, not only under `dotnet run`.
-- [ ] Alpha is premultiplied to match the pipeline default, so transparent edges look the same in editor and game.
-- [ ] Sizing follows the single documented rule from E8-T01, applied identically by consumers.
-- [ ] An unresolvable asset falls back to a placeholder quad and is reported once.
+- [x] PNG and JPEG load via `Texture2D.FromStream` — no MGCB dependency, no built game.
+- [x] Verified in an **AOT-published** binary, not only under `dotnet run`.
+- [x] Alpha is premultiplied to match the pipeline default, so transparent edges look the same in editor and game.
+- [x] Sizing follows the single documented rule from E8-T01, applied identically by consumers.
+- [x] An unresolvable asset falls back to a placeholder quad and is reported once.
 
 ---
 
@@ -51,12 +53,12 @@ Assets are loaded from **source files** (PNG, glTF, OBJ), not from built `.xnb`,
 
 **Acceptance criteria**
 
-- [ ] Models are glTF 2.0 / GLB; the loader choice is settled by the E8-T05 spike before implementation.
-- [ ] MGCB verified to build the same format, so the game can load what the editor previews.
-- [ ] Geometry renders with `BasicEffect`: positions, indices, normals, and diffuse texture.
-- [ ] Meshes shared between objects with the same asset use one set of buffers.
-- [ ] Malformed, oversized, or unsupported files fall back to the placeholder cube with a reason.
-- [ ] Materials, animation, and skinning are explicitly out of scope.
+- [x] Models are glTF 2.0 / GLB; the loader choice is settled by the E8-T05 spike before implementation.
+- [x] MGCB verified to build the same format, so the game can load what the editor previews.
+- [x] Geometry renders with `BasicEffect`: positions, indices, normals, and diffuse texture.
+- [x] Meshes shared between objects with the same asset use one set of buffers.
+- [x] Malformed, oversized, or unsupported files fall back to the placeholder cube with a reason.
+- [x] Materials, animation, and skinning are explicitly out of scope.
 
 ---
 
@@ -68,10 +70,10 @@ Assets are loaded from **source files** (PNG, glTF, OBJ), not from built `.xnb`,
 
 **Acceptance criteria**
 
-- [ ] Loading happens off the update path; objects show placeholders until ready.
-- [ ] Assets cached by resolved path and shared across objects.
-- [ ] Cache disposed on world close, with a documented size cap and eviction rule.
-- [ ] Opening and closing worlds repeatedly does not grow memory without bound.
+- [x] Loading happens off the update path; objects show placeholders until ready.
+- [x] Assets cached by resolved path and shared across objects.
+- [x] Cache disposed on world close, with a documented size cap and eviction rule.
+- [x] Opening and closing worlds repeatedly does not grow memory without bound.
 
 ---
 
@@ -83,9 +85,9 @@ Assets are loaded from **source files** (PNG, glTF, OBJ), not from built `.xnb`,
 
 **Acceptance criteria**
 
-- [ ] Saving with all assets missing produces a byte-identical file to saving with them present.
-- [ ] No preview type is reachable from the save path.
-- [ ] Every failure is reported once per asset, not per frame.
+- [x] Saving with all assets missing produces a byte-identical file to saving with them present.
+- [x] No preview type is reachable from the save path.
+- [x] Every failure is reported once per asset, not per frame.
 
 ---
 
@@ -99,14 +101,14 @@ Assets are loaded from **source files** (PNG, glTF, OBJ), not from built `.xnb`,
 
 **Acceptance criteria**
 
-- [ ] Command sets and clears `asset` on the selection; the value is stored verbatim.
-- [ ] Setting a resolvable name previews it immediately; an unresolvable one shows the placeholder and says why.
-- [ ] Objects with an assigned asset are visually distinguishable from unassigned ones at working zoom.
-- [ ] Value persists through save and reopen.
+- [x] Command sets and clears `asset` on the selection; the value is stored verbatim.
+- [x] Setting a resolvable name previews it immediately; an unresolvable one shows the placeholder and says why.
+- [x] Objects with an assigned asset are visually distinguishable from unassigned ones at working zoom.
+- [x] Value persists through save and reopen.
 
 ---
 
-### E8-US6 — Built-content preview (Could, decision pending)
+### E8-US6 — Built-content preview (Could, **cancelled**)
 
 **As a** level designer  
 **I want** to optionally preview the `.xnb` my game actually loads  
@@ -114,11 +116,13 @@ Assets are loaded from **source files** (PNG, glTF, OBJ), not from built `.xnb`,
 
 **Acceptance criteria**
 
-- [ ] Decide whether this mode earns its constraints; record the outcome — including a decision not to build it — in [../asset-preview.md](../asset-preview.md).
+- [x] Decide whether this mode earns its constraints; record the outcome — including a decision not to build it — in [../asset-preview.md](../asset-preview.md).
 - [ ] Readers for `Texture2D`, `SpriteFont`, and `Model` registered at editor compile time.
 - [ ] Content built by a mismatched MonoGame version is refused with a specific message.
 - [ ] Source-asset preview remains the default; this is a toggle, not a replacement.
 
+**Cancelled** with E8-T14. Source preview is the only path.
+
 ## Definition of done (epic)
 
-Opening a game's world file shows its real sprites and models, with placeholders only where an asset is genuinely missing or unsupported. The editor still references no game assembly, compiles nothing, works with no profile present, and publishes AOT-clean apart from the documented MonoGame `IL2104`.
+Opening a game's world file shows its real sprites and models, with placeholders only where an asset is genuinely missing or unsupported. The editor still references no game assembly, compiles nothing, and works with no profile present (existing games). A **new** world project gets a default profile so dropping a PNG into `assets/` is enough to preview. `SmashingEditor.Assets` stays AOT-compatible; the editor executable is JIT.
