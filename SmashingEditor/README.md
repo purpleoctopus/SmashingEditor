@@ -66,7 +66,7 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 
 | Input | Action |
 |-------|--------|
-| File | Open, Save, Save All, Save As, New, New World, Export JSON, Quit. Unsaved Open/New offers Save / Discard / Cancel |
+| File | Open, Save, Save All, Save As, New, New World, Export JSON, Quit. Save on an untitled session picks a project folder. Unsaved Open/New offers Save / Discard / Cancel |
 | Edit | Undo, Redo, Delete |
 | Object | Add Primitive (Cube / Sphere), Add Sprite. Import Mesh is stubbed until E9 |
 | View | Free camera / scene preset, capture or replace camera preset, ground Y |
@@ -78,7 +78,7 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 | `Tab` / `Shift+Tab` | Cycle selection forward / back |
 | Arrow keys | Nudge selection on world X/Z; `Shift` for 0.1 steps |
 | `Ctrl+Up` / `Ctrl+Down` | Nudge selection on Y |
-| `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` / `Ctrl+N` / `Ctrl+E` | open / save / saveall / new / export |
+| `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` / `Ctrl+N` / `Ctrl+E` | open / save (Save As if untitled) / saveall / new / export |
 | `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` | undo / redo |
 | `[` / `]` | Previous / next world in the open project |
 | `V` | Toggle free orbit and the scene camera preset |

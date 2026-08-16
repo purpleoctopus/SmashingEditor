@@ -22,6 +22,7 @@ internal sealed class EditorMenuBar
     private bool _editingSpeed;
     private Task<NativeDialogPick>? _dialog;
     private Action<NativeDialogPick>? _onDialog;
+    private Action? _afterSaveAs;
 
     public float Height { get; private set; }
 
@@ -51,11 +52,9 @@ internal sealed class EditorMenuBar
 
     public void RequestExport() => ExportJson();
 
-    public void RequestSave() =>
-        Status.Message = WorldFileCommands.Save(Scene);
+    public void RequestSave() => SaveOrPrompt();
 
-    public void RequestSaveAll() =>
-        Status.Message = WorldFileCommands.SaveAll(Scene);
+    public void RequestSaveAll() => SaveOrPrompt(all: true);
 
     private EditorSceneState Scene { get; set; } = null!;
 
@@ -132,12 +131,12 @@ internal sealed class EditorMenuBar
 
         if (ImGui.MenuItem("Save", "Ctrl+S"))
         {
-            Status.Message = WorldFileCommands.Save(Scene);
+            RequestSave();
         }
 
         if (ImGui.MenuItem("Save All", "Ctrl+Shift+S"))
         {
-            Status.Message = WorldFileCommands.SaveAll(Scene);
+            RequestSaveAll();
         }
 
         if (ImGui.MenuItem("Save As..."))
@@ -383,12 +382,18 @@ internal sealed class EditorMenuBar
         ImGui.TextUnformatted("Save all dirty worlds, discard changes, or cancel?");
         if (ImGui.Button("Save"))
         {
-            Status.Message = WorldFileCommands.SaveAll(Scene);
-            if (!Scene.HasUnsavedChanges)
+            ImGui.CloseCurrentPopup();
+            SaveOrPrompt(all: true, afterSaved: () =>
             {
-                ImGui.CloseCurrentPopup();
-                ContinuePending(force: false);
-            }
+                if (!Scene.HasUnsavedChanges)
+                {
+                    ContinuePending(force: false);
+                }
+                else
+                {
+                    _openUnsavedPopup = true;
+                }
+            });
         }
 
         ImGui.SameLine();
@@ -434,6 +439,11 @@ internal sealed class EditorMenuBar
         ImGui.SameLine();
         if (ImGui.Button("Cancel"))
         {
+            if (_pathKind == PathPromptKind.SaveAs)
+            {
+                CancelSaveAs();
+            }
+
             ImGui.CloseCurrentPopup();
         }
 
@@ -516,8 +526,21 @@ internal sealed class EditorMenuBar
             });
     }
 
-    private void SaveAs()
+    private void SaveOrPrompt(bool all = false, Action? afterSaved = null)
     {
+        if (WorldFileCommands.NeedsProjectFolder(Scene))
+        {
+            SaveAs(afterSaved);
+            return;
+        }
+
+        Status.Message = all ? WorldFileCommands.SaveAll(Scene) : WorldFileCommands.Save(Scene);
+        afterSaved?.Invoke();
+    }
+
+    private void SaveAs(Action? afterSaved = null)
+    {
+        _afterSaveAs = afterSaved;
         BeginDialog(
             NativePathDialog.PickFolderAsync("Save as project folder", Settings.LastOpenedFolder),
             pick =>
@@ -525,14 +548,34 @@ internal sealed class EditorMenuBar
                 if (pick.Result == NativeDialogResult.Picked)
                 {
                     Status.Message = WorldFileCommands.Execute(["saveas", pick.Path], Scene);
+                    FinishSaveAs();
                     return;
                 }
 
                 if (pick.Result == NativeDialogResult.Unavailable)
                 {
                     PromptPath(PathPromptKind.SaveAs, force: false);
+                    return;
                 }
+
+                CancelSaveAs();
             });
+    }
+
+    private void FinishSaveAs()
+    {
+        Action? after = _afterSaveAs;
+        _afterSaveAs = null;
+        after?.Invoke();
+    }
+
+    private void CancelSaveAs()
+    {
+        _afterSaveAs = null;
+        if (_pending != PendingFileAction.None)
+        {
+            _openUnsavedPopup = true;
+        }
     }
 
     private void ExportJson()
@@ -661,6 +704,11 @@ internal sealed class EditorMenuBar
             PathPromptKind.Manifest => Manifest.Load(path),
             _ => Status.Message
         };
+
+        if (_pathKind == PathPromptKind.SaveAs)
+        {
+            FinishSaveAs();
+        }
     }
 
     private static string PathPromptLabel(PathPromptKind kind) => kind switch

@@ -26,7 +26,9 @@ internal static class EditorSessionSelfTest
         {
             string projectDir = Path.Combine(tempDir, "Fresh.World");
             EditorSceneState scene = EditorSceneState.CreateUntitled();
+            Check(WorldFileCommands.NeedsProjectFolder(scene), "untitled save needs a project folder");
             string created = WorldFileCommands.Execute(["new", projectDir, "Fresh.World"], scene);
+            Check(!WorldFileCommands.NeedsProjectFolder(scene), "open project save writes in place");
             string arenaPath = Path.Combine(projectDir, "Arena.cs");
             string worldPath = Path.Combine(projectDir, WorldScaffolder.DefaultWorldFileName);
             string csprojPath = scene.Project!.ProjectPath;

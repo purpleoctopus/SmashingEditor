@@ -36,7 +36,7 @@ Roslyn is confined to `SmashingEditor.WorldCode`. `SmashingEditor.Core` keeps ze
 
 **Acceptance criteria**
 
-- [x] Save (e.g. `Ctrl+S`) rewrites only the `Settings` and `Objects` members.
+- [x] Save (e.g. `Ctrl+S`) rewrites only the `Settings` and `Objects` members. An untitled session with no file yet uses the Save As folder picker and creates a project.
 - [x] Everything else in the file is byte-identical afterwards, including usings, other members, and comments.
 - [x] Unchanged entries are not re-serialized; new entries match sibling indentation.
 - [x] Write is atomic (temp file, then move) — a crash mid-save cannot truncate the author's source file.

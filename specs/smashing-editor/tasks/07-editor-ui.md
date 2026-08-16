@@ -22,7 +22,7 @@ Draw `ImGui.BeginMainMenuBar()` every frame with File, Edit, Object, View, and S
 
 **Story:** E7-US2 · **Depends on:** E7-T01, E4-T12 · **Size:** M
 
-Wire **Open…**, **Save**, **Save All**, **New…**, **New World**, **Save As…**, **Export JSON…**, **Quit** to `WorldFileCommands` / `EditorGame.Exit`. Show native OS file/folder dialogs for path-picking items (editor is JIT). If a dialog cannot run, fall back to an ImGui path prompt. Unsaved Open/New uses Save / Discard / Cancel.
+Wire **Open…**, **Save**, **Save All**, **New…**, **New World**, **Save As…**, **Export JSON…**, **Quit** to `WorldFileCommands` / `EditorGame.Exit`. Show native OS file/folder dialogs for path-picking items (editor is JIT). If a dialog cannot run, fall back to an ImGui path prompt. Unsaved Open/New uses Save / Discard / Cancel. **Save** / **Ctrl+S** on an untitled session is **Save As** (pick a project folder).
 
 **Done when**
 - [x] Every File item has the same effect as the matching command/shortcut, including unsaved-change guards.

@@ -29,9 +29,12 @@ internal static class WorldFileCommands
                || name.Equals("export", StringComparison.OrdinalIgnoreCase);
     }
 
+    public static bool NeedsProjectFolder(EditorSceneState scene) =>
+        scene.FilePath is null || scene.SourceText is null || scene.Layout is null;
+
     public static string Save(EditorSceneState scene) => Guard(() =>
     {
-        if (scene.FilePath is null || scene.SourceText is null || scene.Layout is null)
+        if (NeedsProjectFolder(scene))
         {
             return "no world file open; use saveas <folder>";
         }
