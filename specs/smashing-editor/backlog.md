@@ -29,12 +29,11 @@ Promoted to [Epic E8](./epics/08-asset-preview.md) — the profile carries asset
 
 ## Assets
 
-Preview and import are now [E8](./epics/08-asset-preview.md) and [E9](./epics/09-asset-import.md). Lighting and custom effects preview is [E10](./epics/10-lighting-and-effects-preview.md) (after-MVP). Still backlog:
+Preview and import are now [E8](./epics/08-asset-preview.md) and [E9](./epics/09-asset-import.md). The Assets panel is [E10](./epics/10-asset-browser.md). Lighting and custom effects preview is [E11](./epics/11-lighting-and-effects-preview.md) (after-MVP). Still backlog:
 
-- Asset browser panel with thumbnails from an asset-root scan, superseding the E6-US2 manifest
-- Drag-from-browser into the viewport
+- Thumbnails in the asset browser, and drag-from-browser into the viewport
 - Hot reload: re-resolve a preview when its file changes on disk
-- Animation, skinning, and morph-target preview (still out of E8 and E10)
+- Animation, skinning, and morph-target preview (still out of E8 and E11)
 - Removing or renaming a `Content.mgcb` entry, not just appending one
 
 ## Quality

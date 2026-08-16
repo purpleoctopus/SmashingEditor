@@ -32,11 +32,13 @@ SmashingEditor/
 │   ├── GltfModelLoader.cs          # Minimal glTF 2.0 / GLB reader
 │   ├── ContentProjectFile.cs       # Content.mgcb read/append (E9)
 │   ├── AssetStager.cs              # Copy-or-reuse under assetRoot
+│   ├── AssetBrowser.cs             # List/create under assetRoot (E10)
 │   └── SmashingEditor.Assets.csproj
 └── SmashingEditor.App/             # net10.0 MonoGame DesktopGL WinExe, JIT (no PublishAot)
     ├── EditorGame.cs
     ├── Viewport/                   # Camera, grid, picking
     ├── Editing/                    # Selection, persistence, in-memory scene
+    ├── Ui/                         # Menu bar, inspector, Assets panel, docking
     ├── Content/                    # Editor-only visuals (grid, placeholders)
     └── SmashingEditor.App.csproj
 ```
@@ -115,7 +117,7 @@ Because both map to `SceneData`, scene editing and rendering never know which fo
 |---------|--------|-----------|
 | Runtime | .NET 10; **editor JIT**, Core + games Native AOT | Tooling can use native UI libs; players still get a native game |
 | MonoGame backend | DesktopGL | Matches the game; WindowsDX is still banned for AOT consumers |
-| UI | ImGui menu bar + inspector | File / Edit / Object / View / Settings ([E7](./epics/07-editor-ui.md)); no command overlay |
+| UI | ImGui menu bar + dockable Inspector / Assets | File / Edit / Object / View / Settings ([E7](./epics/07-editor-ui.md)); folder browser and docking ([E10](./epics/10-asset-browser.md)); no command overlay |
 | World storage | C# source, edited via Roslyn syntax APIs | Compile-checked world data; consumers reference nothing ([spike](./spikes/roslyn-aot.md)) |
 | Asset preview | Source assets, not built `.xnb` | Works on a fresh clone, no MonoGame version coupling, avoids the AOT content-reader problem ([design](./asset-preview.md)) |
 | Content registration | Text append to `Content.mgcb` | No MSBuild or MGCB API needed; same preserve-and-verify discipline as world files |

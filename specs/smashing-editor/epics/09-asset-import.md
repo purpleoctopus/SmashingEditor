@@ -36,7 +36,7 @@ Registration is **opt-in per project**: a game that does not use MGCB skips it a
 **Acceptance criteria**
 
 - [x] A file already under `assetRoot` is registered in place, never duplicated.
-- [x] A file from elsewhere is copied into a subfolder the author chooses.
+- [x] A file from elsewhere is copied into `assetRoot` (E10: no destination prompt).
 - [x] An existing file at the destination is never overwritten silently.
 - [x] Sibling files a model needs (`.bin`, textures referenced by an OBJ/MTL or glTF) are copied alongside it, or the author is told what is missing.
 

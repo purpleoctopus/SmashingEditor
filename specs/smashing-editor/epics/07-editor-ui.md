@@ -5,7 +5,7 @@
 **Outcome:** A top-of-viewport menu bar (File / Edit / Object / View / Settings) is the primary UI. There is no command overlay.  
 **Tasks:** [../tasks/07-editor-ui.md](../tasks/07-editor-ui.md)
 
-This epic occupies the old E7 slot in the delivery order. AOT publishing moved to [E11](./11-aot-publishing.md) so E8/E9 task IDs stay stable. Lighting & effects preview is [E10](./10-lighting-and-effects-preview.md).
+This epic occupies the old E7 slot in the delivery order. AOT publishing moved to [E12](./12-aot-publishing.md) so E8/E9 task IDs stay stable. Asset browser is [E10](./10-asset-browser.md). Lighting & effects preview is [E11](./11-lighting-and-effects-preview.md).
 
 ## User stories
 

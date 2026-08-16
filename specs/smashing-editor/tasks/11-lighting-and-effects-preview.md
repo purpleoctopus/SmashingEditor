@@ -1,14 +1,14 @@
-# Tasks — E10: Lighting & effects preview
+# Tasks — E11: Lighting & effects preview
 
-Epic: [../epics/10-lighting-and-effects-preview.md](../epics/10-lighting-and-effects-preview.md) · Design: [../lighting-and-effects-preview.md](../lighting-and-effects-preview.md)
+Epic: [../epics/11-lighting-and-effects-preview.md](../epics/11-lighting-and-effects-preview.md) · Design: [../lighting-and-effects-preview.md](../lighting-and-effects-preview.md)
 
 ## Status: specced (after-MVP)
 
-Not scheduled. Do not start until E9 import is in use and E8 fallback behaviour is still the default. **E10-T01 is the gate** — lights in the world file vs view-only changes the rest of the work.
+Not scheduled. Do not start until E9 import is in use and E8 fallback behaviour is still the default. **E11-T01 is the gate** — lights in the world file vs view-only changes the rest of the work.
 
-### E10-T01 — Decide authored vs view-only lights
+### E11-T01 — Decide authored vs view-only lights
 
-**Story:** E10-US2 · **Depends on:** E8-T07 · **Size:** ?
+**Story:** E11-US2 · **Depends on:** E8-T07 · **Size:** ?
 
 Record the decision in [../lighting-and-effects-preview.md](../lighting-and-effects-preview.md). Default assumption until then: view-only.
 
@@ -18,9 +18,9 @@ Record the decision in [../lighting-and-effects-preview.md](../lighting-and-effe
 
 ---
 
-### E10-T02 — Preview light types
+### E11-T02 — Preview light types
 
-**Story:** E10-US1 · **Depends on:** E10-T01 · **Size:** L
+**Story:** E11-US1 · **Depends on:** E11-T01 · **Size:** L
 
 Replace the single fixed `BasicEffect` rig with directional, point, and spot. Keep the current look as the zero-config default.
 
@@ -30,9 +30,9 @@ Replace the single fixed `BasicEffect` rig with directional, point, and spot. Ke
 
 ---
 
-### E10-T03 — Light controls in the UI
+### E11-T03 — Light controls in the UI
 
-**Story:** E10-US1 · **Depends on:** E10-T02, E7-T01 · **Size:** M
+**Story:** E11-US1 · **Depends on:** E11-T02, E7-T01 · **Size:** M
 
 View or Settings (and inspector if lights are objects/settings). Session-only unless T01 chose authored.
 
@@ -42,9 +42,9 @@ View or Settings (and inspector if lights are objects/settings). Session-only un
 
 ---
 
-### E10-T04 — Load an effect by profile path
+### E11-T04 — Load an effect by profile path
 
-**Story:** E10-US3 · **Depends on:** E8-T03 · **Size:** L
+**Story:** E11-US3 · **Depends on:** E8-T03 · **Size:** L
 
 Resolve and load a DesktopGL effect from a file under the profile. No game `ContentManager`, no assembly load.
 
@@ -54,9 +54,9 @@ Resolve and load a DesktopGL effect from a file under the profile. No game `Cont
 
 ---
 
-### E10-T05 — Extra maps as parameters
+### E11-T05 — Extra maps as parameters
 
-**Story:** E10-US4 · **Depends on:** E10-T04, E8-T06 · **Size:** M
+**Story:** E11-US4 · **Depends on:** E11-T04, E8-T06 · **Size:** M
 
 Bind mask (and similar) textures from `assetRoot` using a documented parameter convention or sidecar.
 
@@ -66,9 +66,9 @@ Bind mask (and similar) textures from `assetRoot` using a documented parameter c
 
 ---
 
-### E10-T06 — Save isolation still holds
+### E11-T06 — Save isolation still holds
 
-**Story:** E10-US5 · **Depends on:** E8-T13 · **Size:** S
+**Story:** E11-US5 · **Depends on:** E8-T13 · **Size:** S
 
 `--world-selftest` (or equivalent) still produces a byte-identical world save with effects and extra lights missing.
 

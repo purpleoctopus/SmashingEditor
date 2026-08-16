@@ -21,7 +21,7 @@ Deviations from the task text, all deliberate:
 | E2-T07 | Orbit is **not** scaled by elapsed time. Mouse deltas are already displacement, so multiplying by frame time would make rotation *depend* on frame rate — the opposite of the stated intent. The criterion below is corrected accordingly. |
 | E2-T11 | Root cause was a version-key mismatch, not trimming: MGCB runs on .NET 8 and stamps `Version=8.0.0.0` into the `.xnb`, so MonoGame's own pre-registered readers miss on a .NET 10 runtime. Written up in [../aot-constraints.md](../aot-constraints.md). |
 | E2-T12 | Publish is not warning-free: `MonoGame.Framework` emits `IL2104` because `ContentTypeReaderManager` uses `Type.GetType`. Demoted from error via `WarningsNotAsErrors` (kept visible, not hidden); the criterion below is corrected to allow exactly this one warning. |
-| — | Added a `--screenshot <path>` mode to the app (not in any task). Rendering was otherwise unverifiable by automation, which blocked E2-T12; it also gives E11's CI smoke test something to assert on. |
+| — | Added a `--screenshot <path>` mode to the app (not in any task). Rendering was otherwise unverifiable by automation, which blocked E2-T12; it also gives E12's CI smoke test something to assert on. |
 | — | Types under `Viewport/` use the flat `SmashingEditor.App` namespace, because a `SmashingEditor.App.Viewport` namespace would collide with MonoGame's `Viewport` type at every use site. |
 
 ## Project bootstrap
@@ -61,7 +61,7 @@ Add `EditorGame.cs` (a `Game` subclass) and `Program.cs`. Set window title to in
 **Done when**
 - [ ] `dotnet run --project SmashingEditor.App` opens a titled window.
 - [ ] Escape (or a documented key) exits cleanly.
-- [ ] Verified on Linux; Windows check noted for E11.
+- [ ] Verified on Linux; Windows check noted for E12.
 
 ---
 
@@ -169,7 +169,7 @@ Publish the app with AOT and load content. If `Content.Load<T>` throws about a m
 
 **Story:** E2-US6 · **Depends on:** E2-T10, E2-T11 · **Size:** M
 
-Publish for `linux-x64` and confirm the native binary opens the window, draws the grid, renders overlay text, and orbits/pans/zooms identically to `dotnet run`. This establishes the smoke-test habit that E11 formalizes. (App later dropped Native AOT; this task's historical publish was the then-AOT editor.)
+Publish for `linux-x64` and confirm the native binary opens the window, draws the grid, renders overlay text, and orbits/pans/zooms identically to `dotnet run`. This establishes the smoke-test habit that E12 formalizes. (App later dropped Native AOT; this task's historical publish was the then-AOT editor.)
 
 **Done when**
 - [ ] Published binary is visually identical to the JIT build.

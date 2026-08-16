@@ -40,7 +40,7 @@ Accept files dropped onto the window if MonoGame's DesktopGL backend exposes SDL
 
 **Story:** E9-US2 · **Depends on:** E9-T01 · **Size:** M
 
-Classify by extension into sprite or model. A file already under `assetRoot` is used in place; anything else is copied into an author-chosen subfolder. Never overwrite an existing destination file silently.
+Classify by extension into sprite or model. A file already under `assetRoot` is used in place; anything else is copied into `assetRoot` (E10 dropped the destination-folder prompt). Never overwrite an existing destination file silently.
 
 **Done when**
 - [x] In-root files are not duplicated.

@@ -23,7 +23,7 @@ So the editor needs no MGCB API, no MSBuild, and no code generation — just car
 
 1. **Choose a file.** Shares the File-menu native dialog from [E7](./epics/07-editor-ui.md) (**Object → Import Mesh…** / **Import Sprite…**). An ImGui path prompt is the fallback if no OS dialog is available. Drag-and-drop onto the window uses MonoGame 3.8.5.1 `GameWindow.FileDrop`.
 2. **Classify it** by extension into sprite or model, using the profile's extension lists. An unknown extension is refused with a message, never guessed at.
-3. **Place it in the asset root.** A file already inside the configured `assetRoot` is registered where it lies. A file from outside is copied in, to a subfolder the author picks. Copying is the default because a content project cannot build a file that lives outside the repo.
+3. **Place it in the asset root.** A file already inside the configured `assetRoot` is registered where it lies. A file from outside is copied into `assetRoot` itself (E10). There is no destination-folder prompt. Copying is the default because a content project cannot build a file that lives outside the repo.
 4. **Derive the asset name**: path relative to `assetRoot`, forward slashes, extension dropped — exactly what the game later passes to `Content.Load`. Documented in [data-model.md](./data-model.md).
 5. **Register in the content project**, if the profile names one and the asset is not already registered.
 6. **Add the object to the scene** with `Asset` set to that name, positioned in front of the camera and selected, so the author can immediately place it.
