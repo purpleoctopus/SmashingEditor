@@ -36,7 +36,7 @@ This epic occupies the old E7 slot in the delivery order. AOT publishing moved t
 - [x] **New…** — scaffold a world project (folder or `.csproj`), including a default `editor.profile.json` and empty `assets/`.
 - [x] **New World** — in-memory extra world in the open project (`newworld`).
 - [x] **Save As…** / **Export JSON…** — same meaning as `saveas` / `export`.
-- [x] **Quit** — same as Esc.
+- [x] **Quit** — prompts Save / Discard / Cancel when the project is dirty (window close too).
 - [x] Unsaved-change prompts already used by E4 still apply.
 - [x] Each item calls the existing `WorldFileCommands` / `EditorSceneState` path — no second persistence stack.
 

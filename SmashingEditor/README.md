@@ -69,7 +69,7 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 
 | Input | Action |
 |-------|--------|
-| File | Open, Save, Save All, Save As, New, New World, Export JSON, Attach MGCB, Detach MGCB, Build Content, Quit. Save on an untitled session picks a project folder. Unsaved Open/New offers Save / Discard / Cancel |
+| File | Open, Save, Save All, Save As, New, New World, Export JSON, Attach MGCB, Detach MGCB, Build Content, Quit. Save on an untitled session picks a project folder. Unsaved Open/New/Quit (and closing the window) offers Save / Discard / Cancel |
 | Edit | Undo, Redo, Cut, Copy, Paste, Duplicate, Select All, Delete |
 | Object | Add Primitive (Cube / Sphere), Add Sprite, Import Mesh, Import Sprite. Drop a file onto the window to import |
 | View | Free camera / scene preset, capture or replace camera preset, ground Y, show/hide Inspector, Assets, Worlds, and Objects |
@@ -95,7 +95,6 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 | Right mouse drag | Orbit around the camera target |
 | Middle mouse drag | Pan the target across the view plane |
 | Mouse wheel | Zoom (clamped to 1.5–150 units); ignored while the pointer is over ImGui |
-| `Esc` | Quit unless ImGui wants the keyboard |
 
 Orbit and pan are proportional to mouse displacement, so a given drag produces the same movement at any frame rate. All scene mutations go through `EditorSceneState`.
 

@@ -47,7 +47,8 @@ internal sealed class EditorMenuBar
         Action rebuildGrid,
         Action toggleCamera,
         Func<Vector3Data>? importPlacement = null,
-        Action? assetsChanged = null)
+        Action? assetsChanged = null,
+        Action? quit = null)
     {
         Scene = scene;
         Camera = camera;
@@ -64,6 +65,11 @@ internal sealed class EditorMenuBar
         if (assetsChanged is not null)
         {
             AssetsChanged = assetsChanged;
+        }
+
+        if (quit is not null)
+        {
+            Quit = quit;
         }
     }
 
@@ -87,6 +93,8 @@ internal sealed class EditorMenuBar
 
     private EditorStatus Status { get; set; } = null!;
 
+    private Action Quit { get; set; } = null!;
+
     private Action RebuildGrid { get; set; } = null!;
 
     private Action ToggleCamera { get; set; } = null!;
@@ -107,6 +115,7 @@ internal sealed class EditorMenuBar
         Action assetsChanged)
     {
         Bind(scene, camera, settings, manifest, status, rebuildGrid, toggleCamera, importPlacement, assetsChanged);
+        Quit = quit;
         PollDialog();
         PollContentBuild();
         if (!_editingGround)
@@ -133,7 +142,7 @@ internal sealed class EditorMenuBar
 
         Height = ImGui.GetWindowSize().Y;
 
-        DrawFileMenu(quit);
+        DrawFileMenu();
         DrawEditMenu();
         DrawObjectMenu(place);
         DrawViewMenu();
@@ -143,7 +152,7 @@ internal sealed class EditorMenuBar
         DrawPopups();
     }
 
-    private void DrawFileMenu(Action quit)
+    private void DrawFileMenu()
     {
         if (!ImGui.BeginMenu("File"))
         {
@@ -226,9 +235,9 @@ internal sealed class EditorMenuBar
 
         ImGui.Separator();
 
-        if (ImGui.MenuItem("Quit", "Esc"))
+        if (ImGui.MenuItem("Quit"))
         {
-            quit();
+            RequestQuit();
         }
 
         ImGui.EndMenu();
@@ -520,7 +529,7 @@ internal sealed class EditorMenuBar
         }
 
         ImGui.SameLine();
-        if (ImGui.Button("Cancel"))
+        if (ImGui.Button("Cancel") || !open)
         {
             _pending = PendingFileAction.None;
             ImGui.CloseCurrentPopup();
@@ -566,6 +575,24 @@ internal sealed class EditorMenuBar
         ImGui.EndPopup();
     }
 
+    public void RequestQuit()
+    {
+        if (_pending == PendingFileAction.Quit)
+        {
+            _openUnsavedPopup = true;
+            return;
+        }
+
+        _pending = PendingFileAction.Quit;
+        if (Scene is null || Scene.HasUnsavedChanges)
+        {
+            _openUnsavedPopup = true;
+            return;
+        }
+
+        ContinuePending(force: false);
+    }
+
     private void BeginOpen()
     {
         _pending = PendingFileAction.Open;
@@ -601,6 +628,10 @@ internal sealed class EditorMenuBar
         else if (pending == PendingFileAction.New)
         {
             PickNew(force);
+        }
+        else if (pending == PendingFileAction.Quit)
+        {
+            Quit?.Invoke();
         }
     }
 
@@ -1127,7 +1158,8 @@ internal sealed class EditorMenuBar
     {
         None,
         Open,
-        New
+        New,
+        Quit
     }
 
     private enum PathPromptKind

@@ -47,6 +47,8 @@ public sealed class EditorGame : Game
     private KeyboardState _previousKeyboard;
     private int _framesDrawn;
 
+    private bool _quitConfirmed;
+
     /// <param name="screenshotPath">
     /// When set, the editor saves one rendered frame to this path and exits. Rendering bugs are
     /// otherwise invisible to automation. ImGui is skipped so the PNG stays deterministic.
@@ -63,7 +65,6 @@ public sealed class EditorGame : Game
         {
             _settings = EditorSettingsStore.Load(out string? warning);
             _status.Message = warning;
-            Exiting += (_, _) => TrySaveSettings();
         }
         else
         {
@@ -112,6 +113,39 @@ public sealed class EditorGame : Game
         _imgui = new ImGuiRenderer(this, persistLayout: _screenshotPath is null);
         _imgui.RebuildFontAtlas();
         _applyDefaultDockLayout = _screenshotPath is null && !File.Exists(EditorSettingsStore.IniPath);
+        _menu.Bind(
+            _scene,
+            _camera,
+            _settings,
+            _manifest,
+            _status,
+            RebuildGrid,
+            ToggleCameraMode,
+            assetsChanged: _assets.Invalidate,
+            quit: ConfirmExit);
+    }
+
+    protected override void OnExiting(object sender, ExitingEventArgs args)
+    {
+        if (_screenshotPath is not null || _quitConfirmed || !_scene.HasUnsavedChanges)
+        {
+            if (_screenshotPath is null)
+            {
+                TrySaveSettings();
+            }
+
+            base.OnExiting(sender, args);
+            return;
+        }
+
+        args.Cancel = true;
+        _menu.RequestQuit();
+    }
+
+    private void ConfirmExit()
+    {
+        _quitConfirmed = true;
+        Exit();
     }
 
     protected override void Update(GameTime gameTime)
@@ -122,11 +156,6 @@ public sealed class EditorGame : Game
         bool dialogOpen = _menu.DialogOpen;
         bool imguiKeys = _imgui.WantCaptureKeyboard || dialogOpen;
         bool imguiMouse = _imgui.WantCaptureMouse || dialogOpen;
-
-        if (!dialogOpen && !imguiKeys && keyboard.IsKeyDown(Keys.Escape))
-        {
-            Exit();
-        }
 
         if (IsActive && !dialogOpen)
         {
@@ -249,7 +278,7 @@ public sealed class EditorGame : Game
             _settings,
             _manifest,
             _status,
-            Exit,
+            ConfirmExit,
             RebuildGrid,
             ToggleCameraMode,
             PlaceFromMenu,
