@@ -5,10 +5,9 @@ Future work for the **standalone editor**. SuperSmasher-specific items live in [
 ## Editor UX
 
 - Undo / redo — promoted to [E7-US3](./epics/07-editor-ui.md)
-- Multi-select, box select
-- Copy / paste / duplicate
+- Multi-select, box select, copy / paste / duplicate, rotate/scale gizmos, object list — promoted to [E13](./epics/13-authoring-speed.md)
 - Snap-to-grid toggle, configurable cell size
-- Hierarchy tree with rename and visibility
+- Nested parent/child hierarchy (E13 is a flat object list)
 - Recent files and pinned folders
 
 ## Portability & distribution
@@ -31,9 +30,10 @@ Promoted to [Epic E8](./epics/08-asset-preview.md) — the profile carries asset
 
 Preview and import are now [E8](./epics/08-asset-preview.md) and [E9](./epics/09-asset-import.md). The Assets panel is [E10](./epics/10-asset-browser.md). Lighting and custom effects preview is [E11](./epics/11-lighting-and-effects-preview.md) (after-MVP). Still backlog:
 
-- Thumbnails in the asset browser, and drag-from-browser into the viewport
+- Thumbnails in the asset browser
+- Drag-from-browser into the viewport — promoted to [E13-US5](./epics/13-authoring-speed.md)
 - Hot reload: re-resolve a preview when its file changes on disk
-- Animation, skinning, and morph-target preview (still out of E8 and E11)
+- Animation, skinning, and morph-target preview (deferred; still out of E8 and E11)
 - Removing or renaming a `Content.mgcb` entry, not just appending one
 
 ## Quality

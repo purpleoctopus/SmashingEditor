@@ -12,7 +12,7 @@ The panel is a view of the project profile's `assetRoot` (created empty on **Fil
 | Names the author created or imported | Dotfiles (`.*`) |
 | Immediate refresh after import / create / rename / delete / move | Live `FileSystemWatcher` (optional later) |
 
-Selecting a file does **not** have to assign `Asset` on the scene object in this epic; the Inspector **Asset** field remains the authoring path. Click-to-assign and drag-into-viewport stay backlog.
+Selecting a file does **not** assign `Asset` on the scene object in this epic; the Inspector **Asset** field remains an authoring path. Drag-into-viewport is [E13](./epics/13-authoring-speed.md).
 
 ## Docking
 
@@ -54,6 +54,6 @@ Subfolders are for the Assets panel (create, then drag), not for the import dial
 ## Out of scope
 
 - Thumbnails
-- Drag from the panel onto the viewport
+- Drag from the panel onto the viewport — [E13](./epics/13-authoring-speed.md)
 - Editing `Content.mgcb` entries other than E9 append
-- Animation / materials (E11)
+- Animation / extra lights / custom shaders ([E11](./epics/11-lighting-and-effects-preview.md), after-MVP)

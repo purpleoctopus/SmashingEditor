@@ -1,8 +1,8 @@
 # Epic E11 — Lighting & effects preview
 
-**Priority:** Could (after-MVP)  
+**Priority:** Could (after-MVP) — deferred; not required for the layout MVP.  
 **Depends on:** E8 (source-asset preview)  
-**Outcome:** The viewport can light a scene with more than the current fixed `BasicEffect` rig, and can bind a custom `Effect` plus extra maps (masks, etc.) by path, so layout can be judged closer to the running game without loading game assemblies.  
+**Outcome:** The viewport can light a scene with more than the current fixed `BasicEffect` rig, and can bind a custom `Effect` plus extra maps (masks, etc.) by path, so layout can be judged closer to the running game without loading game assemblies. Until then, preview is a **still**: no animation, no extra lights, no custom shaders.  
 **Tasks:** [../tasks/11-lighting-and-effects-preview.md](../tasks/11-lighting-and-effects-preview.md)
 
 This epic **was E11, then E10**. Story/task IDs are now `E11-US*` / `E11-T*`. Asset browser is [E10](./10-asset-browser.md).

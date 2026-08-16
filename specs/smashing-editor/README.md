@@ -41,14 +41,14 @@ SuperSmasher2.5D/
 
 - Launch SmashingEditor as its own desktop app.
 - Navigate a 3D viewport (orbit / pan / zoom) with a ground grid.
-- Place placeholder mesh and sprite objects; select, move, delete.
+- Place placeholder mesh and sprite objects; select (including multi-select), move, rotate, scale, duplicate, delete.
 - Open a game's `GameName.World` class library, edit a world file, and save the changes back into it without disturbing anything else in the file.
 - Ship sample world and scene files under `SmashingEditor/samples/`.
 - Run as a desktop app (`dotnet run`); optional self-contained JIT publish. Native AOT is a **game** requirement, not an editor one.
 
 ## SmashingEditor non-goals (MVP)
 
-- Unity-style rotate/scale gizmos, prefabs, multi-select. A **translate** gizmo is in E3; undo/redo and menus are [E7](./epics/07-editor-ui.md).
+- Prefabs and nested object hierarchies. Rotate/scale gizmos, multi-select, duplicate, and an object list are [E13](./epics/13-authoring-speed.md). Undo/redo and menus are [E7](./epics/07-editor-ui.md). Preview stays a still until [E11](./epics/11-lighting-and-effects-preview.md) (after-MVP).
 - **Compile-time** binding to one game’s Content Pipeline. Asset preview (E8) and `Content.mgcb` registration (E9) integrate with a game's assets by *configured path*, so the editor still references no game assembly and still runs with no project profile at all. MVP itself renders placeholders; real assets arrive in E8.
 - In-editor play mode or physics.
 - Runtime plugin/extension loading (still out of scope; the editor must not `Assembly.Load` game code).
@@ -67,8 +67,9 @@ SuperSmasher2.5D/
 | E8 | [Real asset preview](./epics/08-asset-preview.md) | Should | Source PNG/glTF preview, project profile, no `.xnb` mode | [17](./tasks/08-asset-preview.md) |
 | E9 | [Asset import & content registration](./epics/09-asset-import.md) | Should | Load-model command, copy into content, `Content.mgcb` entry | [11](./tasks/09-asset-import.md) (done) |
 | E10 | [Asset browser](./epics/10-asset-browser.md) | Should | Assets panel, create folder/file, dock Inspector/Assets/Worlds, import to `assets/` root, retarget refs | [10](./tasks/10-asset-browser.md) |
-| E11 | [Lighting & effects preview](./epics/11-lighting-and-effects-preview.md) | Could (after-MVP) | Extra lights, custom `Effect` and mask maps by path | [6](./tasks/11-lighting-and-effects-preview.md) |
+| E11 | [Lighting & effects preview](./epics/11-lighting-and-effects-preview.md) | Could (after-MVP) | Extra lights, custom `Effect` and mask maps by path. Animation stays deferred. | [6](./tasks/11-lighting-and-effects-preview.md) |
 | E12 | [AOT publishing & verification](./epics/12-aot-publishing.md) | MVP | Core AOT smoke; editor JIT publish | [9](./tasks/12-aot-publishing.md) |
+| E13 | [Authoring speed](./epics/13-authoring-speed.md) | MVP | Multi-select, duplicate/copy/paste, rotate/scale gizmos, object list, drag-from-Assets | [6](./tasks/13-authoring-speed.md) |
 
 Implementation-level breakdown for every story lives in [tasks/](./tasks/README.md).
 
@@ -91,11 +92,14 @@ flowchart LR
   E4 --> E8
   E8 --> E9
   E9 --> E10
+  E10 --> E13
+  E3 --> E13
+  E7 --> E13
   E8 --> E11
   E1 --> E12
 ```
 
-Build **E1 → E4** for a usable standalone editor. E5–E6 improve 2.5D workflows and the ImGui inspector. **E7** adds a File / Edit / Object menu bar (undo, primitives). **E8 → E9** turn the editor from a layout tool into one that shows and imports real art. **E10** is the Assets panel and docking (import copies into `assets/` with no destination prompt). **E11** (after-MVP) adds extra lights and custom-effect preview. **E12** (formerly E7, then E10/E11) gates **Core** Native AOT (AotProbe) and a self-contained JIT editor publish. SuperSmasher integration can start after E1 and is validated after E4.
+Build **E1 → E4** for a usable standalone editor. E5–E6 improve 2.5D workflows and the ImGui inspector. **E7** adds a File / Edit / Object menu bar (undo, primitives). **E8 → E9** turn the editor from a layout tool into one that shows and imports real art. **E10** is the Assets panel and docking (import copies into `assets/` with no destination prompt). **E13** is MVP authoring speed (multi-select, duplicate, rotate/scale gizmos, object list, drag-from-Assets). **E11** (after-MVP) adds extra lights and custom-effect preview; animation stays deferred. **E12** (formerly E7, then E10/E11) gates **Core** Native AOT (AotProbe) and a self-contained JIT editor publish. SuperSmasher integration can start after E1 and is validated after E4.
 
 E12's Core AOT smoke test should be run opportunistically from E1 onward — serialization breakage is much cheaper to find early than after a game integrates.
 
@@ -115,7 +119,7 @@ A `GameName.World` project holds world files and their types only — **no `Cont
 - [Architecture](./architecture.md)
 - [World code format](./world-code-format.md) · [Roslyn AOT spike](./spikes/roslyn-aot.md)
 - [Data model](./data-model.md)
-- [Asset preview](./asset-preview.md) · [Asset import & pipeline integration](./asset-pipeline-integration.md) · [Asset browser](./asset-browser.md) · [Lighting & effects preview](./lighting-and-effects-preview.md)
+- [Asset preview](./asset-preview.md) · [Asset import & pipeline integration](./asset-pipeline-integration.md) · [Asset browser](./asset-browser.md) · [Authoring speed](./authoring-speed.md) · [Lighting & effects preview](./lighting-and-effects-preview.md)
 - [.NET 10 & Native AOT constraints](./aot-constraints.md)
 - [Tasks](./tasks/README.md)
 - [Backlog](./backlog.md)

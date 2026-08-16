@@ -62,7 +62,7 @@ Placeholders are what MVP renders, and they remain the permanent fallback for an
 
 - [x] Left-click picks nearest object under cursor.
 - [x] Visible selection highlight.
-- [x] Single selection (MVP).
+- [x] Single selection (E3). Multi-select is [E13](./13-authoring-speed.md).
 - [x] Clicking empty space clears the selection (gizmo hits do not).
 
 ---

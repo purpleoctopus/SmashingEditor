@@ -104,7 +104,7 @@ This epic occupies the old E7 slot in the delivery order. AOT publishing moved t
 
 ## Out of scope
 
-- Rotate/scale gizmos, multi-select, hierarchy tree, copy/paste (still [backlog](../backlog.md)).
+- Rotate/scale gizmos, multi-select, object list, copy/paste — moved to [E13](./13-authoring-speed.md).
 - Actually importing models or writing `Content.mgcb` — [E9](./09-asset-import.md).
 
 ## Definition of done (epic)

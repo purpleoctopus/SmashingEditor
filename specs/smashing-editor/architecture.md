@@ -117,7 +117,7 @@ Because both map to `SceneData`, scene editing and rendering never know which fo
 |---------|--------|-----------|
 | Runtime | .NET 10; **editor JIT**, Core + games Native AOT | Tooling can use native UI libs; players still get a native game |
 | MonoGame backend | DesktopGL | Matches the game; WindowsDX is still banned for AOT consumers |
-| UI | ImGui menu bar + dockable Inspector / Assets | File / Edit / Object / View / Settings ([E7](./epics/07-editor-ui.md)); folder browser and docking ([E10](./epics/10-asset-browser.md)); no command overlay |
+| UI | ImGui menu bar + dockable Inspector / Assets / Worlds / Objects | File / Edit / Object / View / Settings ([E7](./epics/07-editor-ui.md)); folder browser and docking ([E10](./epics/10-asset-browser.md)); authoring speed ([E13](./epics/13-authoring-speed.md)); no command overlay |
 | World storage | C# source, edited via Roslyn syntax APIs | Compile-checked world data; consumers reference nothing ([spike](./spikes/roslyn-aot.md)) |
 | Asset preview | Source assets, not built `.xnb` | Works on a fresh clone, no MonoGame version coupling, avoids the AOT content-reader problem ([design](./asset-preview.md)) |
 | Content registration | Text append to `Content.mgcb` | No MSBuild or MGCB API needed; same preserve-and-verify discipline as world files |

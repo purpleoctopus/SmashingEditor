@@ -20,7 +20,7 @@ Deviations from the task text, all deliberate:
 | E3-T08 | Picker returns no hit on empty space. Clearing the selection on that miss is E3-T19. |
 | E3-T10 | Y nudge is **Ctrl+Up/Down**; Left/Right are ignored while Ctrl is held so a modifier cannot also slide on X. |
 | — | Added `--demo` so placeholder rendering is verifiable without injecting input. `--screenshot` alone stays an empty scene for the E2/E7 baseline. |
-| E3-T16–T18 | Translate gizmo added after the first E3 slice. Rotate/scale handles remain out of scope. |
+| E3-T16–T18 | Translate gizmo added after the first E3 slice. Rotate/scale handles moved to [E13](../epics/13-authoring-speed.md). |
 | — | Types under `Editing/` use the flat `SmashingEditor.App` namespace, matching `Viewport/`. |
 
 ## Scene state
@@ -213,7 +213,7 @@ Tab selects the next object in list order, wrapping around; Shift+Tab goes back.
 
 ## Translate gizmo
 
-Added after E3's first slice: keyboard nudge is too coarse for placing props by eye. Rotate and scale handles stay out of scope (command line / E6 panel). This is a **translate** gizmo only, not a Unity clone.
+Added after E3's first slice: keyboard nudge is too coarse for placing props by eye. Rotate and scale handles are [E13](../epics/13-authoring-speed.md). This slice is a **translate** gizmo only.
 
 ### E3-T16 — Draw world-axis arrows on the selection
 
