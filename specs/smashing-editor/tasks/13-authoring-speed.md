@@ -9,7 +9,7 @@ Implemented in `SmashingEditor/SmashingEditor.App/`. Verified on .NET 10 / linux
 - `dotnet build SmashingEditor.sln` — succeeds, 0 warnings.
 - `dotnet run --project SmashingEditor.App -- --world-selftest` — multi-select, duplicate, paste, undo, rename, and place-from-existing-asset all pass.
 
-Lighting/animation stay [E11](./11-lighting-and-effects-preview.md).
+Lighting/animation: lights and custom effects are [E11](./11-lighting-and-effects-preview.md); animation stays deferred.
 
 ### E13-T01 — Ordered multi-select in `EditorSceneState`
 

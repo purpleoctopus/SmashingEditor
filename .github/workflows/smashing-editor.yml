@@ -1,0 +1,96 @@
+name: SmashingEditor
+
+on:
+  push:
+    paths:
+      - "SmashingEditor/**"
+      - ".github/workflows/smashing-editor.yml"
+  pull_request:
+    paths:
+      - "SmashingEditor/**"
+      - ".github/workflows/smashing-editor.yml"
+
+jobs:
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: SmashingEditor
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('SmashingEditor/**/*.csproj', 'SmashingEditor/.config/dotnet-tools.json', 'SmashingEditor/Directory.Build.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Native AOT prerequisites
+        if: runner.os == 'Linux'
+        working-directory: ${{ github.workspace }}
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Restore local tools
+        run: dotnet tool restore
+
+      - name: Build
+        run: dotnet build SmashingEditor.sln -c Release --nologo
+
+      - name: Publish AotProbe (Native AOT)
+        run: |
+          set -euo pipefail
+          log="${RUNNER_TEMP}/aotprobe.log"
+          dotnet publish SmashingEditor.AotProbe -r "${{ matrix.rid }}" -c Release --nologo \
+            -o "${RUNNER_TEMP}/aotprobe" 2>&1 | tee "${log}"
+          bash scripts/assert-no-il-warnings.sh "${log}"
+
+      - name: AotProbe self-test
+        run: |
+          set -euo pipefail
+          probe="${RUNNER_TEMP}/aotprobe/SmashingEditor.AotProbe"
+          if [[ -f "${probe}.exe" ]]; then
+            probe="${probe}.exe"
+          fi
+          "${probe}" --selftest
+          "${probe}" samples/empty.scene.json
+
+      - name: Publish editor (self-contained JIT)
+        run: |
+          set -euo pipefail
+          dotnet publish SmashingEditor.App -r "${{ matrix.rid }}" -c Release --self-contained --nologo \
+            -o "${RUNNER_TEMP}/editor"
+
+      - name: Editor world-selftest
+        run: |
+          set -euo pipefail
+          app="${RUNNER_TEMP}/editor/SmashingEditor.App"
+          if [[ -f "${app}.exe" ]]; then
+            app="${app}.exe"
+          fi
+          "${app}" --world-selftest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smashing-editor-${{ matrix.rid }}
+          path: ${{ runner.temp }}/editor
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aotprobe-${{ matrix.rid }}
+          path: ${{ runner.temp }}/aotprobe
+          if-no-files-found: error

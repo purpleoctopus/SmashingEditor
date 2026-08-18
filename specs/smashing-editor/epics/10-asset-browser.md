@@ -5,7 +5,7 @@
 **Outcome:** The editor shows the project's `assets/` folder as a dockable panel: folders and files, create folder or empty file, dock/undock with the inspector and worlds list. Import copies into the asset-root directory with no extra “where to put this” prompt. Moving or renaming an asset updates scene references.  
 **Tasks:** [../tasks/10-asset-browser.md](../tasks/10-asset-browser.md)
 
-Design: [../asset-browser.md](../asset-browser.md). Lighting and custom-effect preview stays [E11](./11-lighting-and-effects-preview.md) (after-MVP; animation deferred). Thumbnails stay backlog. Drag-onto-viewport is [E13](./13-authoring-speed.md).
+Design: [../asset-browser.md](../asset-browser.md). Lighting and custom-effect preview is [E11](./11-lighting-and-effects-preview.md). Thumbnails stay backlog. Drag-onto-viewport is [E13](./13-authoring-speed.md).
 
 The 3D view remains the centre of the window (ImGui docking with a passthrough central node). This is **not** a second OS window.
 

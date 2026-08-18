@@ -200,6 +200,329 @@ internal static class WorldLiterals
         return true;
     }
 
+    public static bool TryReadLightKind(ExpressionSyntax expression, out SceneLightKind kind)
+    {
+        kind = default;
+        if (expression is not MemberAccessExpressionSyntax member)
+        {
+            return false;
+        }
+
+        return Enum.TryParse(member.Name.Identifier.Text, ignoreCase: false, out kind)
+               && Enum.IsDefined(kind);
+    }
+
+    public static bool TryReadLights(ExpressionSyntax expression, out List<SceneLight> lights, out string typeName, out string kindEnumName)
+    {
+        lights = [];
+        typeName = WorldFileLayout.DefaultLightTypeName;
+        kindEnumName = WorldFileLayout.DefaultLightKindEnumName;
+        if (expression is not CollectionExpressionSyntax collection)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < collection.Elements.Count; i++)
+        {
+            if (collection.Elements[i] is not ExpressionElementSyntax element
+                || !TryReadLight(element.Expression, out SceneLight light, out string parsedType, out string parsedKind))
+            {
+                lights = [];
+                return false;
+            }
+
+            typeName = parsedType;
+            kindEnumName = parsedKind;
+            lights.Add(light);
+        }
+
+        return true;
+    }
+
+    public static bool TryReadLight(ExpressionSyntax expression, out SceneLight light, out string typeName, out string kindEnumName)
+    {
+        light = new SceneLight();
+        typeName = WorldFileLayout.DefaultLightTypeName;
+        kindEnumName = WorldFileLayout.DefaultLightKindEnumName;
+
+        InitializerExpressionSyntax? initializer;
+        if (expression is ObjectCreationExpressionSyntax creation)
+        {
+            typeName = creation.Type.ToString();
+            initializer = creation.Initializer;
+        }
+        else if (expression is ImplicitObjectCreationExpressionSyntax implicitCreation)
+        {
+            initializer = implicitCreation.Initializer;
+        }
+        else
+        {
+            return false;
+        }
+
+        if (initializer is null)
+        {
+            return false;
+        }
+
+        bool hasId = false;
+        foreach (ExpressionSyntax entry in initializer.Expressions)
+        {
+            if (entry is not AssignmentExpressionSyntax assignment
+                || assignment.Left is not IdentifierNameSyntax name)
+            {
+                return false;
+            }
+
+            switch (name.Identifier.Text)
+            {
+                case "Id":
+                    if (!TryReadString(assignment.Right, out string id))
+                    {
+                        return false;
+                    }
+
+                    light.Id = id;
+                    hasId = true;
+                    break;
+                case "Kind":
+                    if (assignment.Right is MemberAccessExpressionSyntax member)
+                    {
+                        kindEnumName = member.Expression.ToString();
+                    }
+
+                    if (!TryReadLightKind(assignment.Right, out SceneLightKind kind))
+                    {
+                        return false;
+                    }
+
+                    light.Kind = kind;
+                    break;
+                case "Enabled":
+                    if (!TryReadBool(assignment.Right, out bool enabled))
+                    {
+                        return false;
+                    }
+
+                    light.Enabled = enabled;
+                    break;
+                case "Color":
+                    if (!TryReadVector(assignment.Right, out Vector3Data color))
+                    {
+                        return false;
+                    }
+
+                    light.Color = color;
+                    break;
+                case "Intensity":
+                    if (!TryReadFloat(assignment.Right, out float intensity))
+                    {
+                        return false;
+                    }
+
+                    light.Intensity = intensity;
+                    break;
+                case "Direction":
+                    if (!TryReadVector(assignment.Right, out Vector3Data direction))
+                    {
+                        return false;
+                    }
+
+                    light.Direction = direction;
+                    break;
+                case "Position":
+                    if (!TryReadVector(assignment.Right, out Vector3Data position))
+                    {
+                        return false;
+                    }
+
+                    light.Position = position;
+                    break;
+                case "Range":
+                    if (!TryReadFloat(assignment.Right, out float range))
+                    {
+                        return false;
+                    }
+
+                    light.Range = range;
+                    break;
+                case "InnerConeDegrees":
+                    if (!TryReadFloat(assignment.Right, out float inner))
+                    {
+                        return false;
+                    }
+
+                    light.InnerConeDegrees = inner;
+                    break;
+                case "OuterConeDegrees":
+                    if (!TryReadFloat(assignment.Right, out float outer))
+                    {
+                        return false;
+                    }
+
+                    light.OuterConeDegrees = outer;
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return hasId;
+    }
+
+    public static bool TryReadMaps(ExpressionSyntax expression, out List<EffectMapBinding> maps, out string typeName)
+    {
+        maps = [];
+        typeName = WorldFileLayout.DefaultEffectMapTypeName;
+        if (expression is not CollectionExpressionSyntax collection)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < collection.Elements.Count; i++)
+        {
+            if (collection.Elements[i] is not ExpressionElementSyntax element
+                || !TryReadMap(element.Expression, out EffectMapBinding map, out string parsedType))
+            {
+                maps = [];
+                return false;
+            }
+
+            typeName = parsedType;
+            maps.Add(map);
+        }
+
+        return true;
+    }
+
+    public static bool TryReadMap(ExpressionSyntax expression, out EffectMapBinding map, out string typeName)
+    {
+        map = new EffectMapBinding();
+        typeName = WorldFileLayout.DefaultEffectMapTypeName;
+        if (expression is not ObjectCreationExpressionSyntax creation || creation.Initializer is null)
+        {
+            return false;
+        }
+
+        typeName = creation.Type.ToString();
+        foreach (ExpressionSyntax entry in creation.Initializer.Expressions)
+        {
+            if (entry is not AssignmentExpressionSyntax assignment
+                || assignment.Left is not IdentifierNameSyntax name)
+            {
+                return false;
+            }
+
+            if (name.Identifier.Text == "Parameter")
+            {
+                if (!TryReadString(assignment.Right, out string parameter))
+                {
+                    return false;
+                }
+
+                map.Parameter = parameter;
+            }
+            else if (name.Identifier.Text == "Asset")
+            {
+                if (!TryReadString(assignment.Right, out string asset))
+                {
+                    return false;
+                }
+
+                map.Asset = asset;
+            }
+        }
+
+        return map.Parameter.Length > 0;
+    }
+
+    public static ExpressionSyntax LightsExpression(
+        string lightTypeName,
+        string lightKindEnumName,
+        string vectorTypeName,
+        IReadOnlyList<SceneLight> lights)
+    {
+        string inner = string.Join(
+            ", ",
+            lights.Select(light => LightExpression(lightTypeName, lightKindEnumName, vectorTypeName, light).ToFullString()));
+        return SyntaxFactory.ParseExpression($"[{inner}]");
+    }
+
+    public static ExpressionSyntax LightExpression(
+        string lightTypeName,
+        string lightKindEnumName,
+        string vectorTypeName,
+        SceneLight light)
+    {
+        List<string> parts =
+        [
+            $"Id = {StringExpression(light.Id).ToFullString()}",
+            $"Kind = {lightKindEnumName}.{light.Kind}"
+        ];
+        if (!light.Enabled)
+        {
+            parts.Add("Enabled = false");
+        }
+
+        if (!IsWhite(light.Color))
+        {
+            parts.Add($"Color = {VectorExpression(vectorTypeName, light.Color).ToFullString()}");
+        }
+
+        if (MathF.Abs(light.Intensity - 1f) > 1e-5f)
+        {
+            parts.Add($"Intensity = {FormatFloat(light.Intensity)}");
+        }
+
+        if (light.Kind != SceneLightKind.Point && !IsDown(light.Direction))
+        {
+            parts.Add($"Direction = {VectorExpression(vectorTypeName, light.Direction).ToFullString()}");
+        }
+
+        if (light.Kind != SceneLightKind.Directional && !IsZeroVector(light.Position))
+        {
+            parts.Add($"Position = {VectorExpression(vectorTypeName, light.Position).ToFullString()}");
+        }
+
+        if (light.Kind != SceneLightKind.Directional && MathF.Abs(light.Range - 10f) > 1e-5f)
+        {
+            parts.Add($"Range = {FormatFloat(light.Range)}");
+        }
+
+        if (light.Kind == SceneLightKind.Spot)
+        {
+            if (MathF.Abs(light.InnerConeDegrees - 20f) > 1e-5f)
+            {
+                parts.Add($"InnerConeDegrees = {FormatFloat(light.InnerConeDegrees)}");
+            }
+
+            if (MathF.Abs(light.OuterConeDegrees - 30f) > 1e-5f)
+            {
+                parts.Add($"OuterConeDegrees = {FormatFloat(light.OuterConeDegrees)}");
+            }
+        }
+
+        return SyntaxFactory.ParseExpression($"new {lightTypeName} {{ {string.Join(", ", parts)} }}");
+    }
+
+    public static ExpressionSyntax MapsExpression(string mapTypeName, IReadOnlyList<EffectMapBinding> maps)
+    {
+        string inner = string.Join(
+            ", ",
+            maps.Select(map =>
+                $"new {mapTypeName} {{ Parameter = {StringExpression(map.Parameter).ToFullString()}, Asset = {StringExpression(map.Asset).ToFullString()} }}"));
+        return SyntaxFactory.ParseExpression($"[{inner}]");
+    }
+
+    private static bool IsWhite(Vector3Data color) =>
+        MathF.Abs(color.X - 1f) <= 1e-5f && MathF.Abs(color.Y - 1f) <= 1e-5f && MathF.Abs(color.Z - 1f) <= 1e-5f;
+
+    private static bool IsDown(Vector3Data direction) =>
+        MathF.Abs(direction.X) <= 1e-5f && MathF.Abs(direction.Y + 1f) <= 1e-5f && MathF.Abs(direction.Z) <= 1e-5f;
+
+    private static bool IsZeroVector(Vector3Data vector) =>
+        MathF.Abs(vector.X) <= 1e-5f && MathF.Abs(vector.Y) <= 1e-5f && MathF.Abs(vector.Z) <= 1e-5f;
+
     public static ExpressionSyntax CameraExpression(string cameraTypeName, string vectorTypeName, CameraSettings camera)
     {
         return SyntaxFactory.ParseExpression(
@@ -242,6 +565,9 @@ internal static class WorldLiterals
     public static ExpressionSyntax BoolExpression(bool value) =>
         SyntaxFactory.LiteralExpression(
             value ? SyntaxKind.TrueLiteralExpression : SyntaxKind.FalseLiteralExpression);
+
+    public static ExpressionSyntax LightKindExpression(string lightKindEnumName, SceneLightKind kind) =>
+        SyntaxFactory.ParseExpression($"{lightKindEnumName}.{kind}");
 
     public static ExpressionSyntax KindExpression(string kindEnumName, SceneObjectKind kind) =>
         SyntaxFactory.ParseExpression($"{kindEnumName}.{kind}");

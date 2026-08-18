@@ -18,6 +18,12 @@ public static class SceneEquivalence
             return false;
         }
 
+        if (!LightsEqual(a.Settings.Lights, b.Settings.Lights))
+        {
+            mismatch = "lights mismatch";
+            return false;
+        }
+
         if (a.Objects.Count != b.Objects.Count)
         {
             mismatch = $"object count {a.Objects.Count} != {b.Objects.Count}";
@@ -73,7 +79,11 @@ public static class SceneEquivalence
             if (left.Render.Layer != right.Render.Layer
                 || left.Render.Visible != right.Render.Visible
                 || left.Render.Billboard != right.Render.Billboard
-                || left.Render.Filter != right.Render.Filter)
+                || left.Render.Filter != right.Render.Filter
+                || !string.Equals(left.Render.Effect, right.Render.Effect, StringComparison.Ordinal)
+                || !MapsEqual(left.Render.Maps, right.Render.Maps)
+                || !ObjectCamerasEqual(left.Camera, right.Camera)
+                || !ObjectLightsEqual(left.Light, right.Light))
             {
                 mismatch = $"'{left.Id}' render mismatch";
                 return false;
@@ -106,6 +116,102 @@ public static class SceneEquivalence
                && VectorsEqual(a.Target, b.Target)
                && MathF.Abs(a.FovDegrees - b.FovDegrees) <= 1e-4f;
     }
+
+    private static bool LightsEqual(List<SceneLight>? a, List<SceneLight>? b)
+    {
+        if (IsEmpty(a) && IsEmpty(b))
+        {
+            return true;
+        }
+
+        if (a is null || b is null || a.Count != b.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < a.Count; i++)
+        {
+            SceneLight left = a[i];
+            SceneLight right = b[i];
+            if (left.Id != right.Id
+                || left.Kind != right.Kind
+                || left.Enabled != right.Enabled
+                || !VectorsEqual(left.Color, right.Color)
+                || MathF.Abs(left.Intensity - right.Intensity) > 1e-4f
+                || !VectorsEqual(left.Direction, right.Direction)
+                || !VectorsEqual(left.Position, right.Position)
+                || MathF.Abs(left.Range - right.Range) > 1e-4f
+                || MathF.Abs(left.InnerConeDegrees - right.InnerConeDegrees) > 1e-4f
+                || MathF.Abs(left.OuterConeDegrees - right.OuterConeDegrees) > 1e-4f)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ObjectCamerasEqual(CameraData? a, CameraData? b)
+    {
+        if (a is null && b is null)
+        {
+            return true;
+        }
+
+        if (a is null || b is null)
+        {
+            return false;
+        }
+
+        return a.Main == b.Main
+               && VectorsEqual(a.Target, b.Target)
+               && MathF.Abs(a.FovDegrees - b.FovDegrees) <= 1e-4f;
+    }
+
+    private static bool ObjectLightsEqual(LightData? a, LightData? b)
+    {
+        if (a is null && b is null)
+        {
+            return true;
+        }
+
+        if (a is null || b is null)
+        {
+            return false;
+        }
+
+        return a.Kind == b.Kind
+               && VectorsEqual(a.Color, b.Color)
+               && MathF.Abs(a.Intensity - b.Intensity) <= 1e-4f
+               && MathF.Abs(a.Range - b.Range) <= 1e-4f
+               && MathF.Abs(a.InnerConeDegrees - b.InnerConeDegrees) <= 1e-4f
+               && MathF.Abs(a.OuterConeDegrees - b.OuterConeDegrees) <= 1e-4f;
+    }
+
+    private static bool MapsEqual(List<EffectMapBinding>? a, List<EffectMapBinding>? b)
+    {
+        if (IsEmpty(a) && IsEmpty(b))
+        {
+            return true;
+        }
+
+        if (a is null || b is null || a.Count != b.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Parameter != b[i].Parameter || a[i].Asset != b[i].Asset)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsEmpty<T>(List<T>? list) => list is null || list.Count == 0;
 
     private static bool VectorsEqual(Vector3Data a, Vector3Data b) =>
         MathF.Abs(a.X - b.X) <= 1e-4f

@@ -2,7 +2,7 @@
 
 The editor renders a world's **real sprites and models**, not placeholders. Placeholders remain only as the fallback for an asset that is missing, unresolvable, or in a format the editor cannot read.
 
-Scheduled as [Epic E8](./epics/08-asset-preview.md). Importing new assets is [E9](./epics/09-asset-import.md). Custom lights and shader preview are after-MVP [E11](./epics/11-lighting-and-effects-preview.md).
+Scheduled as [Epic E8](./epics/08-asset-preview.md). Importing new assets is [E9](./epics/09-asset-import.md). Custom lights and shader preview are [E11](./epics/11-lighting-and-effects-preview.md).
 
 ## Source-first, with a fidelity caveat
 
@@ -21,7 +21,7 @@ The cost is that **preview is a close approximation, not a pixel-exact match**, 
 | Textures may be resized to power-of-two or compressed (DXT) | Slight blur or colour banding in game, not in editor | Accept; document as expected |
 | `ModelProcessor` may apply a scale or generate tangent frames | Model appears at a different size than in game | Read `/processorParam:Scale` from the profile's `contentProject` when present (default 1). Tangent frames are not generated in preview |
 | Exporter axis conventions (Z-up vs Y-up) | Model lies on its side | glTF is Y-up; do not auto-rotate. Correct with object rotation (typically X = -90). HUD shows `axis glTF Y-up` |
-| Materials, custom shaders, effects | Editor shows flat lit geometry | E8: `BasicEffect` only. After-MVP: [E11](./epics/11-lighting-and-effects-preview.md) |
+| Materials, custom shaders, effects | Editor shows flat lit geometry | E8: `BasicEffect` only. Extra lights and custom `Effect` / maps: [E11](./epics/11-lighting-and-effects-preview.md) |
 
 An author verifies once against the running game rather than trusting the editor for final appearance. That trade is deliberate: layout fidelity is what the editor is for, and it buys a preview that always works.
 
@@ -51,7 +51,7 @@ What remains open is the **loader**, not the format (E8-T05):
 
 MGCB 3.8.5.1 **can** build `.glb` with `OpenAssetImporter` / `ModelProcessor` (verified on linux-x64). No conversion step.
 
-Loaded geometry renders with `BasicEffect` and a fixed light rig. The editor reads positions, indices, normals, and a diffuse texture — not materials, animation, skinning, or morph targets. Extra lights and custom `Effect` preview are after-MVP [E11](./epics/11-lighting-and-effects-preview.md).
+Loaded geometry renders with `BasicEffect` and a light rig. The editor reads positions, indices, normals, and a diffuse texture — not materials, animation, skinning, or morph targets. Extra lights and custom `Effect` preview are [E11](./epics/11-lighting-and-effects-preview.md).
 
 ## Loading built content
 

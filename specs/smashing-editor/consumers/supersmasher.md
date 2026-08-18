@@ -101,6 +101,9 @@ The client shares the platform baseline: **`net10.0` + Native AOT**, per [aot-co
 - [ ] All visible objects drawn with their authored transform.
 - [ ] `Layer` sort order matches the [2.5D authoring contract](../data-model.md#sprite-draw-order).
 - [ ] Ground plane aligns with `Settings.GroundY`.
+- [ ] Camera objects (`Kind = Camera`) and Main Camera: adopt as the gameplay camera or ignore; do not treat them as meshes.
+- [ ] Light objects (`Kind = Light`): apply them or ignore; do not treat them as meshes. Legacy `Settings.Lights` may still appear in older files.
+- [ ] `render.effect` / `render.maps` are optional; missing files must not crash the client.
 
 ---
 

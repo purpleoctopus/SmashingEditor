@@ -29,6 +29,7 @@ public sealed class EditorGame : Game
     private ImGuiRenderer _imgui = null!;
     private readonly EditorMenuBar _menu = new();
     private readonly AssetPreviewSession _preview = new();
+    private readonly EffectPreviewSession _effects = new();
     private readonly AssetsPanel _assets = new();
     private readonly WorldsPanel _worlds = new();
     private readonly ObjectsPanel _objects = new();
@@ -105,7 +106,17 @@ public sealed class EditorGame : Game
     {
         _spriteBatch = new SpriteBatch(GraphicsDevice);
         _grid = new GridRenderer(GraphicsDevice, cellSize: _settings.GridCellSize);
-        _placeholders = new PlaceholderRenderer(GraphicsDevice);
+        Effect? lighting = null;
+        try
+        {
+            lighting = Content.Load<Effect>("Lighting");
+        }
+        catch (Exception)
+        {
+            _status.Message = "lighting: Lighting.xnb missing or failed to load; shadows stay off";
+        }
+
+        _placeholders = new PlaceholderRenderer(GraphicsDevice, lighting);
         _gizmo = new TranslateGizmo(GraphicsDevice);
         SpriteFont font = Content.Load<SpriteFont>("EditorFont");
         _overlay = new StatusOverlay(font);
@@ -204,6 +215,7 @@ public sealed class EditorGame : Game
         _imgui.Dispose();
         _manifestList.Dispose();
         _preview.Dispose();
+        _effects.Dispose();
         _spriteBatch.Dispose();
     }
 
@@ -238,7 +250,6 @@ public sealed class EditorGame : Game
         Matrix view = _camera.View;
         Matrix projection = _camera.GetProjection(world.AspectRatio);
 
-        _grid.Draw(GraphicsDevice, view, projection, _scene.Settings.GroundY);
         _placeholders.Draw(
             GraphicsDevice,
             _scene.Objects,
@@ -247,7 +258,10 @@ public sealed class EditorGame : Game
             view,
             projection,
             _preview.Lookup,
-            _preview.PixelsPerUnit);
+            _effects.Lookup,
+            _preview.PixelsPerUnit,
+            _settings.RenderLights,
+            () => _grid.Draw(GraphicsDevice, view, projection, _scene.Settings.GroundY));
 
         if (_scene.TryGetSelectionCentroid(out Vector3Data centroid))
         {
@@ -282,6 +296,7 @@ public sealed class EditorGame : Game
             RebuildGrid,
             ToggleCameraMode,
             PlaceFromMenu,
+            PlaceLightFromMenu,
             ImportPlacement,
             _assets.Invalidate);
         EditorDockSpace.Draw(_applyDefaultDockLayout);
@@ -551,6 +566,15 @@ public sealed class EditorGame : Game
         MouseState mouse = Mouse.GetState();
         Vector3 hit = PlacementPoint(mouse, preferLookAt: true);
         SceneObject obj = _scene.Place(kind, ObjectTransform.FromXna(hit), shape);
+        _gizmo.EndDrag();
+        return $"placed {obj.Id}";
+    }
+
+    private string PlaceLightFromMenu(SceneLightKind kind)
+    {
+        MouseState mouse = Mouse.GetState();
+        Vector3 hit = PlacementPoint(mouse, preferLookAt: true);
+        SceneObject obj = _scene.PlaceLight(kind, ObjectTransform.FromXna(hit));
         _gizmo.EndDrag();
         return $"placed {obj.Id}";
     }
@@ -931,11 +955,19 @@ public sealed class EditorGame : Game
             return $"drop: unsupported '{Path.GetExtension(relative)}'";
         }
 
+        string assetName = AssetImportName.FromFile(full, assetRoot);
+        if (kind == AssetKind.Effect)
+        {
+            return _scene.TrySetSelectedEffect(assetName)
+                ? $"effect {assetName}"
+                : "select an object to assign this effect";
+        }
+
         Vector3 hit = PlacementPoint(mouse, preferLookAt: false);
         SceneObject obj = _scene.PlaceImported(
             kind == AssetKind.Model ? SceneObjectKind.Mesh : SceneObjectKind.Sprite,
             ObjectTransform.FromXna(hit),
-            AssetImportName.FromFile(full, assetRoot));
+            assetName);
         _gizmo.EndDrag();
         return $"placed {obj.Id}  asset {obj.Asset}";
     }
@@ -992,14 +1024,36 @@ public sealed class EditorGame : Game
             return;
         }
 
-        if (_scene.Settings.Camera is CameraSettings preset)
+        SceneObject? camera = null;
+        if (_camera.PresetObjectId is string id)
         {
-            _camera.ApplyPreset(preset);
+            IReadOnlyList<SceneObject> objects = _scene.Objects;
+            for (int i = 0; i < objects.Count; i++)
+            {
+                if (string.Equals(objects[i].Id, id, StringComparison.Ordinal))
+                {
+                    camera = objects[i];
+                    break;
+                }
+            }
         }
         else
         {
-            _camera.ExitPreset();
+            camera = SceneCameras.FindMain(_scene.Objects);
         }
+        if (camera is not null && SceneCameras.IsCamera(camera))
+        {
+            _camera.ApplyPreset(SceneCameras.ToSettings(camera), camera.Id);
+            return;
+        }
+
+        if (_scene.Settings.Camera is CameraSettings preset)
+        {
+            _camera.ApplyPreset(preset);
+            return;
+        }
+
+        _camera.ExitPreset();
     }
 
     private void ToggleCameraMode()
@@ -1011,9 +1065,16 @@ public sealed class EditorGame : Game
             return;
         }
 
+        SceneObject? main = SceneCameras.FindMain(_scene.Objects);
+        if (main is not null && _camera.TryEnterPreset(SceneCameras.ToSettings(main), main.Id))
+        {
+            _status.Message = "camera main";
+            return;
+        }
+
         _status.Message = _camera.TryEnterPreset(_scene.Settings.Camera)
             ? "camera preset"
-            : "no camera preset; use View → Capture Camera Preset";
+            : "no Main Camera; use Object → Add Camera";
     }
 
     private Viewport WorldViewport(Viewport full)
@@ -1051,6 +1112,13 @@ public sealed class EditorGame : Game
         else if (_preview.Messages.Count > before)
         {
             _status.Message = _preview.Messages[^1];
+        }
+
+        int effectBefore = _effects.Messages.Count;
+        _effects.Bind(_preview.Resolver, GraphicsDevice);
+        if (_effects.Messages.Count > effectBefore)
+        {
+            _status.Message = _effects.Messages[^1];
         }
     }
 

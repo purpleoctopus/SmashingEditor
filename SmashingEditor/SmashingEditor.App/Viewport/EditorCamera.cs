@@ -43,6 +43,8 @@ public sealed class EditorCamera
 
     public bool UsingPreset { get; private set; }
 
+    public string? PresetObjectId { get; private set; }
+
     public Vector3 LookAt => UsingPreset ? _presetTarget : Target;
 
     public Vector3 Position => UsingPreset ? _presetPosition : Target + Offset * Distance;
@@ -100,7 +102,7 @@ public sealed class EditorCamera
         Distance = Math.Clamp(Distance * MathF.Pow(ZoomPerNotch, -notches), MinDistance, MaxDistance);
     }
 
-    public bool TryEnterPreset(CameraSettings? preset)
+    public bool TryEnterPreset(CameraSettings? preset, string? objectId = null)
     {
         if (preset is null)
         {
@@ -112,16 +114,17 @@ public sealed class EditorCamera
             SaveFree();
         }
 
-        ApplyPreset(preset);
+        ApplyPreset(preset, objectId);
         return true;
     }
 
-    public void ApplyPreset(CameraSettings preset)
+    public void ApplyPreset(CameraSettings preset, string? objectId = null)
     {
         _presetPosition = ObjectTransform.ToXna(preset.Position);
         _presetTarget = ObjectTransform.ToXna(preset.Target);
         FieldOfView = MathHelper.ToRadians(Math.Clamp(preset.FovDegrees, MinFovDegrees, MaxFovDegrees));
         UsingPreset = true;
+        PresetObjectId = objectId;
     }
 
     public void ExitPreset()
@@ -132,6 +135,7 @@ public sealed class EditorCamera
         }
 
         UsingPreset = false;
+        PresetObjectId = null;
         if (_hasSavedFree)
         {
             Target = _savedTarget;

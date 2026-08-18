@@ -114,6 +114,14 @@ public static class WorldCodeWriter
                 : null,
             layout,
             ref changed);
+        updated = SetAssignment(
+            updated,
+            "Lights",
+            settings.Lights is { Count: > 0 } lights
+                ? WorldLiterals.LightsExpression(layout.LightTypeName, layout.LightKindEnumName, layout.VectorTypeName, lights)
+                : null,
+            layout,
+            ref changed);
 
         if (updated == initializer)
         {
@@ -288,6 +296,94 @@ public static class WorldCodeWriter
             ref changed);
         updated = SetAssignment(
             updated,
+            "Effect",
+            string.IsNullOrWhiteSpace(sceneObject.Render.Effect) ? null : WorldLiterals.StringExpression(sceneObject.Render.Effect),
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Maps",
+            sceneObject.Render.Maps is { Count: > 0 } maps
+                ? WorldLiterals.MapsExpression(layout.EffectMapTypeName, maps)
+                : null,
+            layout,
+            ref changed);
+        bool isCamera = sceneObject.Kind == SceneObjectKind.Camera;
+        CameraData camera = sceneObject.Camera ?? new CameraData();
+        updated = SetAssignment(
+            updated,
+            "Target",
+            isCamera && !IsZero(camera.Target)
+                ? WorldLiterals.VectorExpression(layout.VectorTypeName, camera.Target)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "FovDegrees",
+            isCamera && ShouldWriteFloat(camera.FovDegrees, SceneCameras.DefaultFovDegrees)
+                ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(camera.FovDegrees))
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Main",
+            isCamera && camera.Main ? WorldLiterals.BoolExpression(true) : null,
+            layout,
+            ref changed);
+        bool isLight = sceneObject.Kind == SceneObjectKind.Light;
+        LightData light = sceneObject.Light ?? new LightData();
+        updated = SetAssignment(
+            updated,
+            "LightKind",
+            isLight && light.Kind != SceneLightKind.Directional
+                ? WorldLiterals.LightKindExpression(layout.LightKindEnumName, light.Kind)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Color",
+            isLight && !IsWhite(light.Color)
+                ? WorldLiterals.VectorExpression(layout.VectorTypeName, light.Color)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Intensity",
+            isLight && ShouldWriteFloat(light.Intensity, 1f)
+                ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.Intensity))
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Range",
+            isLight && light.Kind != SceneLightKind.Directional && ShouldWriteFloat(light.Range, 10f)
+                ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.Range))
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "InnerConeDegrees",
+            isLight && light.Kind == SceneLightKind.Spot && ShouldWriteFloat(light.InnerConeDegrees, 20f)
+                ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.InnerConeDegrees))
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "OuterConeDegrees",
+            isLight && light.Kind == SceneLightKind.Spot && ShouldWriteFloat(light.OuterConeDegrees, 30f)
+                ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.OuterConeDegrees))
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
             "Tags",
             sceneObject.Tags.Count == 0 ? null : WorldLiterals.TagsExpression(sceneObject.Tags),
             layout,
@@ -368,6 +464,76 @@ public static class WorldCodeWriter
         if (sceneObject.Render.Filter != SpriteFilter.Point)
         {
             lines.Add($"Filter = {layout.FilterEnumName}.{sceneObject.Render.Filter}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(sceneObject.Render.Effect))
+        {
+            lines.Add($"Effect = {WorldLiterals.StringExpression(sceneObject.Render.Effect).ToFullString()}");
+        }
+
+        if (sceneObject.Render.Maps is { Count: > 0 } maps)
+        {
+            lines.Add($"Maps = {WorldLiterals.MapsExpression(layout.EffectMapTypeName, maps).ToFullString()}");
+        }
+
+        if (sceneObject.Kind == SceneObjectKind.Camera)
+        {
+            CameraData camera = sceneObject.Camera ?? new CameraData();
+            if (!IsZero(camera.Target))
+            {
+                Vector3Data t = camera.Target;
+                lines.Add(
+                    $"Target = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(t.X)}, {WorldLiterals.FormatFloat(t.Y)}, {WorldLiterals.FormatFloat(t.Z)})");
+            }
+
+            if (ShouldWriteFloat(camera.FovDegrees, SceneCameras.DefaultFovDegrees))
+            {
+                lines.Add($"FovDegrees = {WorldLiterals.FormatFloat(camera.FovDegrees)}");
+            }
+
+            if (camera.Main)
+            {
+                lines.Add("Main = true");
+            }
+        }
+
+        if (sceneObject.Kind == SceneObjectKind.Light)
+        {
+            LightData light = sceneObject.Light ?? new LightData();
+            if (light.Kind != SceneLightKind.Directional)
+            {
+                lines.Add($"LightKind = {layout.LightKindEnumName}.{light.Kind}");
+            }
+
+            if (!IsWhite(light.Color))
+            {
+                Vector3Data c = light.Color;
+                lines.Add(
+                    $"Color = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(c.X)}, {WorldLiterals.FormatFloat(c.Y)}, {WorldLiterals.FormatFloat(c.Z)})");
+            }
+
+            if (ShouldWriteFloat(light.Intensity, 1f))
+            {
+                lines.Add($"Intensity = {WorldLiterals.FormatFloat(light.Intensity)}");
+            }
+
+            if (light.Kind != SceneLightKind.Directional && ShouldWriteFloat(light.Range, 10f))
+            {
+                lines.Add($"Range = {WorldLiterals.FormatFloat(light.Range)}");
+            }
+
+            if (light.Kind == SceneLightKind.Spot)
+            {
+                if (ShouldWriteFloat(light.InnerConeDegrees, 20f))
+                {
+                    lines.Add($"InnerConeDegrees = {WorldLiterals.FormatFloat(light.InnerConeDegrees)}");
+                }
+
+                if (ShouldWriteFloat(light.OuterConeDegrees, 30f))
+                {
+                    lines.Add($"OuterConeDegrees = {WorldLiterals.FormatFloat(light.OuterConeDegrees)}");
+                }
+            }
         }
 
         if (sceneObject.Tags.Count > 0)
@@ -453,7 +619,11 @@ public static class WorldCodeWriter
                 SyntaxKind.SimpleAssignmentExpression,
                 SyntaxFactory.IdentifierName(name),
                 value)
-            .WithLeadingTrivia(leading);
+            .WithLeadingTrivia(leading)
+            .WithOperatorToken(
+                SyntaxFactory.Token(SyntaxKind.EqualsToken)
+                    .WithLeadingTrivia(SyntaxFactory.Space)
+                    .WithTrailingTrivia(SyntaxFactory.Space));
 
         return initializer.WithExpressions(initializer.Expressions.Add(added));
     }
@@ -478,6 +648,12 @@ public static class WorldCodeWriter
         if (WorldLiterals.TryReadInt(existing, out int ei) && WorldLiterals.TryReadInt(next, out int ni))
         {
             return ei == ni;
+        }
+
+        if (WorldLiterals.TryReadLightKind(existing, out SceneLightKind elk)
+            && WorldLiterals.TryReadLightKind(next, out SceneLightKind nlk))
+        {
+            return elk == nlk;
         }
 
         if (WorldLiterals.TryReadKind(existing, out SceneObjectKind ek) && WorldLiterals.TryReadKind(next, out SceneObjectKind nk))
@@ -505,6 +681,18 @@ public static class WorldCodeWriter
             && WorldLiterals.TryReadCamera(next, out CameraSettings nc, out _))
         {
             return CamerasEqual(ec, nc);
+        }
+
+        if (WorldLiterals.TryReadLights(existing, out List<SceneLight> el, out _, out _)
+            && WorldLiterals.TryReadLights(next, out List<SceneLight> nl, out _, out _))
+        {
+            return LightsEqual(el, nl);
+        }
+
+        if (WorldLiterals.TryReadMaps(existing, out List<EffectMapBinding> em, out _)
+            && WorldLiterals.TryReadMaps(next, out List<EffectMapBinding> nm, out _))
+        {
+            return MapsEqual(em, nm);
         }
 
         if (WorldLiterals.TryReadStringArray(existing, out string[] ea) && WorldLiterals.TryReadStringArray(next, out string[] na))
@@ -551,6 +739,18 @@ public static class WorldCodeWriter
         "Filter" => WorldLiterals.TryReadTextureFilter(existing, out SpriteFilter filter) && filter == SpriteFilter.Point,
         "Shape" => WorldLiterals.TryReadMeshShape(existing, out MeshShape shape) && shape == MeshShape.Cube,
         "Tags" => WorldLiterals.TryReadStringArray(existing, out string[] tags) && tags.Length == 0,
+        "Effect" => WorldLiterals.TryReadString(existing, out string effect) && effect.Length == 0,
+        "Maps" => WorldLiterals.TryReadMaps(existing, out List<EffectMapBinding> maps, out _) && maps.Count == 0,
+        "Lights" => WorldLiterals.TryReadLights(existing, out List<SceneLight> lights, out _, out _) && lights.Count == 0,
+        "Target" => WorldLiterals.TryReadVector(existing, out Vector3Data target) && IsZero(target),
+        "FovDegrees" => WorldLiterals.TryReadFloat(existing, out float fov) && MathF.Abs(fov - SceneCameras.DefaultFovDegrees) <= 1e-5f,
+        "Main" => WorldLiterals.TryReadBool(existing, out bool main) && !main,
+        "LightKind" => WorldLiterals.TryReadLightKind(existing, out SceneLightKind lightKind) && lightKind == SceneLightKind.Directional,
+        "Color" => WorldLiterals.TryReadVector(existing, out Vector3Data color) && IsWhite(color),
+        "Intensity" => WorldLiterals.TryReadFloat(existing, out float intensity) && MathF.Abs(intensity - 1f) <= 1e-5f,
+        "Range" => WorldLiterals.TryReadFloat(existing, out float range) && MathF.Abs(range - 10f) <= 1e-5f,
+        "InnerConeDegrees" => WorldLiterals.TryReadFloat(existing, out float inner) && MathF.Abs(inner - 20f) <= 1e-5f,
+        "OuterConeDegrees" => WorldLiterals.TryReadFloat(existing, out float outer) && MathF.Abs(outer - 30f) <= 1e-5f,
         _ => false
     };
 
@@ -562,10 +762,31 @@ public static class WorldCodeWriter
     private static bool IsOne(Vector3Data value) =>
         MathF.Abs(value.X - 1f) <= 1e-5f && MathF.Abs(value.Y - 1f) <= 1e-5f && MathF.Abs(value.Z - 1f) <= 1e-5f;
 
+    private static bool IsWhite(Vector3Data value) =>
+        MathF.Abs(value.X - 1f) <= 1e-5f && MathF.Abs(value.Y - 1f) <= 1e-5f && MathF.Abs(value.Z - 1f) <= 1e-5f;
+
     private static bool CamerasEqual(CameraSettings a, CameraSettings b) =>
         VectorsEqual(a.Position, b.Position)
         && VectorsEqual(a.Target, b.Target)
         && MathF.Abs(a.FovDegrees - b.FovDegrees) <= 1e-5f;
+
+    private static bool LightsEqual(List<SceneLight> a, List<SceneLight> b)
+    {
+        SceneData left = SceneData.CreateEmpty("cmp");
+        left.Settings.Lights = a;
+        SceneData right = SceneData.CreateEmpty("cmp");
+        right.Settings.Lights = b;
+        return SceneEquivalence.AreEquivalent(left, right, out _);
+    }
+
+    private static bool MapsEqual(List<EffectMapBinding> a, List<EffectMapBinding> b)
+    {
+        SceneData left = SceneData.CreateEmpty("cmp");
+        left.Objects.Add(new SceneObject { Id = "a", Kind = SceneObjectKind.Mesh, Render = new RenderData { Maps = a } });
+        SceneData right = SceneData.CreateEmpty("cmp");
+        right.Objects.Add(new SceneObject { Id = "a", Kind = SceneObjectKind.Mesh, Render = new RenderData { Maps = b } });
+        return SceneEquivalence.AreEquivalent(left, right, out _);
+    }
 
     private static bool VectorsEqual(Vector3Data a, Vector3Data b) =>
         MathF.Abs(a.X - b.X) <= 1e-5f && MathF.Abs(a.Y - b.Y) <= 1e-5f && MathF.Abs(a.Z - b.Z) <= 1e-5f;

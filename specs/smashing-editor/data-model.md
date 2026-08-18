@@ -31,6 +31,8 @@ Because every project publishes with Native AOT, the model must stay **source-ge
 
 `settings.camera` is optional authoring metadata. SmashingEditor uses it as a “game view” preset (E5). Consumers may ignore it or adopt it as a default gameplay camera.
 
+Legacy `settings.lights` is still read and promoted into `kind: "light"` objects. New files omit it. Do **not** bump `version`.
+
 ## 2.5D authoring contract
 
 These rules are how SmashingEditor previews a scene. A consumer that wants editor/game parity must apply the same ones. They are generic — nothing here is SuperSmasher-specific.
@@ -52,9 +54,23 @@ Hidden objects (`render.visible == false`) are skipped. The comparer is `SpriteD
 
 Sprites default to `render.billboard: true`. That is a Y-axis (cylindrical) billboard: the quad stays vertical and yaws so its front faces the camera. Authored `transform.rotation` is still applied in the sprite's local frame (Z spins the art, X tilts, Y offsets from the camera yaw). `false` uses `transform.rotation` as world Euler degrees (X/Y/Z = pitch/yaw/roll) with no camera facing. Meshes ignore the flag.
 
+### Light objects (E11)
+
+Lights are the same objects as meshes, sprites, and cameras: they live in `objects`, use `transform` (gizmos and inspector), and use `render.visible` as enabled. **Object → Add Light** places directional / point / spot. Identity rotation aims down `(0, -1, 0)`. Colour, intensity, range, and spot cones are on `light`. No extra lights (or all hidden) keeps the editor's default key-light direction.
+
+JSON `light.kind` is `directional` / `point` / `spot` via `JsonStringEnumConverter<SceneLightKind>`. World files write `Kind = WorldObjectKind.Light` plus `LightKind`, `Color`, `Intensity`, `Range`, and cone fields when they differ from the defaults. Lights do not use `asset`.
+
+Legacy `settings.lights` (and `WorldSettings.Lights`) is still read and promoted into objects on load; a save writes objects and drops the settings list.
+
+The editor preview packs at most three visible lights. With `Lighting.xnb`, meshes are shaded per-pixel and sample a shadow map per light so occluders darken receivers. Without it, lights pack into `BasicEffect` directional slots (point/spot approximated from the object's origin). Sprites stay unlit billboards but still cast. See [lighting-and-effects-preview.md](./lighting-and-effects-preview.md). Known shadow-map limits: [ISS-E11-01](./issues/e11-shadow-map-preview.md).
+
 ### Texture filter
 
 Sprites default to `render.filter: point` (nearest-neighbour). `linear` is bilinear magnification for softer art. Omit the field to keep point. JSON uses `JsonStringEnumConverter<SpriteFilter>`. World files write `Filter = WorldTextureFilter.Linear` only when not point. Meshes ignore the field. Do **not** bump `version`.
+
+### Custom effect and extra maps
+
+Optional `render.effect` is an asset-root id (`effects/tint` → `.mgfxo` / `.fx`), same resolution rules as art. Missing or incompatible files fall back to `BasicEffect`. Optional `render.maps` binds extra textures by effect parameter name (conventional mask: `MaskTexture`). Omit both so existing files stay on the default rig. World files write `Effect` / `Maps` only when set. See [lighting-and-effects-preview.md](./lighting-and-effects-preview.md).
 
 ### Ground height
 
@@ -89,14 +105,22 @@ Sprite world size is texture pixels divided by `pixelsPerUnit`, then multiplied 
 |-------|---------|-------------------|
 | `mesh` | 3D object | Colored cube |
 | `sprite` | 2D element in world space | Colored quad |
+| `camera` | Authored camera (eye at `transform.position`) | Frustum marker |
+| `light` | Authored light (origin at `transform.position`) | Cross + direction marker |
 
-From E8 onward the editor renders the real asset and falls back to these shapes only when one is missing or unsupported ([asset-preview.md](./asset-preview.md)).
+From E8 onward the editor renders the real asset and falls back to these shapes only when one is missing or unsupported ([asset-preview.md](./asset-preview.md)). Cameras and lights do not use `asset`.
+
+### Camera objects (E11)
+
+Each world should have exactly one **Main Camera** (`camera.main: true`, default id `main`). Extra cameras are added with **Object → Add Camera**. Eye position is `transform.position`; look-at is `camera.target`; vertical FOV is `camera.fovDegrees` (default 45). The editor looks through Main with **View → Main Camera** / `V` (toggles free orbit). **View → Cameras** lists extras. Capture writes the current view into the camera you are looking through (or Main). The Main Camera cannot be deleted or have its kind changed.
+
+Legacy `settings.camera` (E5) is still read as a game-view preset. New worlds author cameras as objects. Do **not** bump `version`.
+
+Serialized as a string-backed enum using the generic `JsonStringEnumConverter<SceneObjectKind>`. New kinds are added to the enum and to the editor's explicit `switch` — never resolved dynamically by type name, which AOT would trim.
 
 ### Mesh placeholder shape (E7)
 
 Optional `shape` on mesh objects. Omit or `cube` (default) keeps the cube placeholder; `sphere` selects a UV-sphere. Existing worlds without the field load unchanged. Do **not** bump `version`. Imported models (E9) ignore the hint and use `asset`. JSON uses `JsonStringEnumConverter<MeshShape>`. World files write `Shape = WorldMeshShape.Sphere` only when not cube; scaffolded `WorldObject` includes the property.
-
-Serialized as a string-backed enum using the generic `JsonStringEnumConverter<SceneObjectKind>`. New kinds are added to the enum and to the editor's explicit `switch` — never resolved dynamically by type name, which AOT would trim.
 
 ### `asset` field
 
@@ -138,6 +162,10 @@ Optional string array for consumer-specific filtering (e.g. `"spawn"`, `"collisi
 - Unique `id` per object in `objects`.
 - Non-zero scale components.
 - Known `kind` values only.
+- At most one Main Camera (`camera.main`).
+- Camera FOV must be between 0 and 180 degrees.
+- Point/spot `range` must be a positive finite number.
+- Each `render.maps` entry must name a parameter.
 
 ## Versioning
 

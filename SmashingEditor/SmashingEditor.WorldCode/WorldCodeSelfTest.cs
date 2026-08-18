@@ -19,15 +19,79 @@ public static class WorldCodeSelfTest
         Console.WriteLine("world code self-test");
         string original = File.ReadAllText(sampleWorldPath);
         WorldReadResult read = WorldCodeReader.Read(original, sampleWorldPath);
-        Check(read.Scene.Objects.Count == 2, $"sample has 2 objects (got {read.Scene.Objects.Count})");
+        Check(read.Scene.Objects.Count == 6, $"sample has 6 objects (got {read.Scene.Objects.Count})");
+        Check(read.Scene.Objects[0] is { Id: "main", Kind: SceneObjectKind.Camera }, "sample has Main Camera");
+        Check(read.Scene.Objects[0].Camera is { Main: true }, "sample Main Camera is marked Main");
         Check(
-            read.Scene.Objects[0].Transform.Position is { X: 2f, Y: 0f, Z: -3f },
+            read.Scene.Objects[1].Transform.Position is { X: 2f, Y: 0f, Z: -3f },
             "crate position includes a negative Z");
-        Check(read.Scene.Objects[1].Render.Billboard, "poster is billboarded");
-        Check(read.Scene.Objects[1].Render.Filter == SpriteFilter.Point, "poster defaults to point filter");
+        Check(read.Scene.Objects[2].Render.Billboard, "poster is billboarded");
+        Check(read.Scene.Objects[2].Render.Filter == SpriteFilter.Point, "poster defaults to point filter");
+        Check(read.Scene.Settings.Lights is null, "sample lights live on objects, not Settings");
+        Check(read.Scene.Objects[3] is { Id: "sun", Kind: SceneObjectKind.Light }, "sample sun is a light object");
+        Check(read.Scene.Objects[3].Light?.Kind == SceneLightKind.Directional, "sample sun is directional");
+        Check(read.Scene.Objects[4] is { Id: "lamp", Kind: SceneObjectKind.Light }, "sample lamp is a light object");
+        Check(read.Scene.Objects[4].Light?.Kind == SceneLightKind.Point, "sample lamp is a point light");
+        Check(read.Scene.Objects[5] is { Id: "spot", Kind: SceneObjectKind.Light }, "sample spot is a light object");
+        Check(read.Scene.Objects[5].Light?.Kind == SceneLightKind.Spot, "sample spot is a spot light");
+
+        Vector3Data identityDir = LightOrientation.DirectionFromRotation(Vector3Data.Zero);
+        Check(
+            MathF.Abs(identityDir.X) <= 1e-4f
+            && MathF.Abs(identityDir.Y + 1f) <= 1e-4f
+            && MathF.Abs(identityDir.Z) <= 1e-4f,
+            "identity rotation aims a light down");
+        Vector3Data sunDir = new(-0.35f, -1f, -0.2f);
+        Vector3Data roundTrip = LightOrientation.DirectionFromRotation(LightOrientation.RotationFromDirection(sunDir));
+        float sunLen = MathF.Sqrt((sunDir.X * sunDir.X) + (sunDir.Y * sunDir.Y) + (sunDir.Z * sunDir.Z));
+        Check(
+            MathF.Abs((sunDir.X / sunLen) - roundTrip.X) <= 1e-4f
+            && MathF.Abs((sunDir.Y / sunLen) - roundTrip.Y) <= 1e-4f
+            && MathF.Abs((sunDir.Z / sunLen) - roundTrip.Z) <= 1e-4f,
+            "light direction round-trips through rotation");
 
         string unchanged = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
         Check(unchanged == original, "no-op rewrite is byte-identical");
+
+        string legacyLights = """
+            using System.Numerics;
+            namespace T;
+            public static class LegacyLightsWorld
+            {
+                public static WorldSettings Settings { get; } = new()
+                {
+                    GroundY = 0f,
+                    Lights =
+                    [
+                        new WorldLight
+                        {
+                            Id = "old_sun",
+                            Kind = WorldLightKind.Directional,
+                            Direction = new Vector3(-0.35f, -1f, -0.2f),
+                        },
+                    ],
+                };
+                public static WorldObject[] Objects { get; } =
+                [
+                    new WorldObject
+                    {
+                        Id = "main",
+                        Kind = WorldObjectKind.Camera,
+                        Position = new Vector3(0f, 5f, 10f),
+                        Main = true,
+                    },
+                ];
+            }
+            """;
+        WorldReadResult legacyRead = WorldCodeReader.Read(legacyLights, "legacy-lights.cs");
+        Check(legacyRead.Scene.Settings.Lights is null, "legacy Settings.Lights is promoted off Settings");
+        Check(
+            legacyRead.Scene.Objects is [_, { Id: "old_sun", Kind: SceneObjectKind.Light }],
+            "legacy Settings.Lights becomes a light object");
+        Check(legacyRead.Scene.Objects[1].Light?.Kind == SceneLightKind.Directional, "promoted sun stays directional");
+        string migrated = WorldCodeWriter.Apply(legacyLights, legacyRead.Scene, legacyRead.Layout, "legacy-lights.cs");
+        Check(!migrated.Contains("Lights =", StringComparison.Ordinal), "save drops Settings.Lights after promote");
+        Check(migrated.Contains("Id = \"old_sun\"", StringComparison.Ordinal), "save writes the promoted light object");
 
         read.Scene.Settings.Camera = new CameraSettings
         {
@@ -40,7 +104,7 @@ public static class WorldCodeSelfTest
         Check(cameraRead.Scene.Settings.Camera?.FovDegrees == 50f, "camera preset round-trips in world file");
         read.Scene.Settings.Camera = null;
 
-        SceneObject crate = read.Scene.Objects[0];
+        SceneObject crate = read.Scene.Objects[1];
         crate.Transform.Position = new Vector3Data(10f, 0f, 10f);
         string moved = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
         Check(moved != original, "moving an object changes the file");
@@ -64,7 +128,7 @@ public static class WorldCodeSelfTest
 
         crate.Transform.Position = new Vector3Data(2f, 0f, -3f);
 
-        SceneObject poster = read.Scene.Objects[1];
+        SceneObject poster = read.Scene.Objects[2];
         poster.Render.Filter = SpriteFilter.Linear;
         string withFilter = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
         Check(
@@ -75,9 +139,21 @@ public static class WorldCodeSelfTest
             "default point filter is omitted from the sample");
         WorldReadResult filterRead = WorldCodeReader.Read(withFilter, sampleWorldPath);
         Check(
-            filterRead.Scene.Objects[1].Render.Filter == SpriteFilter.Linear,
+            filterRead.Scene.Objects[2].Render.Filter == SpriteFilter.Linear,
             "linear filter round-trips in world file");
         poster.Render.Filter = SpriteFilter.Point;
+
+        crate.Render.Effect = "effects/tint";
+        crate.Render.Maps = [new EffectMapBinding { Parameter = "MaskTexture", Asset = "decals/poster" }];
+        string withEffect = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        Check(withEffect.Contains("Effect = \"effects/tint\"", StringComparison.Ordinal), "effect path written");
+        WorldReadResult effectRead = WorldCodeReader.Read(withEffect, sampleWorldPath);
+        Check(effectRead.Scene.Objects[1].Render.Effect == "effects/tint", "effect path round-trips");
+        Check(
+            effectRead.Scene.Objects[1].Render.Maps is [{ Parameter: "MaskTexture", Asset: "decals/poster" }],
+            "effect map round-trips");
+        crate.Render.Effect = null;
+        crate.Render.Maps = null;
 
         string procedural = """
             using System.Numerics;
@@ -118,7 +194,7 @@ public static class WorldCodeSelfTest
             WorldReadResult created = WorldPersistence.CreateNew(newPath, "Temp.World");
             Check(File.Exists(newPath), "new world file written");
             Check(File.Exists(WorldScaffolder.TypesPath(newPath)), "types file scaffolded");
-            Check(created.Scene.Objects.Count == 0, "new world is empty");
+            Check(created.Scene.Objects is [{ Id: "main", Kind: SceneObjectKind.Camera }], "new world has Main Camera");
             string typesBefore = File.ReadAllText(WorldScaffolder.TypesPath(newPath));
             WorldPersistence.CreateNew(Path.Combine(tempDir, "OtherWorld.cs"), "Temp.World");
             Check(
@@ -164,7 +240,7 @@ public static class WorldCodeSelfTest
             Check(
                 !File.ReadAllText(project.Project.ProjectPath).Contains("Cave.cs", StringComparison.Ordinal),
                 "drafting a world does not register it in the csproj");
-            Check(draft.Read.Scene.Objects.Count == 0, "draft world is empty");
+            Check(draft.Read.Scene.Objects is [{ Id: "main", Kind: SceneObjectKind.Camera }], "draft world has Main Camera");
 
             WorldOpenResult added = WorldPersistence.AddWorldFile(projectDir, "Arena", "Fresh.World");
             Check(added.Project!.WorldFiles.Count == 2, "adding a world file lists both");

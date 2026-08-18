@@ -22,4 +22,10 @@ public sealed class EditorSettings
     public bool ShowWorlds { get; set; } = true;
 
     public bool ShowObjects { get; set; } = true;
+
+    /// <summary>
+    /// When true, the viewport applies lighting and shadow maps. When false, meshes draw unlit.
+    /// Light gizmos still draw so lights can be placed.
+    /// </summary>
+    public bool RenderLights { get; set; } = true;
 }

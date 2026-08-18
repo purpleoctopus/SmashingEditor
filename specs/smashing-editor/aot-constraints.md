@@ -39,6 +39,7 @@ Native AOT implies full trimming and removes the JIT. Anything resolved by refle
   <TargetFramework>net10.0</TargetFramework>
   <OutputType>WinExe</OutputType>
   <IsAotCompatible>false</IsAotCompatible>
+  <PublishAot>false</PublishAot>
   <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   <InvariantGlobalization>true</InvariantGlobalization>
 </PropertyGroup>
@@ -155,7 +156,16 @@ dotnet publish SmashingEditor.App -r linux-x64 -c Release --self-contained
 dotnet publish SmashingEditor.App -r win-x64   -c Release --self-contained
 ```
 
-cimgui and SDL land in the publish output per RID. A .NET SDK is still the normal authoring setup (`dotnet run`).
+Output is a folder, not a single native binary. Copy it elsewhere and run `SmashingEditor.App` / `SmashingEditor.App.exe`. A .NET SDK is still the normal authoring setup (`dotnet run`).
+
+Native files that must sit beside the executable:
+
+| RID | Files |
+|-----|--------|
+| `linux-x64` | `libSDL2-2.0.so.0`, `libcimgui.so`, `libopenal.so`, `libcoreclr.so` (and the rest of the runtime) |
+| `win-x64` | `SDL2.dll`, `cimgui.dll`, `openal.dll`, `coreclr.dll` |
+
+Plus `Content/EditorFont.xnb`. Measured 2026-08-16 on .NET 10.0.110: linux-x64 folder **104 MB**, win-x64 folder **101 MB**, `--demo --screenshot` **≈ 1.0 s**.
 
 **Core AOT smoke (E12):**
 
@@ -163,7 +173,11 @@ cimgui and SDL land in the publish output per RID. A .NET SDK is still the norma
 dotnet publish SmashingEditor.AotProbe -r linux-x64 -c Release
 ```
 
-Native AOT cannot cross-compile: each AOT RID must be published on that OS. The editor's JIT publish can also be RID-specific because of native binaries.
+AotProbe linux-x64 folder is **9.2 MB** (2.9 MB stripped native binary + `.dbg`). Publish log must contain no `IL2xxx` / `IL3xxx`. There are **no** Core suppressions.
+
+Native AOT cannot cross-compile: each AotProbe/game RID must be published on that OS. The editor's JIT publish can target another RID from Linux (native packages come from NuGet) but the result still has to be executed on that OS.
+
+CI: `.github/workflows/smashing-editor.yml` publishes AotProbe (`PublishAot`) and the editor (self-contained JIT) on `ubuntu-latest` (`linux-x64`) and `windows-latest` (`win-x64`), fails the job on AotProbe trim/AOT warnings, runs `--selftest` / `--world-selftest`, and uploads both folders as artifacts. NuGet is cached; publish output is not.
 
 ## Third-party dependency checklist
 

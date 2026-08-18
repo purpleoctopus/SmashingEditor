@@ -56,4 +56,4 @@ Subfolders are for the Assets panel (create, then drag), not for the import dial
 - Thumbnails
 - Drag from the panel onto the viewport — [E13](./epics/13-authoring-speed.md)
 - Editing `Content.mgcb` entries other than E9 append
-- Animation / extra lights / custom shaders ([E11](./epics/11-lighting-and-effects-preview.md), after-MVP)
+- Animation / extra lights / custom shaders — extra lights and effects are [E11](./epics/11-lighting-and-effects-preview.md); animation stays backlog

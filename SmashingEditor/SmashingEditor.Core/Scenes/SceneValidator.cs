@@ -54,6 +54,55 @@ public static class SceneValidator
             {
                 errors.Add($"Object {label}: scale components must be non-zero (was {scale.X}, {scale.Y}, {scale.Z}).");
             }
+
+            if (sceneObject.Kind == SceneObjectKind.Camera)
+            {
+                CameraData camera = sceneObject.Camera ?? new CameraData();
+                if (!float.IsFinite(camera.FovDegrees) || camera.FovDegrees <= 0f || camera.FovDegrees >= 180f)
+                {
+                    errors.Add($"Object {label}: camera FOV must be between 0 and 180 degrees.");
+                }
+            }
+
+            if (sceneObject.Kind == SceneObjectKind.Light)
+            {
+                LightData light = sceneObject.Light ?? new LightData();
+                if (!Enum.IsDefined(light.Kind))
+                {
+                    errors.Add($"Object {label}: unknown light kind '{light.Kind}'.");
+                }
+
+                if (light.Kind != SceneLightKind.Directional
+                    && (!float.IsFinite(light.Range) || light.Range <= 0f))
+                {
+                    errors.Add($"Object {label}: range must be a positive finite number.");
+                }
+            }
+
+            if (sceneObject.Render.Maps is { Count: > 0 } maps)
+            {
+                for (int m = 0; m < maps.Count; m++)
+                {
+                    if (string.IsNullOrWhiteSpace(maps[m].Parameter))
+                    {
+                        errors.Add($"Object {label}: maps[{m}] is missing parameter.");
+                    }
+                }
+            }
+        }
+
+        int mainCameras = 0;
+        for (int i = 0; i < scene.Objects.Count; i++)
+        {
+            if (SceneCameras.IsMain(scene.Objects[i]))
+            {
+                mainCameras++;
+            }
+        }
+
+        if (mainCameras > 1)
+        {
+            errors.Add("A scene can have only one Main camera.");
         }
 
         return errors;

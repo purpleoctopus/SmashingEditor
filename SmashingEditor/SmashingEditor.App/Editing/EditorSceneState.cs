@@ -29,6 +29,7 @@ public sealed class EditorSceneState
             Scene = SceneData.CreateEmpty("untitled"),
             IsDirty = false
         });
+        state._active.Scene.Objects.Add(SceneCameras.CreateMain());
         state._active.SavedJson = SceneSerializer.ToJson(state._active.Scene);
         return state;
     }
@@ -170,10 +171,35 @@ public sealed class EditorSceneState
     {
         BeforeMutate();
         string id = NextId(kind);
-        SceneObject obj = kind == SceneObjectKind.Mesh
-            ? SceneObject.CreateMesh(id, position, shape)
-            : SceneObject.CreateSprite(id, position);
+        SceneObject obj = kind switch
+        {
+            SceneObjectKind.Mesh => SceneObject.CreateMesh(id, position, shape),
+            SceneObjectKind.Sprite => SceneObject.CreateSprite(id, position),
+            SceneObjectKind.Camera => SceneObject.CreateCamera(
+                id,
+                position.Y < 1f ? new Vector3Data(position.X, 5f, position.Z) : position,
+                Vector3Data.Zero),
+            SceneObjectKind.Light => SceneObject.CreateLight(
+                id,
+                SceneLightKind.Point,
+                position.Y < 1f ? new Vector3Data(position.X, 2f, position.Z) : position),
+            _ => SceneObject.CreateMesh(id, position, shape)
+        };
 
+        _active.Scene.Objects.Add(obj);
+        _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
+        ReplaceSelection(id);
+        _active.IsDirty = true;
+        return obj;
+    }
+
+    public SceneObject PlaceLight(SceneLightKind lightKind, Vector3Data position)
+    {
+        BeforeMutate();
+        string id = NextLightId(lightKind);
+        float lift = lightKind == SceneLightKind.Directional ? 4f : 2f;
+        Vector3Data placed = position.Y < 1f ? new Vector3Data(position.X, lift, position.Z) : position;
+        SceneObject obj = SceneObject.CreateLight(id, lightKind, placed);
         _active.Scene.Objects.Add(obj);
         _active.Scene.Metadata.ModifiedUtc = DateTimeOffset.UtcNow;
         ReplaceSelection(id);
@@ -196,8 +222,14 @@ public sealed class EditorSceneState
             return false;
         }
 
+        List<SceneObject> removable = [.. selected.Where(obj => !SceneCameras.IsMain(obj))];
+        if (removable.Count == 0)
+        {
+            return false;
+        }
+
         BeforeMutate();
-        foreach (SceneObject obj in selected)
+        foreach (SceneObject obj in removable)
         {
             _active.Scene.Objects.Remove(obj);
         }
@@ -359,6 +391,20 @@ public sealed class EditorSceneState
         return ForEachSelected(obj => obj.Asset = asset, coalesceKey);
     }
 
+    public bool TrySetSelectedEffect(string? effect, string? coalesceKey = null)
+    {
+        string? trimmed = string.IsNullOrWhiteSpace(effect) ? null : effect.Trim();
+        return ForEachSelected(obj => obj.Render.Effect = trimmed, coalesceKey);
+    }
+
+    public bool TrySetSelectedMaps(List<EffectMapBinding>? maps)
+    {
+        List<EffectMapBinding>? copy = maps is { Count: > 0 }
+            ? [.. maps.Select(map => new EffectMapBinding { Parameter = map.Parameter, Asset = map.Asset })]
+            : null;
+        return ForEachSelected(obj => obj.Render.Maps = copy, "inspector-maps");
+    }
+
     public bool TrySetSelectedRotation(Vector3Data rotation, string? coalesceKey = null)
     {
         return ForEachSelected(obj => obj.Transform.Rotation = rotation, coalesceKey);
@@ -376,12 +422,42 @@ public sealed class EditorSceneState
 
     public bool TrySetSelectedKind(SceneObjectKind kind)
     {
+        if (!Enum.IsDefined(kind))
+        {
+            return false;
+        }
+
+        if (kind != SceneObjectKind.Camera
+            && SelectedObjects().Exists(SceneCameras.IsMain))
+        {
+            return false;
+        }
+
         return ForEachSelected(obj =>
         {
             obj.Kind = kind;
             if (kind == SceneObjectKind.Sprite)
             {
                 obj.Render.Billboard = true;
+                obj.Camera = null;
+                obj.Light = null;
+            }
+            else if (kind == SceneObjectKind.Camera)
+            {
+                obj.Camera ??= new CameraData();
+                obj.Render.Billboard = false;
+                obj.Light = null;
+            }
+            else if (kind == SceneObjectKind.Light)
+            {
+                obj.Light ??= new LightData();
+                obj.Camera = null;
+                obj.Render.Billboard = false;
+            }
+            else
+            {
+                obj.Camera = null;
+                obj.Light = null;
             }
         });
     }
@@ -522,15 +598,198 @@ public sealed class EditorSceneState
         Touch();
     }
 
-    public bool TrySetCameraPreset(CameraSettings preset, bool overwrite)
+    public bool TrySetSelectedLightKind(SceneLightKind kind)
     {
-        if (!overwrite && _active.Scene.Settings.Camera is not null)
+        if (!Enum.IsDefined(kind))
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.Kind = kind;
+        });
+    }
+
+    public bool TrySetSelectedLightColor(Vector3Data color, string? coalesceKey = null)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.Color = color;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedLightIntensity(float intensity, string? coalesceKey = null)
+    {
+        if (!float.IsFinite(intensity) || intensity < 0f)
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.Intensity = intensity;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedLightRange(float range, string? coalesceKey = null)
+    {
+        if (!float.IsFinite(range) || range <= 0f)
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.Range = range;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedLightInnerCone(float degrees, string? coalesceKey = null)
+    {
+        if (!float.IsFinite(degrees) || degrees <= 0f)
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.InnerConeDegrees = degrees;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedLightOuterCone(float degrees, string? coalesceKey = null)
+    {
+        if (!float.IsFinite(degrees) || degrees <= 0f)
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.OuterConeDegrees = degrees;
+        }, coalesceKey);
+    }
+
+    public bool TrySetCameraPreset(CameraSettings preset, bool overwrite, string? cameraId = null)
+    {
+        SceneObject? camera = cameraId is string id
+            ? FindById(id)
+            : SceneCameras.FindMain(_active.Scene.Objects);
+        if (camera is not null && !SceneCameras.IsCamera(camera))
+        {
+            return false;
+        }
+
+        if (camera is not null && !overwrite && cameraId is null && _active.Scene.Settings.Camera is not null)
         {
             return false;
         }
 
         BeforeMutate();
-        _active.Scene.Settings.Camera = preset;
+        if (camera is null)
+        {
+            camera = SceneCameras.CreateMain();
+            _active.Scene.Objects.Insert(0, camera);
+        }
+
+        SceneCameras.ApplySettings(camera, preset);
+        _active.Scene.Settings.Camera = null;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetSelectedCameraTarget(Vector3Data target, string? coalesceKey = null)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (!SceneCameras.IsCamera(obj))
+            {
+                return;
+            }
+
+            obj.Camera ??= new CameraData();
+            obj.Camera.Target = target;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedFov(float fovDegrees, string? coalesceKey = null)
+    {
+        if (!float.IsFinite(fovDegrees) || fovDegrees <= 0f || fovDegrees >= 180f)
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (!SceneCameras.IsCamera(obj))
+            {
+                return;
+            }
+
+            obj.Camera ??= new CameraData();
+            obj.Camera.FovDegrees = fovDegrees;
+        }, coalesceKey);
+    }
+
+    public bool TrySetMainCamera(string id)
+    {
+        SceneObject? camera = FindById(id);
+        if (camera is null || !SceneCameras.IsCamera(camera) || SceneCameras.IsMain(camera))
+        {
+            return false;
+        }
+
+        BeforeMutate();
+        for (int i = 0; i < _active.Scene.Objects.Count; i++)
+        {
+            SceneObject obj = _active.Scene.Objects[i];
+            if (obj.Camera is null)
+            {
+                continue;
+            }
+
+            obj.Camera.Main = string.Equals(obj.Id, id, StringComparison.Ordinal);
+        }
+
+        camera.Camera ??= new CameraData();
+        camera.Camera.Main = true;
         Touch();
         return true;
     }
@@ -615,6 +874,29 @@ public sealed class EditorSceneState
             {
                 count++;
             }
+
+            if (!string.IsNullOrWhiteSpace(obj.Render.Effect)
+                && !string.Equals(
+                    obj.Render.Effect,
+                    AssetBrowser.RewriteAsset(obj.Render.Effect, sourceRelative, destinationRelative, isDirectory),
+                    StringComparison.Ordinal))
+            {
+                count++;
+            }
+
+            if (obj.Render.Maps is { Count: > 0 } maps)
+            {
+                for (int i = 0; i < maps.Count; i++)
+                {
+                    if (!string.Equals(
+                            maps[i].Asset,
+                            AssetBrowser.RewriteAsset(maps[i].Asset, sourceRelative, destinationRelative, isDirectory),
+                            StringComparison.Ordinal))
+                    {
+                        count++;
+                    }
+                }
+            }
         }
 
         return count;
@@ -630,13 +912,35 @@ public sealed class EditorSceneState
         foreach (SceneObject obj in scene.Objects)
         {
             string rewritten = AssetBrowser.RewriteAsset(obj.Asset, sourceRelative, destinationRelative, isDirectory);
-            if (string.Equals(obj.Asset, rewritten, StringComparison.Ordinal))
+            if (!string.Equals(obj.Asset, rewritten, StringComparison.Ordinal))
             {
-                continue;
+                obj.Asset = rewritten;
+                count++;
             }
 
-            obj.Asset = rewritten;
-            count++;
+            string? effect = obj.Render.Effect;
+            if (!string.IsNullOrWhiteSpace(effect))
+            {
+                string nextEffect = AssetBrowser.RewriteAsset(effect, sourceRelative, destinationRelative, isDirectory);
+                if (!string.Equals(effect, nextEffect, StringComparison.Ordinal))
+                {
+                    obj.Render.Effect = nextEffect;
+                    count++;
+                }
+            }
+
+            if (obj.Render.Maps is { Count: > 0 } maps)
+            {
+                for (int i = 0; i < maps.Count; i++)
+                {
+                    string nextMap = AssetBrowser.RewriteAsset(maps[i].Asset, sourceRelative, destinationRelative, isDirectory);
+                    if (!string.Equals(maps[i].Asset, nextMap, StringComparison.Ordinal))
+                    {
+                        maps[i].Asset = nextMap;
+                        count++;
+                    }
+                }
+            }
         }
 
         return count;
@@ -909,7 +1213,35 @@ public sealed class EditorSceneState
 
     public string NextId(SceneObjectKind kind)
     {
-        string prefix = kind == SceneObjectKind.Mesh ? "mesh" : "sprite";
+        string prefix = kind switch
+        {
+            SceneObjectKind.Mesh => "mesh",
+            SceneObjectKind.Sprite => "sprite",
+            SceneObjectKind.Camera => "camera",
+            SceneObjectKind.Light => "light",
+            _ => "object"
+        };
+        int n = 1;
+        while (true)
+        {
+            string id = $"{prefix}_{n:D2}";
+            if (FindById(id) is null)
+            {
+                return id;
+            }
+
+            n++;
+        }
+    }
+
+    private string NextLightId(SceneLightKind kind)
+    {
+        string prefix = kind switch
+        {
+            SceneLightKind.Directional => "dir",
+            SceneLightKind.Point => "point",
+            _ => "spot"
+        };
         int n = 1;
         while (true)
         {
@@ -1075,6 +1407,11 @@ public sealed class EditorSceneState
             clone.Id = NextId(clone.Kind);
             Vector3Data p = clone.Transform.Position;
             clone.Transform.Position = new Vector3Data(p.X + offsetX, p.Y, p.Z);
+            if (clone.Camera is not null)
+            {
+                clone.Camera.Main = false;
+            }
+
             _active.Scene.Objects.Add(clone);
             copies.Add(clone.Id);
         }

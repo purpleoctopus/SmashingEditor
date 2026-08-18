@@ -13,5 +13,12 @@ public static class EmptyWorld
 
     public static WorldObject[] Objects { get; } =
     [
+        new WorldObject
+        {
+            Id = "main",
+            Kind = WorldObjectKind.Camera,
+            Position = new Vector3(0f, 5f, 10f),
+            Main = true,
+        },
     ];
 }

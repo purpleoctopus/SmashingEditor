@@ -17,4 +17,15 @@ public sealed class RenderData
     /// <summary>Sprite texture sampling. Omitted from JSON when point so existing files stay sharp.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public SpriteFilter Filter { get; set; }
+
+    /// <summary>
+    /// Optional compiled-effect id under the asset root (<c>effects/tint</c> → <c>.mgfxo</c> / <c>.fx</c>).
+    /// Missing or incompatible files fall back to <c>BasicEffect</c>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Effect { get; set; }
+
+    /// <summary>Extra textures bound by effect parameter name. Omitted when empty.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<EffectMapBinding>? Maps { get; set; }
 }

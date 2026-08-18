@@ -35,6 +35,20 @@ public static class DemoWorld
 
     public static WorldObject[] Objects { get; } =
     [
+        new WorldObject
+        {
+            Id = "main",
+            Kind = WorldObjectKind.Camera,
+            Position = new Vector3(0f, 5f, 10f),
+            Main = true,
+        },
+        new WorldObject
+        {
+            Id = "sun",
+            Kind = WorldObjectKind.Light,
+            Position = new Vector3(0f, 4f, 0f),
+            Color = new Vector3(1f, 0.95f, 0.85f),
+        },
         // The crate the player spawns behind.
         new WorldObject
         {
@@ -66,15 +80,25 @@ Property initializers are used rather than constructor arguments because they ar
 |---------|---------------|
 | Object entry | Object creation with an initializer of `Name = value` assignments |
 | `Id`, `Asset` | String literal |
-| `Kind` | Member access on the kind enum, e.g. `WorldObjectKind.Mesh` |
+| `Kind` | Member access on the kind enum, e.g. `WorldObjectKind.Mesh`, `WorldObjectKind.Camera`, or `WorldObjectKind.Light` |
 | `Shape` | Optional `WorldMeshShape.Sphere` (omit = cube). Scaffolded types include `WorldMeshShape`. |
 | `Filter` | Optional `WorldTextureFilter.Linear` (omit = point). Scaffolded types include `WorldTextureFilter`. Sprites honour it in preview; meshes ignore it. |
+| `Effect` | Optional string literal, asset-root id of a compiled effect (`effects/tint`). Omit = `BasicEffect`. |
+| `Maps` | Optional collection of `new WorldEffectMap { Parameter = "MaskTexture", Asset = "decals/poster" }`. |
 | `Position`, `Rotation`, `Scale` | `new Vector3(x, y, z)` with three numeric literals, optionally negated |
+| `Target` | Camera look-at `new Vector3(x, y, z)`. Omit = origin. |
+| `FovDegrees` | Camera vertical FOV. Omit = 45. |
+| `Main` | `true` on the scene's Main Camera. Exactly one camera should have this. |
+| `LightKind` | Optional `WorldLightKind.Point` / `Spot` (omit = directional). |
+| `Color`, `Intensity` | Light colour (linear 0–1) and intensity. Omit = white / 1. |
+| `Range` | Point/spot range. Omit = 10. |
+| `InnerConeDegrees`, `OuterConeDegrees` | Spot cone. Omit = 20 / 30. |
 | `Layer` | Integer literal |
 | `Visible`, `Billboard` | `true` / `false` |
 | `Tags` | Collection expression of string literals, e.g. `["solid", "breakable"]` |
 | `Settings.GroundY` | Numeric literal |
 | `Settings.Camera` | Optional `new CameraSettings { Position = new Vector3(...), Target = new Vector3(...), FovDegrees = n }` |
+| `Settings.Lights` | Legacy. Still read and promoted into light objects; new files omit it. |
 
 Omitted properties take their default. The editor writes only values that differ from the default, except `Id`, `Kind`, and `Position`, which are always written so every entry is identifiable at a glance.
 
@@ -103,14 +127,17 @@ The game owns the types; the editor only reads and writes the *shape*. A world p
 ```csharp
 namespace SuperSmasher.World;
 
-public enum WorldObjectKind { Mesh, Sprite }
+public enum WorldObjectKind { Mesh, Sprite, Camera, Light }
 
 public enum WorldTextureFilter { Point, Linear }
+
+public enum WorldLightKind { Directional, Point, Spot }
 
 public sealed class WorldSettings
 {
     public float GroundY { get; init; }
     public CameraSettings? Camera { get; init; }
+    public WorldLight[] Lights { get; init; } = [];
 }
 
 public sealed class CameraSettings
@@ -118,6 +145,26 @@ public sealed class CameraSettings
     public Vector3 Position { get; init; }
     public Vector3 Target { get; init; }
     public float FovDegrees { get; init; } = 45f;
+}
+
+public sealed class WorldLight
+{
+    public required string Id { get; init; }
+    public WorldLightKind Kind { get; init; }
+    public bool Enabled { get; init; } = true;
+    public Vector3 Color { get; init; } = Vector3.One;
+    public float Intensity { get; init; } = 1f;
+    public Vector3 Direction { get; init; } = new(0f, -1f, 0f);
+    public Vector3 Position { get; init; }
+    public float Range { get; init; } = 10f;
+    public float InnerConeDegrees { get; init; } = 20f;
+    public float OuterConeDegrees { get; init; } = 30f;
+}
+
+public sealed class WorldEffectMap
+{
+    public required string Parameter { get; init; }
+    public string Asset { get; init; } = string.Empty;
 }
 
 public sealed class WorldObject
@@ -132,6 +179,17 @@ public sealed class WorldObject
     public bool Visible { get; init; } = true;
     public bool Billboard { get; init; }
     public WorldTextureFilter Filter { get; init; }
+    public string Effect { get; init; } = string.Empty;
+    public WorldEffectMap[] Maps { get; init; } = [];
+    public Vector3 Target { get; init; }
+    public float FovDegrees { get; init; } = 45f;
+    public bool Main { get; init; }
+    public WorldLightKind LightKind { get; init; }
+    public Vector3 Color { get; init; } = Vector3.One;
+    public float Intensity { get; init; } = 1f;
+    public float Range { get; init; } = 10f;
+    public float InnerConeDegrees { get; init; } = 20f;
+    public float OuterConeDegrees { get; init; } = 30f;
     public string[] Tags { get; init; } = [];
 }
 ```

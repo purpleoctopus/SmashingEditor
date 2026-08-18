@@ -54,9 +54,13 @@ public sealed class AssetResolver
         }
 
         string rootFull = WithTrailingSeparator(Path.GetFullPath(root));
-        IReadOnlyList<string> extensions = kind == AssetKind.Sprite
-            ? Profile.ResolvedSpriteExtensions
-            : Profile.ResolvedModelExtensions;
+        IReadOnlyList<string> extensions = kind switch
+        {
+            AssetKind.Sprite => Profile.ResolvedSpriteExtensions,
+            AssetKind.Model => Profile.ResolvedModelExtensions,
+            AssetKind.Effect => Profile.ResolvedEffectExtensions,
+            _ => []
+        };
 
         string? tried = null;
         foreach (string rawExt in extensions)

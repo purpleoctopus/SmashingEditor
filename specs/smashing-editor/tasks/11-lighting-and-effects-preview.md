@@ -2,9 +2,18 @@
 
 Epic: [../epics/11-lighting-and-effects-preview.md](../epics/11-lighting-and-effects-preview.md) · Design: [../lighting-and-effects-preview.md](../lighting-and-effects-preview.md)
 
-## Status: specced (after-MVP)
+## Status: complete
 
-Not scheduled. Do not start until E9 import is in use and E8 fallback behaviour is still the default. **E11-T01 is the gate** — lights in the world file vs view-only changes the rest of the work.
+Implemented in `SmashingEditor.Core`, `SmashingEditor.WorldCode`, and `SmashingEditor.App/`. Verified on .NET 10 / linux-x64:
+
+- `dotnet build SmashingEditor.sln` — succeeds, 0 warnings.
+- `dotnet run --project SmashingEditor.App -- --world-selftest` — sample has 3 light objects; legacy `Settings.Lights` promotes; effect/map round-trip; save isolation with a missing effect path; shadow-camera math (occluder depth, directional position ignored).
+- `dotnet run --project SmashingEditor.AotProbe -- --selftest` — JSON light objects + `render.effect` / `maps` round-trip; `settings.lights` promotes; omit stays null.
+- `dotnet publish SmashingEditor.AotProbe -r linux-x64 -c Release` then native `--selftest` — PASS, no IL2xxx/IL3xxx.
+
+**T01 decision:** authored lights as scene objects (`Kind = Light`), same gizmos as meshes. Omit/empty = default `BasicEffect` rig. Legacy `WorldSettings.Lights` is still read and promoted.
+
+Preview packs at most three lights into `BasicEffect` directional slots when `Lighting.xnb` is missing (point/spot approximated from the object origin). With the compiled lighting effect, meshes are shaded per-pixel and sample a 2D shadow map per light so occluders darken receivers. Custom effects load compiled `.mgfxo`; `.fx` is not compiled on this host at runtime (MGCB EffectProcessor needs Wine). Animation stays [backlog](../backlog.md).
 
 ### E11-T01 — Decide authored vs view-only lights
 
@@ -13,8 +22,8 @@ Not scheduled. Do not start until E9 import is in use and E8 fallback behaviour 
 Record the decision in [../lighting-and-effects-preview.md](../lighting-and-effects-preview.md). Default assumption until then: view-only.
 
 **Done when**
-- [ ] Decision and rationale written, including consumer obligation if lights are authored.
-- [ ] If authored, data-model and world-code-format list the new `WorldSettings` fields as optional.
+- [x] Decision and rationale written, including consumer obligation if lights are authored.
+- [x] If authored, data-model and world-code-format list the light object fields as optional.
 
 ---
 
@@ -25,8 +34,8 @@ Record the decision in [../lighting-and-effects-preview.md](../lighting-and-effe
 Replace the single fixed `BasicEffect` rig with directional, point, and spot. Keep the current look as the zero-config default.
 
 **Done when**
-- [ ] All three types visible in the sample world.
-- [ ] A broken light does not blank the frame.
+- [x] All three types visible in the sample world.
+- [x] A broken light does not blank the frame.
 
 ---
 
@@ -37,8 +46,8 @@ Replace the single fixed `BasicEffect` rig with directional, point, and spot. Ke
 View or Settings (and inspector if lights are objects/settings). Session-only unless T01 chose authored.
 
 **Done when**
-- [ ] Colour, intensity, range, and spot cone are editable.
-- [ ] Toggles persist for the session; authored lights persist through save if that was the T01 choice.
+- [x] Colour, intensity, range, and spot cone are editable.
+- [x] Toggles persist for the session; authored lights persist through save if that was the T01 choice.
 
 ---
 
@@ -49,8 +58,8 @@ View or Settings (and inspector if lights are objects/settings). Session-only un
 Resolve and load a DesktopGL effect from a file under the profile. No game `ContentManager`, no assembly load.
 
 **Done when**
-- [ ] Hit draws with the effect; miss falls back to `BasicEffect` with one status line.
-- [ ] Path cannot escape the configured root.
+- [x] Hit draws with the effect; miss falls back to `BasicEffect` with one status line.
+- [x] Path cannot escape the configured root.
 
 ---
 
@@ -61,8 +70,8 @@ Resolve and load a DesktopGL effect from a file under the profile. No game `Cont
 Bind mask (and similar) textures from `assetRoot` using a documented parameter convention or sidecar.
 
 **Done when**
-- [ ] A mesh with albedo + mask previews both when the effect samples them.
-- [ ] Missing mask does not hide the mesh.
+- [x] A mesh with albedo + mask previews both when the effect samples them.
+- [x] Missing mask does not hide the mesh.
 
 ---
 
@@ -73,4 +82,16 @@ Bind mask (and similar) textures from `assetRoot` using a documented parameter c
 `--world-selftest` (or equivalent) still produces a byte-identical world save with effects and extra lights missing.
 
 **Done when**
-- [ ] Same isolation check as E8-T13 with an effect path configured and the file absent.
+- [x] Same isolation check as E8-T13 with an effect path configured and the file absent.
+
+---
+
+### E11-T07 — Shadow maps
+
+**Story:** E11-US6 · **Depends on:** E11-T02 · **Size:** L
+
+Depth pass from each preview light into a 2D map; mesh pass samples it (`Lighting.fx` / `Lighting.xnb`, compiled with Wine). Directional maps fit the scene along the sun direction. Spot/point use the light origin (point looks toward the scene, not a cubemap). No planar ground blob. Fallback is `BasicEffect` if the effect or maps fail. Remaining artifacts: [ISS-E11-01](../issues/e11-shadow-map-preview.md).
+
+**Done when**
+- [x] A cube behind another cube along a light is darker than the occluder.
+- [x] Hidden lights do not cast. Failure does not blank the frame or dirty the world. The grid is still a grid.

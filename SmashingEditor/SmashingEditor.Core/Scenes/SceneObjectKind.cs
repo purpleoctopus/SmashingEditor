@@ -13,5 +13,11 @@ public enum SceneObjectKind
     Mesh = 0,
 
     [JsonStringEnumMemberName("sprite")]
-    Sprite = 1
+    Sprite = 1,
+
+    [JsonStringEnumMemberName("camera")]
+    Camera = 2,
+
+    [JsonStringEnumMemberName("light")]
+    Light = 3
 }

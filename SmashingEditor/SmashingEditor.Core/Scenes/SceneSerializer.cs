@@ -48,6 +48,8 @@ public static class SceneSerializer
                 $"Scene version {scene.Version} is not supported (supported version: {SceneData.CurrentVersion}).");
         }
 
+        SceneLights.PromoteSettingsLights(scene);
+
         IReadOnlyList<string> errors = SceneValidator.Validate(scene);
 
         if (errors.Count > 0)

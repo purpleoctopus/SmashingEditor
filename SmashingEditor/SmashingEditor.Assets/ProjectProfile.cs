@@ -24,6 +24,8 @@ public sealed class ProjectProfile
 
     public List<string>? ModelExtensions { get; set; }
 
+    public List<string>? EffectExtensions { get; set; }
+
     public List<PipelineMapping>? Pipeline { get; set; }
 
     public float? PixelsPerUnit { get; set; }
@@ -44,6 +46,9 @@ public sealed class ProjectProfile
 
     public IReadOnlyList<string> ResolvedModelExtensions =>
         HasExtensions(ModelExtensions) ? ModelExtensions! : [".gltf", ".glb"];
+
+    public IReadOnlyList<string> ResolvedEffectExtensions =>
+        HasExtensions(EffectExtensions) ? EffectExtensions! : [".mgfxo", ".fx"];
 
     public string ResolvedAssetRoot
     {

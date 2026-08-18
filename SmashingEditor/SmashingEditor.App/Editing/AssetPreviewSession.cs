@@ -31,6 +31,8 @@ internal sealed class AssetPreviewSession : IDisposable
 
     public float PixelsPerUnit => _profile?.ResolvedPixelsPerUnit ?? ProjectProfile.DefaultPixelsPerUnit;
 
+    public AssetResolver Resolver => _resolver;
+
     public IReadOnlyList<string> Messages => _messages;
 
     public string? TakeProfileMessage()
@@ -83,7 +85,9 @@ internal sealed class AssetPreviewSession : IDisposable
         for (int i = 0; i < objects.Count; i++)
         {
             SceneObject obj = objects[i];
-            if (string.IsNullOrWhiteSpace(obj.Asset))
+            if (string.IsNullOrWhiteSpace(obj.Asset)
+                || obj.Kind == SceneObjectKind.Camera
+                || obj.Kind == SceneObjectKind.Light)
             {
                 continue;
             }

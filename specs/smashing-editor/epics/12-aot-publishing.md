@@ -1,6 +1,7 @@
 # Epic E12 — AOT publishing & verification
 
 **Priority:** MVP (gate)  
+**Status:** Complete — see [../tasks/12-aot-publishing.md](../tasks/12-aot-publishing.md) for the 2026-08-16 gate log.  
 **Depends on:** E1–E4  
 **Outcome:** `SmashingEditor.Core` stays Native AOT warning-free (verified by AotProbe). The **editor app is a JIT / self-contained publish**, not Native AOT. Games that consume Core still AOT-publish.  
 **Tasks:** [../tasks/12-aot-publishing.md](../tasks/12-aot-publishing.md)
@@ -19,11 +20,11 @@ This epic **was E7, then E10, then E11**. Story/task IDs are now `E12-US*` / `E1
 
 **Acceptance criteria**
 
-- [ ] `dotnet publish SmashingEditor.App -r linux-x64 -c Release --self-contained` produces a runnable folder (runtime + SDL + cimgui).
-- [ ] Same for `win-x64` on Windows.
-- [ ] Native MonoGame/SDL/cimgui dependencies land beside the executable and load correctly.
-- [ ] Startup, viewport navigation, place/select/move, inspector edits, menus, and save/load all work in the published binary.
-- [ ] The editor is **not** published with `PublishAot`.
+- [x] `dotnet publish SmashingEditor.App -r linux-x64 -c Release --self-contained` produces a runnable folder (runtime + SDL + cimgui).
+- [x] Same for `win-x64` on Windows.
+- [x] Native MonoGame/SDL/cimgui dependencies land beside the executable and load correctly.
+- [x] Startup, viewport navigation, place/select/move, inspector edits, menus, and save/load all work in the published binary.
+- [x] The editor is **not** published with `PublishAot`.
 
 ---
 
@@ -35,10 +36,10 @@ This epic **was E7, then E10, then E11**. Story/task IDs are now `E12-US*` / `E1
 
 **Acceptance criteria**
 
-- [ ] `TreatWarningsAsErrors=true` across the solution.
-- [ ] `SmashingEditor.AotProbe` publish log is free of IL2xxx / IL3xxx warnings.
-- [ ] App is exempt from AOT analyzers (`IsAotCompatible=false`).
-- [ ] Any unavoidable Core suppression is annotated and listed in `aot-constraints.md`.
+- [x] `TreatWarningsAsErrors=true` across the solution.
+- [x] `SmashingEditor.AotProbe` publish log is free of IL2xxx / IL3xxx warnings.
+- [x] App is exempt from AOT analyzers (`IsAotCompatible=false`).
+- [x] Any unavoidable Core suppression is annotated and listed in `aot-constraints.md`.
 
 ---
 
@@ -50,9 +51,9 @@ This epic **was E7, then E10, then E11**. Story/task IDs are now `E12-US*` / `E1
 
 **Acceptance criteria**
 
-- [ ] Documented steps: publish AotProbe → `--selftest`; launch the editor (JIT or self-contained) → open `samples/world/` → move an object → save → reopen, confirming only the edited lines changed.
-- [ ] Procedure recorded in `SmashingEditor/README.md`.
-- [ ] Test run at least once per epic from E2 onward, not only at the end.
+- [x] Documented steps: publish AotProbe → `--selftest`; launch the editor (JIT or self-contained) → open `samples/world/` → move an object → save → reopen, confirming only the edited lines changed.
+- [x] Procedure recorded in `SmashingEditor/README.md`.
+- [x] Test run at least once per epic from E2 onward, not only at the end.
 
 ---
 
@@ -64,10 +65,10 @@ This epic **was E7, then E10, then E11**. Story/task IDs are now `E12-US*` / `E1
 
 **Acceptance criteria**
 
-- [ ] Dependency table in [aot-constraints.md](../aot-constraints.md) kept current.
-- [ ] New **Core/game** packages verified by an AOT publish + runtime exercise.
-- [ ] App-only packages (ImGui.NET, …) documented as editor-JIT, not run through AotProbe.
-- [ ] Packages that cannot be made warning-free are rejected **from Core/games**, with the rationale noted.
+- [x] Dependency table in [aot-constraints.md](../aot-constraints.md) kept current.
+- [x] New **Core/game** packages verified by an AOT publish + runtime exercise.
+- [x] App-only packages (ImGui.NET, …) documented as editor-JIT, not run through AotProbe.
+- [x] Packages that cannot be made warning-free are rejected **from Core/games**, with the rationale noted.
 
 ---
 
@@ -79,9 +80,9 @@ This epic **was E7, then E10, then E11**. Story/task IDs are now `E12-US*` / `E1
 
 **Acceptance criteria**
 
-- [ ] CI job publishes both RIDs on matching runners.
-- [ ] AotProbe fails the job on any trim/AOT warning.
-- [ ] Artifacts downloadable from the CI run.
+- [x] CI job publishes both RIDs on matching runners.
+- [x] AotProbe fails the job on any trim/AOT warning.
+- [x] Artifacts downloadable from the CI run.
 
 ## Definition of done (epic)
 

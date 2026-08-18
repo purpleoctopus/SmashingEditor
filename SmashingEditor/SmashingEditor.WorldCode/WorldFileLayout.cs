@@ -13,6 +13,9 @@ public sealed class WorldFileLayout
     public const string DefaultSettingsTypeName = "WorldSettings";
     public const string DefaultVectorTypeName = "Vector3";
     public const string DefaultCameraTypeName = "CameraSettings";
+    public const string DefaultLightTypeName = "WorldLight";
+    public const string DefaultLightKindEnumName = "WorldLightKind";
+    public const string DefaultEffectMapTypeName = "WorldEffectMap";
     public const string SettingsMemberName = "Settings";
     public const string ObjectsMemberName = "Objects";
 
@@ -29,6 +32,12 @@ public sealed class WorldFileLayout
     public required string VectorTypeName { get; init; }
 
     public string CameraTypeName { get; init; } = DefaultCameraTypeName;
+
+    public string LightTypeName { get; init; } = DefaultLightTypeName;
+
+    public string LightKindEnumName { get; init; } = DefaultLightKindEnumName;
+
+    public string EffectMapTypeName { get; init; } = DefaultEffectMapTypeName;
 
     public required string ClassName { get; set; }
 

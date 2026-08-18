@@ -22,6 +22,12 @@ public static class AssetClassifier
             return AssetKind.Model;
         }
 
+        IReadOnlyList<string> effects = profile?.ResolvedEffectExtensions ?? [".mgfxo", ".fx"];
+        if (ContainsExtension(effects, ext))
+        {
+            return AssetKind.Effect;
+        }
+
         return null;
     }
 

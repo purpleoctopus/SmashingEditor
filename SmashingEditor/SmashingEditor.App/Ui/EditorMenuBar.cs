@@ -111,6 +111,7 @@ internal sealed class EditorMenuBar
         Action rebuildGrid,
         Action toggleCamera,
         Func<SceneObjectKind, MeshShape, string> place,
+        Func<SceneLightKind, string> placeLight,
         Func<Vector3Data> importPlacement,
         Action assetsChanged)
     {
@@ -144,7 +145,7 @@ internal sealed class EditorMenuBar
 
         DrawFileMenu();
         DrawEditMenu();
-        DrawObjectMenu(place);
+        DrawObjectMenu(place, placeLight);
         DrawViewMenu();
         DrawSettingsMenu();
 
@@ -298,7 +299,7 @@ internal sealed class EditorMenuBar
         ImGui.EndMenu();
     }
 
-    private void DrawObjectMenu(Func<SceneObjectKind, MeshShape, string> place)
+    private void DrawObjectMenu(Func<SceneObjectKind, MeshShape, string> place, Func<SceneLightKind, string> placeLight)
     {
         if (!ImGui.BeginMenu("Object"))
         {
@@ -323,6 +324,31 @@ internal sealed class EditorMenuBar
         if (ImGui.MenuItem("Add Sprite"))
         {
             Status.Message = place(SceneObjectKind.Sprite, MeshShape.Cube);
+        }
+
+        if (ImGui.MenuItem("Add Camera"))
+        {
+            Status.Message = place(SceneObjectKind.Camera, MeshShape.Cube);
+        }
+
+        if (ImGui.BeginMenu("Add Light"))
+        {
+            if (ImGui.MenuItem("Directional"))
+            {
+                Status.Message = placeLight(SceneLightKind.Directional);
+            }
+
+            if (ImGui.MenuItem("Point"))
+            {
+                Status.Message = placeLight(SceneLightKind.Point);
+            }
+
+            if (ImGui.MenuItem("Spot"))
+            {
+                Status.Message = placeLight(SceneLightKind.Spot);
+            }
+
+            ImGui.EndMenu();
         }
 
         if (ImGui.MenuItem("Import Mesh..."))
@@ -353,12 +379,40 @@ internal sealed class EditorMenuBar
             }
         }
 
-        if (ImGui.MenuItem("Scene Camera Preset", "V", Camera.UsingPreset))
+        SceneObject? mainCamera = SceneCameras.FindMain(Scene.Objects);
+        bool throughMain = Camera.UsingPreset
+            && mainCamera is not null
+            && string.Equals(Camera.PresetObjectId, mainCamera.Id, StringComparison.Ordinal);
+        if (ImGui.MenuItem("Main Camera", "V", throughMain, enabled: mainCamera is not null))
         {
-            if (!Camera.UsingPreset)
+            Status.Message = LookThrough(mainCamera!);
+        }
+
+        if (ImGui.BeginMenu("Cameras"))
+        {
+            bool any = false;
+            for (int i = 0; i < Scene.Objects.Count; i++)
             {
-                ToggleCamera();
+                SceneObject obj = Scene.Objects[i];
+                if (!SceneCameras.IsCamera(obj) || SceneCameras.IsMain(obj))
+                {
+                    continue;
+                }
+
+                any = true;
+                bool active = Camera.UsingPreset && string.Equals(Camera.PresetObjectId, obj.Id, StringComparison.Ordinal);
+                if (ImGui.MenuItem(obj.Id, string.Empty, active))
+                {
+                    Status.Message = LookThrough(obj);
+                }
             }
+
+            if (!any)
+            {
+                ImGui.MenuItem("(no extra cameras)", string.Empty, selected: false, enabled: false);
+            }
+
+            ImGui.EndMenu();
         }
 
         ImGui.Separator();
@@ -389,12 +443,7 @@ internal sealed class EditorMenuBar
 
         ImGui.Separator();
 
-        if (ImGui.MenuItem("Capture Camera Preset"))
-        {
-            Status.Message = AuthoringCommands.Execute(["camerapreset"], Scene, Camera, Manifest, Settings, null);
-        }
-
-        if (ImGui.MenuItem("Replace Camera Preset"))
+        if (ImGui.MenuItem("Capture View to Camera"))
         {
             Status.Message = AuthoringCommands.Execute(["camerapreset!"], Scene, Camera, Manifest, Settings, null);
         }
@@ -410,6 +459,13 @@ internal sealed class EditorMenuBar
         }
 
         ImGui.EndMenu();
+    }
+
+    private string LookThrough(SceneObject camera)
+    {
+        return Camera.TryEnterPreset(SceneCameras.ToSettings(camera), camera.Id)
+            ? $"camera {camera.Id}"
+            : "could not look through camera";
     }
 
     private void DrawSettingsMenu()
@@ -434,6 +490,13 @@ internal sealed class EditorMenuBar
         {
             Settings.CameraOrbitSpeed = _cameraSpeed;
             Status.Message = $"camspeed {_cameraSpeed.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}";
+        }
+
+        bool renderLights = Settings.RenderLights;
+        if (ImGui.Checkbox("Render lights", ref renderLights))
+        {
+            Settings.RenderLights = renderLights;
+            Status.Message = renderLights ? "render lights on" : "render lights off";
         }
 
         ImGui.Separator();

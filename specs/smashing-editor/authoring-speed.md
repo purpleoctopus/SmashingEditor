@@ -2,7 +2,7 @@
 
 Scheduled as [Epic E13](./epics/13-authoring-speed.md). Viewport picking and the translate gizmo stay [E3](./epics/03-scene-editing.md); menus and undo stay [E7](./epics/07-editor-ui.md); the Assets tree stays [E10](./epics/10-asset-browser.md).
 
-This is the layout-speed slice that E3 left out: groups, copies, rotate/scale handles, an object list, and drag-to-place from the browser. It is **MVP**. Preview quality is not: animation, extra lights, and custom shaders remain [after-MVP in E11](./epics/11-lighting-and-effects-preview.md).
+This is the layout-speed slice that E3 left out: groups, copies, rotate/scale handles, an object list, and drag-to-place from the browser. It is **MVP**. Animation stays deferred. Extra lights and custom shaders are [E11](./epics/11-lighting-and-effects-preview.md).
 
 ## Selection
 
@@ -62,4 +62,4 @@ A folder drop on the view is ignored. A drop that ImGui accepts as a **move** in
 ## Out of scope
 
 - Prefabs, nesting, OS clipboard, thumbnails, snap-to-grid toggle (still [backlog](./backlog.md)).
-- Animation / skinning / morphs, extra lights, custom `Effect` ([E11](./epics/11-lighting-and-effects-preview.md)).
+- Animation / skinning / morphs (still [backlog](./backlog.md)). Extra lights and custom `Effect` are [E11](./epics/11-lighting-and-effects-preview.md).

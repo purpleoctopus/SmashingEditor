@@ -40,6 +40,13 @@ public static class WorldScaffolder
 
                 public static WorldObject[] Objects { get; } =
                 [
+                    new WorldObject
+                    {
+                        Id = "main",
+                        Kind = WorldObjectKind.Camera,
+                        Position = new Vector3(0f, 5f, 10f),
+                        Main = true,
+                    },
                 ];
             }
 
@@ -57,7 +64,7 @@ public static class WorldScaffolder
 
             namespace __NS__;
 
-            public enum WorldObjectKind { Mesh, Sprite }
+            public enum WorldObjectKind { Mesh, Sprite, Camera, Light }
 
             public enum WorldMeshShape { Cube, Sphere }
 
@@ -67,6 +74,7 @@ public static class WorldScaffolder
             {
                 public float GroundY { get; init; }
                 public CameraSettings? Camera { get; init; }
+                public WorldLight[] Lights { get; init; } = [];
             }
 
             public sealed class CameraSettings
@@ -74,6 +82,28 @@ public static class WorldScaffolder
                 public Vector3 Position { get; init; }
                 public Vector3 Target { get; init; }
                 public float FovDegrees { get; init; } = 45f;
+            }
+
+            public enum WorldLightKind { Directional, Point, Spot }
+
+            public sealed class WorldLight
+            {
+                public required string Id { get; init; }
+                public WorldLightKind Kind { get; init; }
+                public bool Enabled { get; init; } = true;
+                public Vector3 Color { get; init; } = Vector3.One;
+                public float Intensity { get; init; } = 1f;
+                public Vector3 Direction { get; init; } = new(0f, -1f, 0f);
+                public Vector3 Position { get; init; }
+                public float Range { get; init; } = 10f;
+                public float InnerConeDegrees { get; init; } = 20f;
+                public float OuterConeDegrees { get; init; } = 30f;
+            }
+
+            public sealed class WorldEffectMap
+            {
+                public required string Parameter { get; init; }
+                public string Asset { get; init; } = string.Empty;
             }
 
             public sealed class WorldObject
@@ -89,6 +119,17 @@ public static class WorldScaffolder
                 public bool Visible { get; init; } = true;
                 public bool Billboard { get; init; }
                 public WorldTextureFilter Filter { get; init; }
+                public string Effect { get; init; } = string.Empty;
+                public WorldEffectMap[] Maps { get; init; } = [];
+                public Vector3 Target { get; init; }
+                public float FovDegrees { get; init; } = 45f;
+                public bool Main { get; init; }
+                public WorldLightKind LightKind { get; init; }
+                public Vector3 Color { get; init; } = Vector3.One;
+                public float Intensity { get; init; } = 1f;
+                public float Range { get; init; } = 10f;
+                public float InnerConeDegrees { get; init; } = 20f;
+                public float OuterConeDegrees { get; init; } = 30f;
                 public string[] Tags { get; init; } = [];
             }
 

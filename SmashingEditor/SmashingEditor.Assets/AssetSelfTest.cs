@@ -282,6 +282,8 @@ public static class AssetSelfTest
 
         check(AssetClassifier.Classify("a.png", profile) == AssetKind.Sprite, "classify png as sprite");
         check(AssetClassifier.Classify("a.glb", profile) == AssetKind.Model, "classify glb as model");
+        check(AssetClassifier.Classify("a.fx", profile) == AssetKind.Effect, "classify fx as effect");
+        check(AssetClassifier.Classify("a.mgfxo", profile) == AssetKind.Effect, "classify mgfxo as effect");
         check(AssetClassifier.Classify("a.txt", profile) is null, "classify unknown is refused");
 
         string inRoot = Path.Combine(assets, "props", "crate.glb");

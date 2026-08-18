@@ -8,7 +8,7 @@
 
 Design: [../authoring-speed.md](../authoring-speed.md).
 
-E3 shipped single-select and a translate-only gizmo. That is too slow for laying out a street of posts or hunting an object buried in a pile. This epic is still **layout**, not preview: animation, extra lights, and custom shaders stay deferred in [E11](./11-lighting-and-effects-preview.md) (after-MVP).
+E3 shipped single-select and a translate-only gizmo. That is too slow for laying out a street of posts or hunting an object buried in a pile. This epic is still **layout**, not preview: animation stays deferred; extra lights and custom shaders are [E11](./11-lighting-and-effects-preview.md).
 
 ## User stories
 
@@ -83,8 +83,8 @@ E3 shipped single-select and a translate-only gizmo. That is too slow for laying
 ## Out of scope
 
 - Prefabs, nested hierarchy, box-select through gizmos, OS clipboard, thumbnails.
-- Animation, extra lights, custom shaders — [E11](./11-lighting-and-effects-preview.md) / [backlog](../backlog.md), after-MVP.
+- Animation stays [backlog](../backlog.md). Extra lights and custom shaders are [E11](./11-lighting-and-effects-preview.md).
 
 ## Definition of done (epic)
 
-A designer can shift-click or box-select a group, duplicate it, rotate and scale with E/R, pick a buried object from the Objects list, and drag a PNG or glTF from Assets onto the ground. Preview is still a still with the E8 `BasicEffect` rig.
+A designer can shift-click or box-select a group, duplicate it, rotate and scale with E/R, pick a buried object from the Objects list, and drag a PNG or glTF from Assets onto the ground. Lighting and custom-effect preview are [E11](./11-lighting-and-effects-preview.md).

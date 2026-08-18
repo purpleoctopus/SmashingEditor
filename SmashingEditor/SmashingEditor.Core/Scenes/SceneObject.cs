@@ -19,6 +19,14 @@ public sealed class SceneObject
 
     public RenderData Render { get; set; } = new();
 
+    /// <summary>Look target and FOV when <see cref="Kind"/> is <see cref="SceneObjectKind.Camera"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CameraData? Camera { get; set; }
+
+    /// <summary>Light colour and type when <see cref="Kind"/> is <see cref="SceneObjectKind.Light"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LightData? Light { get; set; }
+
     public List<string> Tags { get; set; } = [];
 
     public static SceneObject CreateMesh(string id, Vector3Data position, MeshShape shape = MeshShape.Cube) => new()
@@ -35,6 +43,32 @@ public sealed class SceneObject
         Kind = SceneObjectKind.Sprite,
         Transform = new TransformData { Position = position },
         Render = new RenderData { Billboard = true }
+    };
+
+    public static SceneObject CreateCamera(
+        string id,
+        Vector3Data position,
+        Vector3Data target,
+        float fovDegrees = SceneCameras.DefaultFovDegrees,
+        bool main = false) => new()
+    {
+        Id = id,
+        Kind = SceneObjectKind.Camera,
+        Transform = new TransformData { Position = position },
+        Camera = new CameraData
+        {
+            Main = main,
+            Target = target,
+            FovDegrees = fovDegrees
+        }
+    };
+
+    public static SceneObject CreateLight(string id, SceneLightKind kind, Vector3Data position) => new()
+    {
+        Id = id,
+        Kind = SceneObjectKind.Light,
+        Transform = new TransformData { Position = position },
+        Light = new LightData { Kind = kind }
     };
 
     public SceneObject Clone() => new()
@@ -54,8 +88,12 @@ public sealed class SceneObject
             Layer = Render.Layer,
             Visible = Render.Visible,
             Billboard = Render.Billboard,
-            Filter = Render.Filter
+            Filter = Render.Filter,
+            Effect = Render.Effect,
+            Maps = Render.Maps is null ? null : [.. Render.Maps.Select(map => new EffectMapBinding { Parameter = map.Parameter, Asset = map.Asset })]
         },
+        Camera = Camera?.Clone(),
+        Light = Light?.Clone(),
         Tags = [.. Tags]
     };
 }

@@ -20,11 +20,11 @@ Product specs live in [`../specs/smashing-editor/`](../specs/smashing-editor/REA
 | E8 — Real asset preview | Done |
 | E9 — Asset import | Done |
 | E10 — Asset browser | Done |
-| E11 — Lighting & effects preview | Specced (after-MVP; animation deferred) |
-| E12 — AOT publishing | Specced (Core AOT + JIT editor publish) |
+| E11 — Lighting & effects preview | Done (authored lights, shadow maps, custom effect paths; animation deferred) |
+| E12 — AOT publishing | Done (Core AOT + JIT editor publish) |
 | E13 — Authoring speed | Done |
 
-The editor opens a game's `GameName.World` class library, lets you place and transform objects (including multi-select, duplicate, and rotate/scale gizmos), and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites and glTF models can preview from **source files**. Opening an existing project without a profile still works (placeholders). Inspector, Assets, Worlds, and Objects are ImGui windows (dock or float); the editor itself is JIT. Preview is still a still — extra lights, custom shaders, and animation stay after-MVP.
+The editor opens a game's `GameName.World` class library, lets you place and transform objects (including multi-select, duplicate, and rotate/scale gizmos), and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites and glTF models can preview from **source files**. Opening an existing project without a profile still works (placeholders). Inspector, Assets, Worlds, and Objects are ImGui windows (dock or float); the editor itself is JIT. Authored lights (with shadow maps so occluders darken receivers) and custom `.mgfxo` effects preview in the viewport; animation stays deferred.
 
 ## Requirements
 
@@ -60,10 +60,12 @@ Run from this folder.
 | Regenerate sample PNG/glTF | `dotnet run --project SmashingEditor.App -- --write-samples` |
 | Round-trip a scene | `dotnet run --project SmashingEditor.AotProbe -- samples/empty.scene.json` |
 | Regenerate blank sample | `dotnet run --project SmashingEditor.AotProbe -- --write-empty samples/empty.scene.json` |
-| Publish editor (self-contained JIT) | `dotnet publish SmashingEditor.App -r linux-x64 -c Release --self-contained` |
+| Publish editor (self-contained JIT) | `dotnet publish SmashingEditor.App -r linux-x64 -c Release --self-contained` (or `-r win-x64`) |
 | Publish Core AOT smoke | `dotnet publish SmashingEditor.AotProbe -r linux-x64 -c Release` |
 
-The editor is **not** Native AOT. Self-contained publish ships the .NET runtime plus SDL and cimgui. Core serialization is still proven with AotProbe under `PublishAot`. Content is built with `mgcb.dll` via `dotnet exec` because the SDK's `dotnet mgcb` local-tool command is broken on .NET 10; `dotnet tool restore` still has to run once so that package is in the cache.
+The editor is **not** Native AOT (`PublishAot` is false on App). Self-contained publish ships the .NET runtime plus SDL, OpenAL, and cimgui beside the executable. Copy that folder to another machine — no extra native installs. Core serialization is proven with AotProbe under `PublishAot`. Native AOT cannot cross-compile, so AotProbe `win-x64` must be published on Windows; the editor JIT publish can target `win-x64` from Linux but that binary still has to be run on Windows. Content is built with `mgcb.dll` via `dotnet exec` because the SDK's `dotnet mgcb` local-tool command is broken on .NET 10; `dotnet tool restore` still has to run once so that package is in the cache.
+
+CI publishes both RIDs on matching runners and uploads the folders as artifacts (`.github/workflows/smashing-editor.yml`).
 
 ## Editor controls
 
@@ -71,11 +73,11 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 |-------|--------|
 | File | Open, Save, Save All, Save As, New, New World, Export JSON, Attach MGCB, Detach MGCB, Build Content, Quit. Save on an untitled session picks a project folder. Unsaved Open/New/Quit (and closing the window) offers Save / Discard / Cancel |
 | Edit | Undo, Redo, Cut, Copy, Paste, Duplicate, Select All, Delete |
-| Object | Add Primitive (Cube / Sphere), Add Sprite, Import Mesh, Import Sprite. Drop a file onto the window to import |
-| View | Free camera / scene preset, capture or replace camera preset, ground Y, show/hide Inspector, Assets, Worlds, and Objects |
-| Settings | Grid size, orbit speed, load/clear asset manifest |
-| Inspector | Kind, asset, position, rotation, scale, layer, visible, billboard, filter, tags. Floating by default; drag the title bar to dock. Close hides it; **View → Inspector** brings it back. Edits apply to every selected object |
-| Assets | Folders and files under `assetRoot` (contents only). Docked to the bottom by default. Right-click to add / rename / delete; F2 or double-click to rename in place; Delete key removes the selected file or folder (with confirm). Drag onto a folder to move. Drag a file onto the 3D view to place it. Move and rename rewrite scene `asset` strings on every world. Import lands in the asset-root directory |
+| Object | Add Primitive (Cube / Sphere), Add Sprite, Add Camera, Add Light (Directional / Point / Spot), Import Mesh, Import Sprite. Drop a file onto the window to import |
+| View | Free camera / Main Camera (`V`), extra cameras, capture view to the looked-through camera, ground Y, show/hide Inspector, Assets, Worlds, and Objects |
+| Settings | Grid size, orbit speed, render lights, load/clear asset manifest |
+| Inspector | Kind, asset, position, rotation, scale, layer, visible, billboard, filter, effect, maps, light colour/intensity/range/cone, tags. Floating by default; drag the title bar to dock. Close hides it; **View → Inspector** brings it back. Edits apply to every selected object |
+| Assets | Folders and files under `assetRoot` (contents only). Docked to the bottom by default. Right-click to add / rename / delete; F2 or double-click to rename in place; Delete key removes the selected file or folder (with confirm). Drag onto a folder to move. Drag a mesh/sprite onto the 3D view to place it; drag a `.mgfxo` / `.fx` onto the view to set Effect on the selection. Move and rename rewrite scene `asset` strings on every world. Import lands in the asset-root directory |
 | Worlds | World files in the open project. Docked to the left by default. **New World** drafts another world file. Right-click to rename (in place) or delete; F2 / Delete match Assets. Click a row to switch (`*` means unsaved). Close hides it; **View → Worlds** brings it back |
 | Objects | Objects in the current world, in list order. Docked under Worlds on first run. Click / Shift / Ctrl select; the eye toggles visibility; F2 or double-click renames the id. Close hides it; **View → Objects** brings it back |
 | Left click | Select the nearest object (Shift adds, Ctrl toggles), or start a box select on empty ground |
@@ -89,7 +91,7 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 | `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` | undo / redo |
 | `Ctrl+A` / `Ctrl+D` / `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | select all / duplicate / copy / cut / paste |
 | `[` / `]` | Previous / next world in the open project |
-| `V` | Toggle free orbit and the scene camera preset |
+| `V` | Toggle free orbit and the Main Camera |
 | `G` / `Shift+G` / `Ctrl+G` | Snap selection Y to ground / +0.01 / +0.1 |
 | `Delete` | Remove the selected objects, or the selected asset when the Assets panel is focused |
 | Right mouse drag | Orbit around the camera target |
@@ -98,43 +100,57 @@ The editor is **not** Native AOT. Self-contained publish ships the .NET runtime 
 
 Orbit and pan are proportional to mouse displacement, so a given drag produces the same movement at any frame rate. All scene mutations go through `EditorSceneState`.
 
-## AOT smoke test (Core only)
+## Publish smoke test
 
-Serialization failures caused by trimming appear only in a published **game/AotProbe** binary, never under `dotnet run`. After any change to Core:
+Run this after any Core change, and before closing an epic. Commands are from this folder. Expected result is in *italics*.
 
-```bash
-dotnet publish SmashingEditor.AotProbe -r linux-x64 -c Release
-./SmashingEditor.AotProbe/bin/Release/net10.0/linux-x64/publish/SmashingEditor.AotProbe --selftest
-./SmashingEditor.AotProbe/bin/Release/net10.0/linux-x64/publish/SmashingEditor.AotProbe samples/empty.scene.json
-```
+1. Publish AotProbe (Native AOT) and keep the log:
+   ```bash
+   dotnet publish SmashingEditor.AotProbe -r linux-x64 -c Release 2>&1 | tee /tmp/aotprobe.log
+   bash scripts/assert-no-il-warnings.sh /tmp/aotprobe.log
+   ```
+   *Publish succeeds. The script exits 0 (no `warning IL2xxx` / `IL3xxx`).*
+2. Round-trip Core in the native binary:
+   ```bash
+   ./SmashingEditor.AotProbe/bin/Release/net10.0/linux-x64/publish/SmashingEditor.AotProbe --selftest
+   ./SmashingEditor.AotProbe/bin/Release/net10.0/linux-x64/publish/SmashingEditor.AotProbe samples/empty.scene.json
+   ```
+   *Both print `PASS` and exit 0.* `--selftest` covers a populated scene (transforms, render, tags, camera, lights, effect/maps), lower-case `kind`, camelCase names, manifests, and every refusal (malformed JSON, version, duplicate ids, zero scale).
+3. Publish the editor (self-contained JIT) and copy the folder off the build tree:
+   ```bash
+   dotnet publish SmashingEditor.App -r linux-x64 -c Release --self-contained
+   cp -a SmashingEditor.App/bin/Release/net10.0/linux-x64/publish /tmp/smashing-editor
+   /tmp/smashing-editor/SmashingEditor.App --world-selftest
+   ```
+   *`--world-selftest` prints `PASS`. It moves an object in `samples/world/DemoWorld.cs`, asserts exactly one line changed, and loads the crate glTF plus poster PNG.*
+4. Confirm native libraries sit beside the executable (`libSDL2-2.0.so.0`, `libcimgui.so`, `libopenal.so` on Linux; `SDL2.dll`, `cimgui.dll`, `openal.dll` on Windows) and that `Content/EditorFont.xnb` is present.
+5. Launch `/tmp/smashing-editor/SmashingEditor.App`, **File → Open…** `samples/world/SmashingEditor.SampleWorld.csproj`, confirm the crate and poster preview, move one object, **Save**, quit, reopen. `git diff` on the world file shows only that object's lines.
+6. Optional frame capture (grid, no ImGui; proves content loading):
+   ```bash
+   /tmp/smashing-editor/SmashingEditor.App --demo --screenshot /tmp/frame.png
+   ```
 
-Both commands must print `PASS` and exit zero, and the publish log must contain no `IL2xxx`/`IL3xxx` warnings.
+On Windows, use `-r win-x64` and `SmashingEditor.App.exe` / `SmashingEditor.AotProbe.exe`. AotProbe must be published on Windows.
 
-The self-test covers a populated scene round-trip (all transform, render, tag, and camera fields), lower-case `kind` strings, camelCase property names, optional asset manifests (object array and string array), and every rejected-input path: malformed JSON, unsupported version, duplicate ids, and zero scale.
+### Verified baseline (.NET 10.0.110, 2026-08-16)
 
-The editor is JIT. A one-frame capture still proves content loading:
-
-```bash
-dotnet run --project SmashingEditor.App -- --screenshot /tmp/frame.png
-```
-
-That PNG is the grid without ImGui (screenshot mode skips the inspector so frames stay deterministic).
-
-### Verified baseline (linux-x64, .NET 10)
-
-| Measure | `AotProbe` (AOT) | `App` (JIT) |
+| Measure | `AotProbe` (AOT) | `App` (self-contained JIT) |
 |---------|-----------|-------|
 | Role | Core JSON smoke | Editor + ImGui |
-| Runtime | native binary | `dotnet run` / self-contained |
+| `linux-x64` folder | 9.2 MB (2.9 MB native binary) | 104 MB |
+| `win-x64` folder | CI (cannot cross-compile AOT) | 101 MB (publish from Linux; run on Windows) |
+| IL2xxx / IL3xxx | none | none (not trimmed) |
+| Startup | `--selftest` < 0.1 s | `--demo --screenshot` ≈ 1.0 s (1280×720) |
+| Natives beside exe | — | SDL, OpenAL, cimgui + .NET runtime |
 
 ## Samples
 
 | Path | Contents |
 |------|----------|
 | `samples/empty.scene.json` | Blank scene, generated by the serializer so it cannot drift from its output |
-| `samples/world/` | Compiling `SmashingEditor.SampleWorld` class library: `DemoWorld.cs` (one mesh, one sprite) and `EmptyWorld.cs` |
+| `samples/world/` | Compiling `SmashingEditor.SampleWorld` class library: `DemoWorld.cs` (Main Camera, one mesh, one sprite, three lights) and `EmptyWorld.cs` (Main Camera only) |
 | `samples/world/editor.profile.json` | Points `assetRoot` at `assets/` (not compiled) |
-| `samples/world/assets/` | `props/crate` glTF cube and `decals/poster.png` (200×100, soft alpha edges) |
+| `samples/world/assets/` | `props/crate` glTF cube, `decals/poster.png` (200×100, soft alpha edges), and `effects/tint.fx` (sample HLSL; compile to `.mgfxo` to preview) |
 
 Open the sample project from this folder with **File → Open…** (`samples/world/SmashingEditor.SampleWorld.csproj`). The sidebar lists both worlds; click or `[` / `]` to switch. The crate and poster should preview; objects without a resolvable file stay as colored placeholders (magenta if an asset name is set but missing, original orange/cyan if unassigned).
 
@@ -193,7 +209,11 @@ Either shape is accepted; `label` is display-only and defaults to `id` when omit
 
 Click a row in the right-hand list to set `asset` on the current selection. A missing or malformed file prints a warning and leaves editing usable; a failed reload keeps the previous list.
 
-Preferences (grid size, orbit speed, last opened folder, Inspector/Assets/Worlds visibility) live in `editor.settings.json` under the user application-data directory (`~/.config/SmashingEditor/` on Linux). Dock layout is `imgui.ini` beside that file. Missing or corrupt settings fall back to defaults. Screenshot mode does not read or write those files.
+Preferences (grid size, orbit speed, last opened folder, Inspector/Assets/Worlds/Objects visibility) live in `editor.settings.json` under the user application-data directory (`~/.config/SmashingEditor/` on Linux). Dock layout is `imgui.ini` beside that file. Missing or corrupt settings fall back to defaults. Screenshot mode does not read or write those files.
+
+### Lighting and custom effects
+
+Authored lights are scene objects (`Kind = Light`) with the same gizmos as meshes (see [`../specs/smashing-editor/lighting-and-effects-preview.md`](../specs/smashing-editor/lighting-and-effects-preview.md)). **Object → Add Light** places directional / point / spot. Meshes sample a 2D shadow map per preview light (`Content/Lighting.xnb`) so a cube behind another cube is dark. **Settings → Render lights** turns that preview off (unlit meshes). The ground stays a grid. Rebuild the effect with `scripts/compile-editor-effects.sh` (Wine + MGCB). Missing `Lighting.xnb` falls back to packing three lights into `BasicEffect` with no shadows. Drag a `.mgfxo` (or `.fx`) onto the viewport to set `Effect` on the selection. World `.fx` is not compiled at runtime — supply `.mgfxo` or keep `BasicEffect`. Extra maps bind by parameter name (`MaskTexture` is the convention).
 
 ## Working on this code
 

@@ -116,6 +116,8 @@ public static class ObjectTransform
     {
         SceneObjectKind.Mesh => new BoundingBox(new Vector3(-0.5f, 0f, -0.5f), new Vector3(0.5f, 1f, 0.5f)),
         SceneObjectKind.Sprite => new BoundingBox(new Vector3(-0.5f, 0f, -0.08f), new Vector3(0.5f, 1f, 0.08f)),
+        SceneObjectKind.Camera => new BoundingBox(new Vector3(-0.25f, -0.25f, -0.25f), new Vector3(0.25f, 0.25f, 0.25f)),
+        SceneObjectKind.Light => new BoundingBox(new Vector3(-0.25f, -0.25f, -0.25f), new Vector3(0.25f, 0.25f, 0.25f)),
         _ => new BoundingBox(-Vector3.One * 0.5f, Vector3.One * 0.5f)
     };
 

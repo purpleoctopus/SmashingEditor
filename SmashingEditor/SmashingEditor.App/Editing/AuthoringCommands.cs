@@ -115,12 +115,13 @@ internal static class AuthoringCommands
     private static string ApplyCameraPreset(EditorSceneState scene, EditorCamera camera, bool force)
     {
         CameraSettings captured = camera.Capture();
-        if (!scene.TrySetCameraPreset(captured, force))
+        string? id = camera.PresetObjectId;
+        if (!scene.TrySetCameraPreset(captured, force, id))
         {
-            return "camera preset already set; use camerapreset! to replace";
+            return "could not write camera";
         }
 
-        return force ? "replaced camera preset" : "saved camera preset";
+        return id is null ? "captured Main Camera" : $"captured camera {id}";
     }
 
     private static string ApplyManifest(string[] parts, ManifestSession manifest)

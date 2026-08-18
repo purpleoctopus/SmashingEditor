@@ -2,6 +2,7 @@
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <IsAotCompatible>false</IsAotCompatible>
+        <PublishAot>false</PublishAot>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <RollForward>Major</RollForward>
     </PropertyGroup>
@@ -17,5 +18,6 @@
     </ItemGroup>
     <ItemGroup>
         <None Include="..\samples\world\**\*" CopyToOutputDirectory="PreserveNewest" Link="samples\world\%(RecursiveDir)%(Filename)%(Extension)"/>
+        <None Include="Content\Lighting.xnb" CopyToOutputDirectory="PreserveNewest" Link="Content\Lighting.xnb"/>
     </ItemGroup>
 </Project>

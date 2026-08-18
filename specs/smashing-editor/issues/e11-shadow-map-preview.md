@@ -1,0 +1,90 @@
+# ISS-E11-01 — Shadow-map artifacts and DesktopGL shader traps
+
+**Status:** Open — E11 ships object-on-object shadows; remaining acne/aliasing at some angles is **accepted** for now.  
+**Epic:** [E11](../epics/11-lighting-and-effects-preview.md) · design: [lighting-and-effects-preview.md](../lighting-and-effects-preview.md)  
+**Code:** `SmashingEditor.App/Content/Lighting.fx` (+ committed `Lighting.xnb`), `Viewport/SceneShadows.cs`, `Viewport/ShadowProjection.cs`, `Viewport/PlaceholderRenderer.cs`  
+**Do not “just tweak the .fx” without reading [Do not retry](#do-not-retry).** Several “correct” textbook changes make meshes vanish or empty the map on DesktopGL.
+
+## What shipped (keep this)
+
+- Per-light 2D depth map (`SurfaceFormat.Single`, `Depth24`, 2048², `RenderTargetUsage.PreserveContents`). Cap **3** lights (`SceneLighting.CollectPreviewLights`).
+- Depth technique `ShadowDepth`: vertex shader stores clip `z/w` in a scalar `TEXCOORD`. Pixel shader writes that to the red channel. **Do not** copy `POSITION.zw` into a texcoord.
+- Lit technique `MeshLit`: Lambert + attenuation + cone; each light samples **its own** map. `LitPS` always outputs **alpha 1**. Untextured meshes bind a 1×1 white albedo.
+- Compare (XNA / Felsir / MonoGame forum): UV `xy * 0.5 + 0.5`, then **`uv.y = 1 - uv.y`**. In shadow if `current - bias > stored`. Clip Z is already `[0, 1]` (MonoGame/DX matrices) — **do not** apply LearnOpenGL’s `z * 0.5 + 0.5`.
+- Depth raster: **`CullMode.None`** (z-test keeps the nearest surface). Color pass stays `CullClockwise` (placeholders/glTF are CCW).
+- Bias in the kept shader: min `0.005`, slope `0.035 * (1 - N·L)`, receiver normal offset `0.02 * (1 - N·L)` (zero when the face is head-on), extra min bias for point/spot, **2×2 PCF** (`tex2Dlod`, no `ddx`/`ddy`).
+- **Directional:** ortho fitted to scene bounds along travel. Gizmo **position ignored**.
+- **Spot:** perspective from origin, FOV = `2 * outerCone`, near `0.2`, far = range.
+- **Point:** one perspective map from origin **toward scene center** (not a cubemap), near `0.2`.
+- Casters: visible meshes and sprites. Cameras/lights skip. Custom-effect meshes still **cast**; they **receive** with their own effect.
+- Grid is **lines only**, drawn **after** the shadow RT switch (DesktopGL discards the backbuffer).
+- Missing `Lighting.xnb` → `BasicEffect`; never crash / never dirty the world. Recompile: `SmashingEditor/scripts/compile-editor-effects.sh` (Wine). **Do not** add `Lighting.fx` to `Content.mgcb` (CI has no Wine). Reload the effect with a **full editor restart** (`Content.Load` once).
+
+Planar “blob” shadows on `groundY` and a fake ground quad were rejected: the floor is a grid.
+
+## Symptoms (still expected)
+
+| What you see | Cause |
+|--------------|--------|
+| Dark jagged blotch / oval on a **tilted** face, often under a **close point or spot** | Shadow acne: one map texel covers a range of depths; fragments on the far side of the texel fail the compare. Perspective + a light almost on the mesh makes a hard disc (near-plane hole at the gizmo, shadowed ring around it). |
+| Stair-step shadow silhouettes | Map resolution / no hardware PCF. 2×2 PCF only hides the worst texels. |
+| Cube behind an occluder still bright until you hide other lights | Each light has its own map. Lamp/spot fill in what the sun occludes unless those maps also cover that direction. Point lights only shadow **inside one frustum**. |
+| Face the lamp sits on self-shadows | The same surface is in the map. Front-face cull does not save a thin slab (LearnOpenGL: the trick fails on planes). |
+
+This is preview quality, not cascaded / cubemap / contact-hardening shadows.
+
+## References (what we compared)
+
+| Source | What we took | What we must not copy blindly |
+|--------|----------------|------------------------------|
+| [LearnOpenGL — Shadow Mapping](https://learnopengl.com/Advanced-Lighting/Shadows/Shadow-Mapping) | Slope bias `max(k * (1 - N·L), minBias)`; compare `current - bias > closest`; front-cull **only** for thick closed meshes | `proj.z * 0.5 + 0.5` (GL NDC `[-1, 1]`). MonoGame clip Z is already `[0, 1]`. `k = 0.05` is sized for a ~6-unit ortho; our sun frustum is larger → peter panning. |
+| XNA Community `DrawModel.fx` / [Felsir MonoGame chapter 4.3](https://github.com/Felsir/MonogameTetrisTutorial) | Store `z/w`; UV Y flip; `ourdepth = z/w - bias`; `if (stored < ourdepth)` shadow; `SurfaceFormat.Single`; clear to white | Dividing `z/w` in the VS is wrong for **perspective** large triangles, but copying `POSITION` to a texcoord **breaks this GL compiler**. |
+| [XNA How To: Implement Shadow Mapping](https://learn.microsoft.com/en-us/previous-versions/windows/xna/bb975671(v=xnagamestudio.30)) | Same UV; inverted depth `1 - z/w` in that sample | Mixing inverted store with non-inverted compare (or the reverse) lights or darkens everything. |
+| [Riemer / IT Carlow ShadowMap](https://glasnost.itcarlow.ie/~powerk/xna/shading/ShadowMapping.html) | Divide `z/w` in the **pixel** shader | Requires a clip-space interpolator. See [Do not retry](#do-not-retry). |
+| [MonoGame forum — shadow mapping](https://community.monogame.net/t/shadow-mapping-on-monogame/8212) | Y flip; `clamp(0.001 * tan(acos(N·L)), 0, DepthBias)`; optional PCF; `SamplerStates[1] = PointClamp` | Large PCF kernels + `ddx` blew up self-shadow or killed `MeshLit` here. |
+| [Microsoft — improve shadow depth maps](https://learn.microsoft.com/en-us/windows/win32/dxtecharts/common-techniques-to-improve-shadow-depth-maps) | Tighten near/far; slope-scale bias | Hardware `RasterizerState.DepthBias` does **not** offset **color-stored** depth (our VS `TEXCOORD`). |
+
+## Why DesktopGL is the hard part
+
+`Lighting.fx` compiles to **ps_3_0 / vs_3_0** (`#if OPENGL`). MGFX translates HLSL → GLSL. Several legal SM3 programs produce a `MeshLit` that **does not draw** (meshes invisible with Render lights on) or a `ShadowDepth` that **writes 1** (map looks cleared; nothing is in shadow).
+
+There is no useful GL compiler log in the editor. The test is: full restart, meshes still solid, occluder still darkens a receiver.
+
+### Do not retry
+
+These were tried. They either blank meshes, empty the map, or eat contact shadows. Do not reintroduce them “just to match a tutorial.”
+
+| Approach | What happened |
+|----------|----------------|
+| `ddx` / `ddy` slope bias in `MeshLit` | Meshes **invisible** whenever lights are on. |
+| Extra `LitVS` interpolators (world/light clip per light, linear depth, type-split depth) | Same: `MeshLit` dies on GL. |
+| Copy `output.DepthZW = output.Position.zw` and divide in `DepthPS` | `w` often 0 after MGFX remaps `POSITION`. Store saturates to **1**. Compare never shadows. Color pass still draws. |
+| LearnOpenGL `z * 0.5 + 0.5` on store **and** sample | Consistent but uses half the `[0, 1]` range → more acne. |
+| That remap on only one side | Everything lit or everything shadowed. |
+| `CullClockwise` on the **shadow** target | OpenGL RT Y-flip reverses winding; fronts culled; map stays **white**; no occlusion. |
+| `CullCounterClockwiseFace` (LearnOpenGL front-cull) | Helps thick cubes; **fails on thin slabs / planes** (back face ≈ front depth, or the plane is culled). Close receivers stayed lit when combined with large bias. |
+| Large constant NDC bias + `worldPos + normal * k` | Peter panning; a cube sitting just behind another stayed lit. |
+| Skip point/spot maps (white dummy) | Those lights **never occlude**. Lamp/spot fill the back of a sun-shadowed cube. |
+| Multiply **all** lighting by the directional shadow | Hides the fill, but then lamp/spot do not have their own occlusion. |
+| Hardware `DepthBias` / `SlopeScaleDepthBias` on the depth raster | Does not change the **color** depth we store. |
+| Linear distance `length(world - light) / range` in both passes | Right for close point lights; needed extra depth interpolators / branches that broke `MeshLit`. |
+
+## What actually works (constraints for a future fix)
+
+1. **Keep `MeshLit` interpolators as they are** (`Normal`, `TexCoord`, `WorldPos`). Add complexity only in `SampleShadow` / uniforms, and test that meshes still draw.
+2. **Keep `ShadowDepth` as a scalar `z/w` texcoord.** Directional is ortho (`w ≈ 1`); interpolation is acceptable. Perspective still bows on huge triangles — that is part of the remaining oval.
+3. **Y-flip UV always** on DesktopGL when sampling these RTs.
+4. **`tex2Dlod`** for the map (ps_3_0 after a branch). Point filter, clamp.
+5. **`CullNone` + hardware Z** on the depth pass so winding/Y-flip cannot empty the map. Sprites can still cast.
+6. **Per-light shadow multiply**, not a single sun mask.
+7. **Restart the process** after changing `Lighting.xnb`. Reloading the world is not enough.
+8. **Do not compile `Lighting.fx` through `Content.mgcb` in CI.**
+
+A later quality pass that is still in-profile: more PCF taps (watch ps_3_0 sample count), tighter directional near/far, texel-snapped directional maps. Out of profile (backlog): cubemap point lights, cascaded directional maps, hardware comparison samplers, SM4+.
+
+## Files to touch for a real fix
+
+- `SmashingEditor.App/Content/Lighting.fx` → `scripts/compile-editor-effects.sh` → commit `Lighting.xnb`
+- `SceneShadows.cs` (size, bias uniforms, raster)
+- `ShadowProjection.cs` (frustum; point look target; near plane)
+- This issue: close it only when grazing acne is gone **and** meshes stay visible with lights on.

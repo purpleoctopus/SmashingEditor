@@ -78,9 +78,19 @@ internal static class EditorSessionSelfTest
             Check(!scene.HasUnsavedChanges, $"saveall clears dirty flags ({saveAll})");
 
             WorldFileCommands.Execute(["world", "Arena"], scene);
-            Check(scene.Objects.Count == 1, $"draft objects survived saveall (got {scene.Objects.Count})");
+            Check(scene.Objects.Count == 2, $"draft objects survived saveall (got {scene.Objects.Count})");
+            SceneObject? placed = null;
+            for (int i = 0; i < scene.Objects.Count; i++)
+            {
+                if (scene.Objects[i].Kind == SceneObjectKind.Mesh)
+                {
+                    placed = scene.Objects[i];
+                    break;
+                }
+            }
+
             Check(
-                scene.Objects[0].Transform.Position is { X: 3f, Z: 1f },
+                placed?.Transform.Position is { X: 3f, Z: 1f },
                 "draft object position survived the round-trip");
 
             Check(scene.TrySetSelectedAsset("props/crate"), "picker can set asset on the selection");
@@ -170,6 +180,7 @@ internal static class EditorSessionSelfTest
             Check(settings.CameraOrbitSpeed == 0.02f, $"camspeed command ({speed})");
 
             TestSelectionBounds(Check);
+            TestShadowProjection(Check);
             TestAssetRetarget(scene, projectDir, worldPath, arenaPath, Check);
             TestWorldRenameDelete(scene, projectDir, worldPath, arenaPath, Check);
             TestAuthoringSpeed(scene, projectDir, Check);
@@ -189,7 +200,7 @@ internal static class EditorSessionSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import, asset retarget, world rename/delete, authoring speed.");
+            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import, asset retarget, world rename/delete, authoring speed, shadow projection.");
             return 0;
         }
 
@@ -259,6 +270,12 @@ internal static class EditorSessionSelfTest
         string withoutAssets = File.ReadAllText(scene.FilePath!);
         Directory.Move(hidden, assets);
         check(withAssets == withoutAssets, "save is byte-identical when the asset root is missing");
+
+        scene.TrySetSelectedEffect("effects/missing");
+        WorldFileCommands.Save(scene);
+        string withMissingEffect = File.ReadAllText(scene.FilePath!);
+        WorldFileCommands.Save(scene);
+        check(File.ReadAllText(scene.FilePath!) == withMissingEffect, "save is byte-identical when an effect file is absent");
     }
 
     private static void TestSpriteSizing(Action<bool, string> check)
@@ -413,6 +430,33 @@ internal static class EditorSessionSelfTest
         check(Extents(spun, c => c.Z, -1f, 1f), "selection box Z follows yaw + non-uniform scale");
     }
 
+    private static void TestShadowProjection(Action<bool, string> check)
+    {
+        BoundingSphere scene = new(Vector3.Zero, 2f);
+        bool along = ShadowProjection.TryDirectional(new Vector3(0f, 0f, -1f), scene, out Matrix view, out Matrix projection);
+        Matrix vp = view * projection;
+        float occluder = ShadowProjection.ClipDepth(new Vector3(0f, 0.5f, 0f), vp);
+        float receiver = ShadowProjection.ClipDepth(new Vector3(0f, 0.5f, -2f), vp);
+        check(along && receiver > occluder, "a cube further along the sun is behind the nearer cube in the shadow map");
+
+        SceneObject sunA = SceneObject.CreateLight("sun_a", SceneLightKind.Directional, new Vector3Data(0f, 4f, 0f));
+        SceneObject sunB = SceneObject.CreateLight("sun_b", SceneLightKind.Directional, new Vector3Data(20f, 4f, 8f));
+        bool sameMap = ShadowProjection.TryFromLight(sunA, scene, out ShadowCamera a)
+            && ShadowProjection.TryFromLight(sunB, scene, out ShadowCamera b)
+            && MathF.Abs(ShadowProjection.ClipDepth(Vector3.Zero, a.ViewProjection) - ShadowProjection.ClipDepth(Vector3.Zero, b.ViewProjection)) < 1e-4f
+            && Near(a.Travel, b.Travel);
+        check(sameMap, "directional shadow camera ignores light position (fitted to the scene)");
+
+        SceneObject lamp = SceneObject.CreateLight("lamp", SceneLightKind.Point, new Vector3Data(0f, 3f, 0f));
+        lamp.Light!.Range = 12f;
+        check(ShadowProjection.TryFromLight(lamp, scene, out _), "point light builds a perspective shadow camera from its origin");
+    }
+
+    private static bool Near(Vector3 left, Vector3 right, float epsilon = 1e-4f) =>
+        MathF.Abs(left.X - right.X) < epsilon
+        && MathF.Abs(left.Y - right.Y) < epsilon
+        && MathF.Abs(left.Z - right.Z) < epsilon;
+
     private static bool Extents(Vector3[] corners, Func<Vector3, float> axis, float expectedMin, float expectedMax)
     {
         float min = axis(corners[0]);
@@ -525,7 +569,7 @@ internal static class EditorSessionSelfTest
     {
         string path = Path.Combine(tempDir, "editor.settings.json");
         EditorSettings missing = EditorSettingsStore.Load(Path.Combine(tempDir, "absent.settings.json"), out string? missingWarning);
-        check(missingWarning is null && missing.GridCellSize == EditorSettings.DefaultGridCellSize, "missing settings use defaults silently");
+        check(missingWarning is null && missing.GridCellSize == EditorSettings.DefaultGridCellSize && missing.RenderLights, "missing settings use defaults silently");
 
         File.WriteAllText(path, "{ not json");
         EditorSettings corrupt = EditorSettingsStore.Load(path, out string? corruptWarning);
@@ -539,7 +583,8 @@ internal static class EditorSessionSelfTest
             ShowInspector = false,
             ShowAssets = true,
             ShowWorlds = false,
-            ShowObjects = false
+            ShowObjects = false,
+            RenderLights = false
         };
         EditorSettingsStore.Save(path, original);
         EditorSettings reloaded = EditorSettingsStore.Load(path, out string? warning);
@@ -551,8 +596,13 @@ internal static class EditorSessionSelfTest
             && !reloaded.ShowInspector
             && reloaded.ShowAssets
             && !reloaded.ShowWorlds
-            && !reloaded.ShowObjects,
+            && !reloaded.ShowObjects
+            && !reloaded.RenderLights,
             "settings round-trip through source-generated JSON");
+
+        File.WriteAllText(path, "{ \"gridCellSize\": 2 }");
+        EditorSettings partial = EditorSettingsStore.Load(path, out string? partialWarning);
+        check(partialWarning is null && partial.RenderLights, "older settings files default renderLights on");
     }
 
     private static void TestAuthoringSpeed(EditorSceneState scene, string projectDir, Action<bool, string> check)
@@ -589,7 +639,7 @@ internal static class EditorSessionSelfTest
         scene.SelectAll();
         int selected = scene.SelectionCount;
         check(selected == scene.Objects.Count && selected > 0, "select all covers the world");
-        check(scene.RemoveSelected() && scene.Objects.Count == 0, "delete removes the whole selection");
+        check(scene.RemoveSelected() && scene.Objects.Count == 1 && SceneCameras.FindMain(scene.Objects) is not null, "delete keeps Main Camera");
         check(scene.Undo.Undo(scene) && scene.Objects.Count == selected, "undo after multi-delete restores objects");
 
         scene.Select(scene.Objects[0].Id);

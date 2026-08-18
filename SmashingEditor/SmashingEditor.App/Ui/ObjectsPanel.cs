@@ -79,7 +79,8 @@ internal sealed class ObjectsPanel
         }
 
         bool selected = scene.IsSelected(obj.Id);
-        if (ImGui.Selectable(obj.Id, selected, ImGuiSelectableFlags.AllowDoubleClick))
+        string label = SceneCameras.IsMain(obj) ? $"{obj.Id}  (main)" : obj.Id;
+        if (ImGui.Selectable(label, selected, ImGuiSelectableFlags.AllowDoubleClick))
         {
             ApplyClick(scene, obj.Id);
         }

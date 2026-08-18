@@ -132,8 +132,9 @@ Because both map to `SceneData`, scene editing and rendering never know which fo
 | Run (JIT) | `dotnet run --project SmashingEditor.App` |
 | Publish editor (self-contained JIT) | `dotnet publish SmashingEditor.App -r <rid> -c Release --self-contained` |
 | Core AOT smoke | `dotnet publish SmashingEditor.AotProbe -r <rid> -c Release` |
+| CI | `.github/workflows/smashing-editor.yml` (`linux-x64` + `win-x64`) |
 
-Native AOT cannot cross-compile, so each **game/AotProbe** RID is published on a matching OS. The editor publish is RID-specific because of SDL and cimgui, not because of AOT.
+Native AOT cannot cross-compile, so each **game/AotProbe** RID is published on a matching OS. The editor JIT publish can target `win-x64` from Linux (SDL/cimgui come from NuGet) but that binary still has to be run on Windows. Folders are ~104 MB (linux) / ~101 MB (win). Native names are in [aot-constraints.md](./aot-constraints.md).
 
 ## Specs location
 

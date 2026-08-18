@@ -58,6 +58,7 @@ public static class WorldCodeReader
         string meshShapeEnumName = WorldFileLayout.DefaultMeshShapeEnumName;
         string filterEnumName = WorldFileLayout.DefaultFilterEnumName;
         string vectorTypeName = WorldFileLayout.DefaultVectorTypeName;
+        string lightKindEnumName = WorldFileLayout.DefaultLightKindEnumName;
 
         foreach (CollectionElementSyntax element in objectsCollection.Elements)
         {
@@ -76,7 +77,14 @@ public static class WorldCodeReader
             }
 
             objectTypeName = creation.Type.ToString();
-            SceneObject parsed = ReadObject(creation, path, ref kindEnumName, ref meshShapeEnumName, ref filterEnumName, ref vectorTypeName);
+            SceneObject parsed = ReadObject(
+                creation,
+                path,
+                ref kindEnumName,
+                ref meshShapeEnumName,
+                ref filterEnumName,
+                ref vectorTypeName,
+                ref lightKindEnumName);
             if (!ids.Add(parsed.Id))
             {
                 throw Fail(path, LineOf(creation), $"Duplicate id '{parsed.Id}'.");
@@ -88,6 +96,8 @@ public static class WorldCodeReader
         float groundY = 0f;
         CameraSettings? camera = null;
         string cameraTypeName = WorldFileLayout.DefaultCameraTypeName;
+        List<SceneLight>? lights = null;
+        string lightTypeName = WorldFileLayout.DefaultLightTypeName;
         foreach (ExpressionSyntax expression in settingsInitializer.Expressions)
         {
             if (expression is not AssignmentExpressionSyntax assignment
@@ -116,14 +126,28 @@ public static class WorldCodeReader
                 camera = parsed;
                 CaptureVectorTypeFromCamera(assignment.Right, ref vectorTypeName);
             }
+            else if (name.Identifier.Text == "Lights")
+            {
+                if (!WorldLiterals.TryReadLights(assignment.Right, out List<SceneLight> parsedLights, out lightTypeName, out lightKindEnumName))
+                {
+                    throw Fail(
+                        path,
+                        LineOf(assignment.Right),
+                        "Lights must be a collection of `new WorldLight { Id = \"...\", Kind = WorldLightKind.Directional, ... }`.");
+                }
+
+                lights = parsedLights;
+            }
         }
 
         SceneData scene = new()
         {
             Name = worldClass.Identifier.Text,
-            Settings = new SceneSettings { GroundY = groundY, Camera = camera },
+            Settings = new SceneSettings { GroundY = groundY, Camera = camera, Lights = lights is { Count: > 0 } ? lights : null },
             Objects = objects
         };
+
+        SceneLights.PromoteSettingsLights(scene);
 
         IReadOnlyList<string> validation = SceneValidator.Validate(scene);
         if (validation.Count > 0)
@@ -144,6 +168,8 @@ public static class WorldCodeReader
                 SettingsTypeName = settingsTypeName,
                 VectorTypeName = vectorTypeName,
                 CameraTypeName = cameraTypeName,
+                LightTypeName = lightTypeName,
+                LightKindEnumName = lightKindEnumName,
                 ClassName = worldClass.Identifier.Text,
                 NamespaceName = namespaceName,
                 NewLine = newLine
@@ -157,7 +183,8 @@ public static class WorldCodeReader
         ref string kindEnumName,
         ref string meshShapeEnumName,
         ref string filterEnumName,
-        ref string vectorTypeName)
+        ref string vectorTypeName,
+        ref string lightKindEnumName)
     {
         string id = string.Empty;
         SceneObjectKind kind = SceneObjectKind.Mesh;
@@ -170,6 +197,26 @@ public static class WorldCodeReader
         bool visible = true;
         bool billboard = false;
         SpriteFilter filter = SpriteFilter.Point;
+        string? effect = null;
+        List<EffectMapBinding>? maps = null;
+        Vector3Data cameraTarget = Vector3Data.Zero;
+        float fovDegrees = SceneCameras.DefaultFovDegrees;
+        bool cameraMain = false;
+        bool hasCameraTarget = false;
+        bool hasFov = false;
+        bool hasMain = false;
+        SceneLightKind lightKind = SceneLightKind.Directional;
+        Vector3Data lightColor = new(1f, 1f, 1f);
+        float intensity = 1f;
+        float range = 10f;
+        float innerCone = 20f;
+        float outerCone = 30f;
+        bool hasLightKind = false;
+        bool hasColor = false;
+        bool hasIntensity = false;
+        bool hasRange = false;
+        bool hasInnerCone = false;
+        bool hasOuterCone = false;
         string[] tags = [];
         bool hasId = false;
         bool hasKind = false;
@@ -286,6 +333,104 @@ public static class WorldCodeReader
                     }
 
                     break;
+                case "Effect":
+                    if (!WorldLiterals.TryReadString(assignment.Right, out string effectName) || string.IsNullOrWhiteSpace(effectName))
+                    {
+                        throw Fail(path, line, "Effect must be a string literal.");
+                    }
+
+                    effect = effectName;
+                    break;
+                case "Maps":
+                    if (!WorldLiterals.TryReadMaps(assignment.Right, out List<EffectMapBinding> parsedMaps, out _))
+                    {
+                        throw Fail(
+                            path,
+                            line,
+                            "Maps must be a collection of `new WorldEffectMap { Parameter = \"MaskTexture\", Asset = \"props/mask\" }`.");
+                    }
+
+                    maps = parsedMaps;
+                    break;
+                case "Target":
+                    CaptureVectorType(assignment.Right, ref vectorTypeName);
+                    if (!WorldLiterals.TryReadVector(assignment.Right, out cameraTarget))
+                    {
+                        throw Fail(path, line, "Target must be `new Vector3(x, y, z)` with numeric literals.");
+                    }
+
+                    hasCameraTarget = true;
+                    break;
+                case "FovDegrees":
+                    if (!WorldLiterals.TryReadFloat(assignment.Right, out fovDegrees))
+                    {
+                        throw Fail(path, line, "FovDegrees must be a numeric literal.");
+                    }
+
+                    hasFov = true;
+                    break;
+                case "Main":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out cameraMain))
+                    {
+                        throw Fail(path, line, "Main must be true or false.");
+                    }
+
+                    hasMain = true;
+                    break;
+                case "LightKind":
+                    if (assignment.Right is MemberAccessExpressionSyntax lightKindMember)
+                    {
+                        lightKindEnumName = lightKindMember.Expression.ToString();
+                    }
+
+                    if (!WorldLiterals.TryReadLightKind(assignment.Right, out lightKind))
+                    {
+                        throw Fail(path, line, "LightKind must be an enum member such as WorldLightKind.Directional.");
+                    }
+
+                    hasLightKind = true;
+                    break;
+                case "Color":
+                    CaptureVectorType(assignment.Right, ref vectorTypeName);
+                    if (!WorldLiterals.TryReadVector(assignment.Right, out lightColor))
+                    {
+                        throw Fail(path, line, "Color must be `new Vector3(x, y, z)` with numeric literals.");
+                    }
+
+                    hasColor = true;
+                    break;
+                case "Intensity":
+                    if (!WorldLiterals.TryReadFloat(assignment.Right, out intensity))
+                    {
+                        throw Fail(path, line, "Intensity must be a numeric literal.");
+                    }
+
+                    hasIntensity = true;
+                    break;
+                case "Range":
+                    if (!WorldLiterals.TryReadFloat(assignment.Right, out range))
+                    {
+                        throw Fail(path, line, "Range must be a numeric literal.");
+                    }
+
+                    hasRange = true;
+                    break;
+                case "InnerConeDegrees":
+                    if (!WorldLiterals.TryReadFloat(assignment.Right, out innerCone))
+                    {
+                        throw Fail(path, line, "InnerConeDegrees must be a numeric literal.");
+                    }
+
+                    hasInnerCone = true;
+                    break;
+                case "OuterConeDegrees":
+                    if (!WorldLiterals.TryReadFloat(assignment.Right, out outerCone))
+                    {
+                        throw Fail(path, line, "OuterConeDegrees must be a numeric literal.");
+                    }
+
+                    hasOuterCone = true;
+                    break;
                 case "Tags":
                     if (!WorldLiterals.TryReadStringArray(assignment.Right, out tags))
                     {
@@ -314,6 +459,31 @@ public static class WorldCodeReader
             throw Fail(path, LineOf(creation), $"Object '{id}' is missing Position.");
         }
 
+        CameraData? camera = null;
+        if (kind == SceneObjectKind.Camera || hasCameraTarget || hasFov || hasMain)
+        {
+            camera = new CameraData
+            {
+                Main = cameraMain,
+                Target = cameraTarget,
+                FovDegrees = fovDegrees
+            };
+        }
+
+        LightData? light = null;
+        if (kind == SceneObjectKind.Light || hasLightKind || hasColor || hasIntensity || hasRange || hasInnerCone || hasOuterCone)
+        {
+            light = new LightData
+            {
+                Kind = lightKind,
+                Color = lightColor,
+                Intensity = intensity,
+                Range = range,
+                InnerConeDegrees = innerCone,
+                OuterConeDegrees = outerCone
+            };
+        }
+
         return new SceneObject
         {
             Id = id,
@@ -321,7 +491,9 @@ public static class WorldCodeReader
             Shape = shape,
             Asset = asset,
             Transform = new TransformData { Position = position, Rotation = rotation, Scale = scale },
-            Render = new RenderData { Layer = layer, Visible = visible, Billboard = billboard, Filter = filter },
+            Render = new RenderData { Layer = layer, Visible = visible, Billboard = billboard, Filter = filter, Effect = effect, Maps = maps },
+            Camera = camera,
+            Light = light,
             Tags = [.. tags]
         };
     }

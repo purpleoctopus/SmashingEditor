@@ -112,11 +112,21 @@ static int SelfTest()
                     Rotation = new Vector3Data(0f, 90f, 0f),
                     Scale = new Vector3Data(2f, 1f, 1f)
                 },
-                Render = new RenderData { Layer = 3, Visible = false, Billboard = false },
+                Render = new RenderData
+                {
+                    Layer = 3,
+                    Visible = false,
+                    Billboard = false,
+                    Effect = "effects/tint",
+                    Maps = [new EffectMapBinding { Parameter = "MaskTexture", Asset = "decals/poster" }]
+                },
                 Tags = ["spawn", "breakable"]
             },
             SceneObject.CreateSprite("tree_01", new Vector3Data(0f, 0.01f, 5f)),
-            SceneObject.CreateMesh("ball_01", Vector3Data.Zero, MeshShape.Sphere)
+            SceneObject.CreateMesh("ball_01", Vector3Data.Zero, MeshShape.Sphere),
+            SceneObject.CreateCamera("main", new Vector3Data(0f, 5f, 10f), Vector3Data.Zero, 45f, main: true),
+            CreateSun(),
+            CreateLamp()
         ]
     };
 
@@ -125,6 +135,8 @@ static int SelfTest()
     // The kind enum must serialize as lower-case strings, per specs/smashing-editor/data-model.md.
     Expect(json.Contains("\"kind\": \"mesh\"", StringComparison.Ordinal), "mesh kind serialized as \"mesh\"", failures);
     Expect(json.Contains("\"kind\": \"sprite\"", StringComparison.Ordinal), "sprite kind serialized as \"sprite\"", failures);
+    Expect(json.Contains("\"kind\": \"camera\"", StringComparison.Ordinal), "camera kind serialized as \"camera\"", failures);
+    Expect(json.Contains("\"kind\": \"light\"", StringComparison.Ordinal), "light kind serialized as \"light\"", failures);
     Expect(json.Contains("\"shape\": \"sphere\"", StringComparison.Ordinal), "sphere shape serialized", failures);
     Expect(!json.Contains("\"shape\": \"cube\"", StringComparison.Ordinal), "default cube shape omitted", failures);
     Expect(!json.Contains("\"filter\"", StringComparison.Ordinal), "default point filter omitted", failures);
@@ -136,7 +148,29 @@ static int SelfTest()
     Expect(reloaded.Version == SceneData.CurrentVersion, "version preserved", failures);
     Expect(reloaded.Settings.GroundY == 0.5f, "groundY preserved", failures);
     Expect(reloaded.Settings.Camera?.FovDegrees == 60f, "camera preset preserved", failures);
+    Expect(reloaded.Settings.Lights is null, "settings lights stay omitted", failures);
+    Expect(json.Contains("\"kind\": \"directional\"", StringComparison.Ordinal), "light kind serialized as string", failures);
+    Expect(SceneSerializer.FromJson(SceneSerializer.ToJson(SceneData.CreateEmpty("empty"))).Settings.Lights is null, "absent lights stay null", failures);
     Expect(SceneSerializer.FromJson(SceneSerializer.ToJson(SceneData.CreateEmpty("empty"))).Settings.Camera is null, "absent camera stays null", failures);
+
+    SceneData promoted = SceneSerializer.FromJson(
+        """
+        {
+          "version": 1,
+          "name": "legacy-lights",
+          "objects": [],
+          "settings": {
+            "lights": [
+              { "id": "old_sun", "kind": "directional" }
+            ]
+          }
+        }
+        """);
+    Expect(promoted.Settings.Lights is null, "JSON settings.lights is promoted off settings", failures);
+    Expect(
+        promoted.Objects is [{ Id: "old_sun", Kind: SceneObjectKind.Light }],
+        "JSON settings.lights becomes a light object",
+        failures);
 
     SceneObject farSprite = SceneObject.CreateSprite("far", new Vector3Data(0f, 0f, 10f));
     SceneObject nearSprite = SceneObject.CreateSprite("near", new Vector3Data(0f, 0f, 1f));
@@ -145,7 +179,7 @@ static int SelfTest()
     Vector3Data origin = Vector3Data.Zero;
     Expect(SpriteDrawOrder.Compare(farSprite, nearSprite, origin) < 0, "farther sprite sorts before nearer", failures);
     Expect(SpriteDrawOrder.Compare(farSprite, highLayer, origin) < 0, "lower layer sorts before higher", failures);
-    Expect(reloaded.Objects.Count == 3, "object count preserved", failures);
+    Expect(reloaded.Objects.Count == 6, "object count preserved", failures);
 
     SceneObject mesh = reloaded.Objects[0];
     Expect(mesh.Id == "crate_01", "mesh id preserved", failures);
@@ -154,12 +188,28 @@ static int SelfTest()
     Expect(mesh.Transform.Position == new Vector3Data(1.5f, 0f, -2f), "mesh position preserved", failures);
     Expect(mesh.Transform.Rotation == new Vector3Data(0f, 90f, 0f), "mesh rotation preserved", failures);
     Expect(mesh.Transform.Scale == new Vector3Data(2f, 1f, 1f), "mesh scale preserved", failures);
-    Expect(mesh.Render is { Layer: 3, Visible: false, Billboard: false }, "mesh render block preserved", failures);
+    Expect(mesh.Render is { Layer: 3, Visible: false, Billboard: false, Effect: "effects/tint" }, "mesh render block preserved", failures);
+    Expect(mesh.Render.Maps is [{ Parameter: "MaskTexture", Asset: "decals/poster" }], "mesh effect maps preserved", failures);
+    Expect(json.Contains("\"effect\": \"effects/tint\"", StringComparison.Ordinal), "effect path serialized", failures);
     Expect(mesh.Tags is ["spawn", "breakable"], "mesh tags preserved", failures);
     Expect(mesh.Shape == MeshShape.Cube, "omitted shape defaults to cube", failures);
 
     SceneObject sphere = reloaded.Objects[2];
     Expect(sphere.Shape == MeshShape.Sphere, "sphere shape preserved", failures);
+
+    SceneObject mainCam = reloaded.Objects[3];
+    Expect(mainCam.Kind == SceneObjectKind.Camera, "camera kind preserved", failures);
+    Expect(mainCam.Camera is { Main: true, FovDegrees: 45f }, "main camera data preserved", failures);
+    Expect(json.Contains("\"main\": true", StringComparison.Ordinal), "main camera flag serialized", failures);
+
+    SceneObject sun = reloaded.Objects[4];
+    Expect(sun.Kind == SceneObjectKind.Light, "sun kind preserved", failures);
+    Expect(sun.Light is { Kind: SceneLightKind.Directional }, "directional light data preserved", failures);
+    Expect(sun.Light!.Color == new Vector3Data(1f, 0.9f, 0.8f), "sun color preserved", failures);
+
+    SceneObject lamp = reloaded.Objects[5];
+    Expect(lamp.Light is { Kind: SceneLightKind.Point, Range: 6f, Intensity: 1.5f }, "point light data preserved", failures);
+    Expect(lamp.Transform.Position == new Vector3Data(2f, 3f, 0f), "lamp position preserved", failures);
 
     SceneObject sprite = reloaded.Objects[1];
     Expect(sprite.Kind == SceneObjectKind.Sprite, "sprite kind preserved", failures);
@@ -268,4 +318,20 @@ static int Fail(string message)
 {
     Console.Error.WriteLine($"FAIL: {message}");
     return 1;
+}
+
+static SceneObject CreateSun()
+{
+    SceneObject sun = SceneObject.CreateLight("sun", SceneLightKind.Directional, new Vector3Data(0f, 4f, 0f));
+    sun.Light!.Color = new Vector3Data(1f, 0.9f, 0.8f);
+    sun.Transform.Rotation = LightOrientation.RotationFromDirection(new Vector3Data(-0.4f, -1f, -0.2f));
+    return sun;
+}
+
+static SceneObject CreateLamp()
+{
+    SceneObject lamp = SceneObject.CreateLight("lamp", SceneLightKind.Point, new Vector3Data(2f, 3f, 0f));
+    lamp.Light!.Range = 6f;
+    lamp.Light.Intensity = 1.5f;
+    return lamp;
 }

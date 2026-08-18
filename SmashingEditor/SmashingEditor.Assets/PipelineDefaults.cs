@@ -29,6 +29,10 @@ public static class PipelineDefaults
                 importer = ModelImporter;
                 processor = ModelProcessor;
                 return true;
+            case ".fx":
+                importer = "EffectImporter";
+                processor = "EffectProcessor";
+                return true;
             default:
                 importer = string.Empty;
                 processor = string.Empty;

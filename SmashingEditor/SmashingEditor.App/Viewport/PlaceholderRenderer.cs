@@ -32,10 +32,14 @@ internal sealed class PlaceholderRenderer : IDisposable
     private readonly IndexBuffer _quadIndices;
     private readonly BasicEffect _litEffect;
     private readonly BasicEffect _lineEffect;
+    private readonly SceneShadows _shadows;
+    private readonly Texture2D _whiteAlbedo;
     private readonly VertexPositionColor[] _selectionLines = new VertexPositionColor[24];
     private readonly List<SceneObject> _sprites = [];
+    private readonly SceneObject[] _previewLights = new SceneObject[SceneLighting.MaxSlots];
+    private readonly ShadowCamera[] _shadowCameras = new ShadowCamera[SceneLighting.MaxSlots];
 
-    public PlaceholderRenderer(GraphicsDevice graphicsDevice)
+    public PlaceholderRenderer(GraphicsDevice graphicsDevice, Effect? lighting = null)
     {
         BuildCube(out VertexPositionNormalTexture[] cubeVerts, out short[] cubeInds);
         _cubeVertices = CreateVertexBuffer(graphicsDevice, cubeVerts);
@@ -60,6 +64,10 @@ internal sealed class PlaceholderRenderer : IDisposable
         _litEffect.EnableDefaultLighting();
         _litEffect.AmbientLightColor = new Vector3(0.28f);
 
+        _shadows = new SceneShadows(graphicsDevice, lighting);
+        _whiteAlbedo = new Texture2D(graphicsDevice, 1, 1);
+        _whiteAlbedo.SetData([Color.White]);
+
         _lineEffect = new BasicEffect(graphicsDevice)
         {
             LightingEnabled = false,
@@ -76,7 +84,10 @@ internal sealed class PlaceholderRenderer : IDisposable
         Matrix view,
         Matrix projection,
         Func<SceneObject, PreviewSlot>? preview = null,
-        float pixelsPerUnit = 100f)
+        Func<SceneObject, CustomPreview>? customPreview = null,
+        float pixelsPerUnit = 100f,
+        bool renderLights = true,
+        Action? afterShadowMaps = null)
     {
         graphicsDevice.DepthStencilState = DepthStencilState.Default;
         graphicsDevice.BlendState = BlendState.Opaque;
@@ -87,6 +98,24 @@ internal sealed class PlaceholderRenderer : IDisposable
         _lineEffect.View = view;
         _lineEffect.Projection = projection;
         _lineEffect.World = Matrix.Identity;
+
+        if (renderLights && _shadows.Available)
+        {
+            int shadowLights = BuildShadowCameras(objects, cameraPosition, preview, pixelsPerUnit);
+            if (shadowLights > 0)
+            {
+                DrawShadowMaps(graphicsDevice, objects, cameraPosition, preview, pixelsPerUnit, shadowLights);
+            }
+
+            _shadows.BindLights(_shadows.Effect!, _shadowCameras, shadowLights);
+            graphicsDevice.SamplerStates[0] = SamplerState.LinearClamp;
+            graphicsDevice.BlendState = BlendState.Opaque;
+            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
+        }
+
+        // Shadow maps switch the render target and can discard prior backbuffer draws on DesktopGL.
+        afterShadowMaps?.Invoke();
 
         List<SceneObject> selected = [];
         _sprites.Clear();
@@ -110,8 +139,14 @@ internal sealed class PlaceholderRenderer : IDisposable
                 continue;
             }
 
+            if (obj.Kind is SceneObjectKind.Camera or SceneObjectKind.Light)
+            {
+                continue;
+            }
+
             PreviewSlot slot = preview?.Invoke(obj) ?? PreviewSlot.Unassigned;
-            DrawMesh(graphicsDevice, obj, slot, cameraPosition);
+            CustomPreview custom = customPreview?.Invoke(obj) ?? CustomPreview.None;
+            DrawMesh(graphicsDevice, obj, slot, custom, cameraPosition, view, projection, objects, renderLights);
         }
 
         Vector3Data camera = ObjectTransform.FromXna(cameraPosition);
@@ -123,7 +158,8 @@ internal sealed class PlaceholderRenderer : IDisposable
         {
             graphicsDevice.SamplerStates[0] = SamplerFor(_sprites[i].Render.Filter);
             PreviewSlot slot = preview?.Invoke(_sprites[i]) ?? PreviewSlot.Unassigned;
-            DrawSprite(graphicsDevice, _sprites[i], slot, cameraPosition, pixelsPerUnit);
+            CustomPreview custom = customPreview?.Invoke(_sprites[i]) ?? CustomPreview.None;
+            DrawSprite(graphicsDevice, _sprites[i], slot, custom, cameraPosition, view, projection, pixelsPerUnit);
         }
 
         graphicsDevice.BlendState = BlendState.Opaque;
@@ -133,6 +169,9 @@ internal sealed class PlaceholderRenderer : IDisposable
             PreviewSlot selectedSlot = preview?.Invoke(selected[i]) ?? PreviewSlot.Unassigned;
             DrawSelection(graphicsDevice, selected[i], selectedSlot, cameraPosition, pixelsPerUnit);
         }
+
+        DrawLightMarkers(graphicsDevice, objects);
+        DrawCameraMarkers(graphicsDevice, objects);
     }
 
     public void Dispose()
@@ -145,57 +184,253 @@ internal sealed class PlaceholderRenderer : IDisposable
         _quadIndices.Dispose();
         _litEffect.Dispose();
         _lineEffect.Dispose();
+        _whiteAlbedo.Dispose();
+        _shadows.Dispose();
     }
 
-    private void DrawMesh(GraphicsDevice graphicsDevice, SceneObject obj, PreviewSlot slot, Vector3 cameraPosition)
+    private int BuildShadowCameras(
+        IReadOnlyList<SceneObject> objects,
+        Vector3 cameraPosition,
+        Func<SceneObject, PreviewSlot>? preview,
+        float pixelsPerUnit)
     {
-        graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
-        graphicsDevice.BlendState = BlendState.Opaque;
-        graphicsDevice.DepthStencilState = DepthStencilState.Default;
-        _litEffect.World = ObjectTransform.WorldMatrix(
-            obj,
-            cameraPosition,
-            ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale));
-        _litEffect.LightingEnabled = true;
-
-        if (slot.Status == PreviewStatus.Ready && slot.Mesh is GpuMesh mesh)
+        if (!ShadowProjection.TrySceneBounds(objects, cameraPosition, preview, pixelsPerUnit, out BoundingSphere scene))
         {
-            _litEffect.TextureEnabled = mesh.Diffuse is not null;
-            _litEffect.Texture = mesh.Diffuse;
-            _litEffect.DiffuseColor = Vector3.One;
-            DrawIndexed(graphicsDevice, _litEffect, mesh.Vertices, mesh.Indices, mesh.PrimitiveCount);
-            _litEffect.Texture = null;
-            _litEffect.TextureEnabled = false;
-            return;
+            return 0;
         }
 
-        _litEffect.TextureEnabled = false;
-        _litEffect.DiffuseColor = PlaceholderTint(slot, MeshColor).ToVector3();
-        if (obj.Shape == MeshShape.Sphere)
+        if (SceneLighting.HasAuthoredLights(objects))
         {
-            DrawIndexed(graphicsDevice, _litEffect, _sphereVertices, _sphereIndices, _spherePrimitives);
+            int collected = SceneLighting.CollectPreviewLights(objects, _previewLights);
+            int used = 0;
+            for (int i = 0; i < collected; i++)
+            {
+                if (ShadowProjection.TryFromLight(_previewLights[i], scene, out ShadowCamera camera))
+                {
+                    _shadowCameras[used] = camera;
+                    used++;
+                }
+            }
+
+            return used;
+        }
+
+        if (!ShadowProjection.TryDirectional(SceneLighting.DefaultKeyLightDirection, scene, out Matrix view, out Matrix projection))
+        {
+            return 0;
+        }
+
+        _shadowCameras[0] = new ShadowCamera(
+            view,
+            projection,
+            new Vector3(1f, 0.96f, 0.81f),
+            Vector3.Zero,
+            SceneLighting.DefaultKeyLightDirection,
+            ShadowProjection.Dir,
+            0f,
+            1f,
+            1f);
+        return 1;
+    }
+
+    private void DrawShadowMaps(
+        GraphicsDevice graphicsDevice,
+        IReadOnlyList<SceneObject> objects,
+        Vector3 cameraPosition,
+        Func<SceneObject, PreviewSlot>? preview,
+        float pixelsPerUnit,
+        int lightCount)
+    {
+        Effect effect = _shadows.Effect!;
+        effect.CurrentTechnique = effect.Techniques["ShadowDepth"];
+        Viewport previous = graphicsDevice.Viewport;
+        RenderTargetBinding[] previousTargets = graphicsDevice.GetRenderTargets();
+
+        graphicsDevice.DepthStencilState = DepthStencilState.Default;
+        graphicsDevice.BlendState = BlendState.Opaque;
+        graphicsDevice.RasterizerState = _shadows.DepthRaster;
+
+        for (int light = 0; light < lightCount; light++)
+        {
+            graphicsDevice.SetRenderTarget(_shadows.Map(light));
+            graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.White, 1f, 0);
+            graphicsDevice.Viewport = new Viewport(0, 0, SceneShadows.MapSize, SceneShadows.MapSize);
+
+            for (int i = 0; i < objects.Count; i++)
+            {
+                SceneObject obj = objects[i];
+                if (!obj.Render.Visible || obj.Kind is SceneObjectKind.Camera or SceneObjectKind.Light)
+                {
+                    continue;
+                }
+
+                PreviewSlot slot = preview?.Invoke(obj) ?? PreviewSlot.Unassigned;
+                ResolveCaster(
+                    obj,
+                    slot,
+                    cameraPosition,
+                    pixelsPerUnit,
+                    out Matrix world,
+                    out VertexBuffer vertices,
+                    out IndexBuffer indices,
+                    out int primitives);
+                effect.Parameters["World"]?.SetValue(world);
+                effect.Parameters["LightWorldViewProjection"]?.SetValue(world * _shadowCameras[light].ViewProjection);
+                DrawIndexed(graphicsDevice, effect, vertices, indices, primitives);
+            }
+        }
+
+        if (previousTargets.Length == 0)
+        {
+            graphicsDevice.SetRenderTarget(null);
         }
         else
         {
-            DrawIndexed(graphicsDevice, _litEffect, _cubeVertices, _cubeIndices, 12);
+            graphicsDevice.SetRenderTargets(previousTargets);
         }
+        graphicsDevice.Viewport = previous;
+        effect.CurrentTechnique = effect.Techniques["MeshLit"];
+        graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
+        graphicsDevice.SamplerStates[1] = SamplerState.PointClamp;
+        graphicsDevice.SamplerStates[2] = SamplerState.PointClamp;
+        graphicsDevice.SamplerStates[3] = SamplerState.PointClamp;
+    }
+
+    private void ResolveCaster(
+        SceneObject obj,
+        PreviewSlot slot,
+        Vector3 cameraPosition,
+        float pixelsPerUnit,
+        out Matrix world,
+        out VertexBuffer vertices,
+        out IndexBuffer indices,
+        out int primitives)
+    {
+        if (obj.Kind == SceneObjectKind.Sprite)
+        {
+            Vector3 scale = ObjectTransform.VisualScale(
+                obj,
+                slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
+                pixelsPerUnit);
+            world = ObjectTransform.WorldMatrix(obj, cameraPosition, scale);
+            vertices = _quadVertices;
+            indices = _quadIndices;
+            primitives = 2;
+            return;
+        }
+
+        GpuMesh? mesh = slot.Status == PreviewStatus.Ready ? slot.Mesh : null;
+        world = ObjectTransform.WorldMatrix(
+            obj,
+            cameraPosition,
+            ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale));
+        vertices = mesh?.Vertices ?? (obj.Shape == MeshShape.Sphere ? _sphereVertices : _cubeVertices);
+        indices = mesh?.Indices ?? (obj.Shape == MeshShape.Sphere ? _sphereIndices : _cubeIndices);
+        primitives = mesh?.PrimitiveCount ?? (obj.Shape == MeshShape.Sphere ? _spherePrimitives : 12);
+    }
+
+    private void DrawMesh(
+        GraphicsDevice graphicsDevice,
+        SceneObject obj,
+        PreviewSlot slot,
+        CustomPreview custom,
+        Vector3 cameraPosition,
+        Matrix view,
+        Matrix projection,
+        IReadOnlyList<SceneObject> objects,
+        bool renderLights)
+    {
+        // Placeholders and glTF are CCW-wound. MonoGame's default cull keeps CW faces, which hid
+        // the outside walls and showed the interior.
+        graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
+        graphicsDevice.BlendState = BlendState.Opaque;
+        graphicsDevice.DepthStencilState = DepthStencilState.Default;
+        Matrix world = ObjectTransform.WorldMatrix(
+            obj,
+            cameraPosition,
+            ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale));
+        GpuMesh? mesh = slot.Status == PreviewStatus.Ready ? slot.Mesh : null;
+        Vector3 diffuse = mesh is not null ? Vector3.One : PlaceholderTint(slot, MeshColor).ToVector3();
+        Texture2D? texture = mesh?.Diffuse;
+        VertexBuffer vertices = mesh?.Vertices ?? (obj.Shape == MeshShape.Sphere ? _sphereVertices : _cubeVertices);
+        IndexBuffer indices = mesh?.Indices ?? (obj.Shape == MeshShape.Sphere ? _sphereIndices : _cubeIndices);
+        int primitives = mesh?.PrimitiveCount ?? (obj.Shape == MeshShape.Sphere ? _spherePrimitives : 12);
+
+        if (TryDrawCustom(graphicsDevice, custom, world, view, projection, diffuse, texture, vertices, indices, primitives))
+        {
+            return;
+        }
+
+        if (renderLights && _shadows.Available && _shadows.Effect is Effect lighting)
+        {
+            lighting.Parameters["World"]?.SetValue(world);
+            lighting.Parameters["View"]?.SetValue(view);
+            lighting.Parameters["Projection"]?.SetValue(projection);
+            Matrix inverse = Matrix.Invert(world);
+            if (float.IsNaN(inverse.M11) || float.IsInfinity(inverse.M11))
+            {
+                inverse = Matrix.Identity;
+            }
+
+            lighting.Parameters["WorldInverseTranspose"]?.SetValue(Matrix.Transpose(inverse));
+            lighting.Parameters["DiffuseColor"]?.SetValue(diffuse);
+            lighting.Parameters["TextureEnabled"]?.SetValue(texture is not null ? 1f : 0f);
+            lighting.Parameters["Texture"]?.SetValue(texture ?? _whiteAlbedo);
+
+            lighting.CurrentTechnique = lighting.Techniques["MeshLit"];
+            DrawIndexed(graphicsDevice, lighting, vertices, indices, primitives, forceOpaque: true);
+            return;
+        }
+
+        if (renderLights)
+        {
+            SceneLighting.Apply(_litEffect, objects, world.Translation, out _);
+            _litEffect.LightingEnabled = true;
+        }
+        else
+        {
+            _litEffect.LightingEnabled = false;
+        }
+
+        _litEffect.World = world;
+        _litEffect.View = view;
+        _litEffect.Projection = projection;
+        _litEffect.TextureEnabled = texture is not null;
+        _litEffect.Texture = texture;
+        _litEffect.DiffuseColor = diffuse;
+        DrawIndexed(graphicsDevice, _litEffect, vertices, indices, primitives);
+        _litEffect.Texture = null;
+        _litEffect.TextureEnabled = false;
+        _litEffect.LightingEnabled = true;
     }
 
     private void DrawSprite(
         GraphicsDevice graphicsDevice,
         SceneObject obj,
         PreviewSlot slot,
+        CustomPreview custom,
         Vector3 cameraPosition,
+        Matrix view,
+        Matrix projection,
         float pixelsPerUnit)
     {
         Vector3 scale = ObjectTransform.VisualScale(
             obj,
             slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
             pixelsPerUnit);
-        _litEffect.World = ObjectTransform.WorldMatrix(obj, cameraPosition, scale);
+        Matrix world = ObjectTransform.WorldMatrix(obj, cameraPosition, scale);
+        _litEffect.World = world;
         _litEffect.LightingEnabled = false;
 
-        if (slot.Status == PreviewStatus.Ready && slot.Texture is Texture2D texture)
+        Texture2D? texture = slot.Status == PreviewStatus.Ready ? slot.Texture : null;
+        Vector3 diffuse = texture is not null ? Vector3.One : PlaceholderTint(slot, SpriteColor).ToVector3();
+        if (TryDrawCustom(graphicsDevice, custom, world, view, projection, diffuse, texture, _quadVertices, _quadIndices, 2))
+        {
+            _litEffect.LightingEnabled = true;
+            return;
+        }
+
+        if (texture is not null)
         {
             _litEffect.TextureEnabled = true;
             _litEffect.Texture = texture;
@@ -208,7 +443,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         }
 
         _litEffect.TextureEnabled = false;
-        _litEffect.DiffuseColor = PlaceholderTint(slot, SpriteColor).ToVector3();
+        _litEffect.DiffuseColor = diffuse;
         DrawIndexed(graphicsDevice, _litEffect, _quadVertices, _quadIndices, 2);
         _litEffect.LightingEnabled = true;
     }
@@ -253,10 +488,11 @@ internal sealed class PlaceholderRenderer : IDisposable
 
     private static void DrawIndexed(
         GraphicsDevice graphicsDevice,
-        BasicEffect effect,
+        Effect effect,
         VertexBuffer vertices,
         IndexBuffer indices,
-        int primitiveCount)
+        int primitiveCount,
+        bool forceOpaque = false)
     {
         graphicsDevice.SetVertexBuffer(vertices);
         graphicsDevice.Indices = indices;
@@ -264,6 +500,12 @@ internal sealed class PlaceholderRenderer : IDisposable
         foreach (EffectPass pass in effect.CurrentTechnique.Passes)
         {
             pass.Apply();
+            if (forceOpaque)
+            {
+                graphicsDevice.BlendState = BlendState.Opaque;
+                graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            }
+
             graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, primitiveCount);
         }
     }
@@ -301,8 +543,9 @@ internal sealed class PlaceholderRenderer : IDisposable
         List<VertexPositionNormalTexture> verts = new(24);
         List<short> inds = new(36);
 
-        AddFace(verts, inds, lbf, rbf, rtf, ltf, Vector3.Forward);
-        AddFace(verts, inds, rbb, lbb, ltb, rtb, Vector3.Backward);
+        // Vertex names use +Z as "front". MonoGame Forward is −Z, so the ±Z faces take Backward/Forward.
+        AddFace(verts, inds, lbf, rbf, rtf, ltf, Vector3.Backward);
+        AddFace(verts, inds, rbb, lbb, ltb, rtb, Vector3.Forward);
         AddFace(verts, inds, lbb, lbf, ltf, ltb, Vector3.Left);
         AddFace(verts, inds, rbf, rbb, rtb, rtf, Vector3.Right);
         AddFace(verts, inds, ltf, rtf, rtb, ltb, Vector3.Up);
@@ -371,6 +614,171 @@ internal sealed class PlaceholderRenderer : IDisposable
             new VertexPositionNormalTexture(new Vector3(-0.5f, 1f, 0f), n, new Vector2(0f, 0f))
         ];
         indices = [0, 1, 2, 0, 2, 3];
+    }
+
+    private static bool TryDrawCustom(
+        GraphicsDevice graphicsDevice,
+        CustomPreview custom,
+        Matrix world,
+        Matrix view,
+        Matrix projection,
+        Vector3 diffuse,
+        Texture2D? texture,
+        VertexBuffer vertices,
+        IndexBuffer indices,
+        int primitiveCount)
+    {
+        if (custom.Effect is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            SceneLighting.ApplyCustom(custom.Effect, world, view, projection, diffuse, texture, custom.Maps);
+            DrawIndexed(graphicsDevice, custom.Effect, vertices, indices, primitiveCount);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private void DrawLightMarkers(GraphicsDevice graphicsDevice, IReadOnlyList<SceneObject> objects)
+    {
+        graphicsDevice.DepthStencilState = DepthStencilState.Default;
+        graphicsDevice.BlendState = BlendState.Opaque;
+        graphicsDevice.RasterizerState = RasterizerState.CullNone;
+        List<VertexPositionColor> lines = [];
+        for (int i = 0; i < objects.Count; i++)
+        {
+            SceneObject obj = objects[i];
+            if (!obj.Render.Visible || !SceneLights.IsLight(obj))
+            {
+                continue;
+            }
+
+            LightData data = obj.Light ?? new LightData();
+            Color color = new(
+                MathHelper.Clamp(data.Color.X * data.Intensity, 0f, 1f),
+                MathHelper.Clamp(data.Color.Y * data.Intensity, 0f, 1f),
+                MathHelper.Clamp(data.Color.Z * data.Intensity, 0f, 1f));
+            Vector3 origin = new(obj.Transform.Position.X, obj.Transform.Position.Y, obj.Transform.Position.Z);
+            const float s = 0.25f;
+            lines.Add(new VertexPositionColor(origin + new Vector3(-s, 0f, 0f), color));
+            lines.Add(new VertexPositionColor(origin + new Vector3(s, 0f, 0f), color));
+            lines.Add(new VertexPositionColor(origin + new Vector3(0f, -s, 0f), color));
+            lines.Add(new VertexPositionColor(origin + new Vector3(0f, s, 0f), color));
+            lines.Add(new VertexPositionColor(origin + new Vector3(0f, 0f, -s), color));
+            lines.Add(new VertexPositionColor(origin + new Vector3(0f, 0f, s), color));
+            if (data.Kind != SceneLightKind.Point)
+            {
+                Vector3Data travel = LightOrientation.DirectionFromRotation(obj.Transform.Rotation);
+                Vector3 dir = new(travel.X, travel.Y, travel.Z);
+                if (dir.LengthSquared() > 1e-6f)
+                {
+                    dir.Normalize();
+                    lines.Add(new VertexPositionColor(origin, color));
+                    lines.Add(new VertexPositionColor(origin + dir * 1.5f, color));
+                }
+            }
+        }
+
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        foreach (EffectPass pass in _lineEffect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            graphicsDevice.DrawUserPrimitives(PrimitiveType.LineList, lines.ToArray(), 0, lines.Count / 2);
+        }
+    }
+
+    private void DrawCameraMarkers(GraphicsDevice graphicsDevice, IReadOnlyList<SceneObject> objects)
+    {
+        graphicsDevice.DepthStencilState = DepthStencilState.Default;
+        graphicsDevice.BlendState = BlendState.Opaque;
+        graphicsDevice.RasterizerState = RasterizerState.CullNone;
+        List<VertexPositionColor> lines = [];
+        for (int i = 0; i < objects.Count; i++)
+        {
+            SceneObject obj = objects[i];
+            if (!obj.Render.Visible || !SceneCameras.IsCamera(obj))
+            {
+                continue;
+            }
+
+            Color color = SceneCameras.IsMain(obj) ? new Color(250, 220, 80) : new Color(80, 200, 230);
+            Vector3 eye = ObjectTransform.ToXna(obj.Transform.Position);
+            Vector3 target = ObjectTransform.ToXna(obj.Camera?.Target ?? default);
+            Vector3 look = target - eye;
+            if (look.LengthSquared() < 1e-8f)
+            {
+                look = Vector3.Forward;
+            }
+            else
+            {
+                look.Normalize();
+            }
+
+            const float s = 0.18f;
+            lines.Add(new VertexPositionColor(eye + new Vector3(-s, 0f, 0f), color));
+            lines.Add(new VertexPositionColor(eye + new Vector3(s, 0f, 0f), color));
+            lines.Add(new VertexPositionColor(eye + new Vector3(0f, -s, 0f), color));
+            lines.Add(new VertexPositionColor(eye + new Vector3(0f, s, 0f), color));
+            lines.Add(new VertexPositionColor(eye + new Vector3(0f, 0f, -s), color));
+            lines.Add(new VertexPositionColor(eye + new Vector3(0f, 0f, s), color));
+            lines.Add(new VertexPositionColor(eye, color));
+            lines.Add(new VertexPositionColor(eye + look * 1.2f, color));
+
+            Vector3 up = Vector3.Up;
+            if (MathF.Abs(Vector3.Dot(look, up)) > 0.95f)
+            {
+                up = Vector3.Right;
+            }
+
+            Vector3 right = Vector3.Normalize(Vector3.Cross(look, up));
+            up = Vector3.Normalize(Vector3.Cross(right, look));
+            float fov = MathHelper.ToRadians(Math.Clamp(obj.Camera?.FovDegrees ?? SceneCameras.DefaultFovDegrees, 1f, 179f));
+            float dist = 1.6f;
+            float halfH = MathF.Tan(fov * 0.5f) * dist;
+            float halfW = halfH * 1.4f;
+            Vector3 center = eye + look * dist;
+            Vector3 tl = center + up * halfH - right * halfW;
+            Vector3 tr = center + up * halfH + right * halfW;
+            Vector3 bl = center - up * halfH - right * halfW;
+            Vector3 br = center - up * halfH + right * halfW;
+            lines.Add(new VertexPositionColor(eye, color));
+            lines.Add(new VertexPositionColor(tl, color));
+            lines.Add(new VertexPositionColor(eye, color));
+            lines.Add(new VertexPositionColor(tr, color));
+            lines.Add(new VertexPositionColor(eye, color));
+            lines.Add(new VertexPositionColor(bl, color));
+            lines.Add(new VertexPositionColor(eye, color));
+            lines.Add(new VertexPositionColor(br, color));
+            lines.Add(new VertexPositionColor(tl, color));
+            lines.Add(new VertexPositionColor(tr, color));
+            lines.Add(new VertexPositionColor(tr, color));
+            lines.Add(new VertexPositionColor(br, color));
+            lines.Add(new VertexPositionColor(br, color));
+            lines.Add(new VertexPositionColor(bl, color));
+            lines.Add(new VertexPositionColor(bl, color));
+            lines.Add(new VertexPositionColor(tl, color));
+        }
+
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        foreach (EffectPass pass in _lineEffect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            graphicsDevice.DrawUserPrimitives(PrimitiveType.LineList, lines.ToArray(), 0, lines.Count / 2);
+        }
     }
 
     private static void AddFace(
