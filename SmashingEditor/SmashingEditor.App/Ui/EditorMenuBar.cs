@@ -38,6 +38,8 @@ internal sealed class EditorMenuBar
 
     public bool DialogOpen => _dialog is not null && !_dialog.IsCompleted;
 
+    public TranslateGizmo? Gizmo { get; set; }
+
     public void Bind(
         EditorSceneState scene,
         EditorCamera camera,
@@ -296,6 +298,28 @@ internal sealed class EditorMenuBar
             Scene.RemoveSelected();
         }
 
+        if (Gizmo is TranslateGizmo gizmo)
+        {
+            ImGui.Separator();
+            if (ImGui.MenuItem("Translate", "W", gizmo.Mode == GizmoMode.Translate))
+            {
+                gizmo.Mode = GizmoMode.Translate;
+                gizmo.EndDrag();
+            }
+
+            if (ImGui.MenuItem("Rotate", "E", gizmo.Mode == GizmoMode.Rotate))
+            {
+                gizmo.Mode = GizmoMode.Rotate;
+                gizmo.EndDrag();
+            }
+
+            if (ImGui.MenuItem("Scale", "R", gizmo.Mode == GizmoMode.Scale))
+            {
+                gizmo.Mode = GizmoMode.Scale;
+                gizmo.EndDrag();
+            }
+        }
+
         ImGui.EndMenu();
     }
 
@@ -350,6 +374,20 @@ internal sealed class EditorMenuBar
 
             ImGui.EndMenu();
         }
+
+        if (ImGui.MenuItem("Parent", enabled: Scene.SelectionCount >= 2))
+        {
+            Status.Message = Scene.TryParentSelectionToPrimary()
+                ? $"parent {Scene.SelectedId}"
+                : "parent: would cycle";
+        }
+
+        if (ImGui.MenuItem("Unparent", enabled: Scene.SelectionCount > 0))
+        {
+            Status.Message = Scene.TryUnparentSelected() ? "unparented" : "nothing parented";
+        }
+
+        ImGui.Separator();
 
         if (ImGui.MenuItem("Import Mesh..."))
         {
@@ -463,7 +501,7 @@ internal sealed class EditorMenuBar
 
     private string LookThrough(SceneObject camera)
     {
-        return Camera.TryEnterPreset(SceneCameras.ToSettings(camera), camera.Id)
+        return Camera.TryEnterPreset(ObjectTransform.WorldCameraSettings(camera, Scene.Objects), camera.Id)
             ? $"camera {camera.Id}"
             : "could not look through camera";
     }

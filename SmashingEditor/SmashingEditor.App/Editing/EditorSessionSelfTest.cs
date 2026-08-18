@@ -184,6 +184,8 @@ internal static class EditorSessionSelfTest
             TestAssetRetarget(scene, projectDir, worldPath, arenaPath, Check);
             TestWorldRenameDelete(scene, projectDir, worldPath, arenaPath, Check);
             TestAuthoringSpeed(scene, projectDir, Check);
+            TestEulerRoundTrip(Check);
+            TestParenting(scene, Check);
             TestEditorSettings(tempDir, Check);
         }
         finally
@@ -200,7 +202,7 @@ internal static class EditorSessionSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import, asset retarget, world rename/delete, authoring speed, shadow projection.");
+            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import, asset retarget, world rename/delete, authoring speed, euler round-trip, parenting, shadow projection.");
             return 0;
         }
 
@@ -658,5 +660,131 @@ internal static class EditorSessionSelfTest
 
         AssetKind? unknown = AssetClassifier.Classify("notes.txt", null);
         check(unknown is null, "unknown extension is not a placeable asset");
+    }
+
+    private static void TestEulerRoundTrip(Action<bool, string> check)
+    {
+        Vector3[] samples =
+        [
+            new(3f, 0f, 0f),
+            new(-3f, 0f, 0f),
+            new(0f, 3f, 0f),
+            new(0f, 0f, 3f),
+            new(12f, 40f, -8f),
+            new(-25f, 80f, 15f)
+        ];
+        foreach (Vector3 euler in samples)
+        {
+            Quaternion quaternion = Quaternion.CreateFromYawPitchRoll(
+                MathHelper.ToRadians(euler.Y),
+                MathHelper.ToRadians(euler.X),
+                MathHelper.ToRadians(euler.Z));
+            Vector3 back = ObjectTransform.ToEulerDegrees(quaternion);
+            check(
+                MathF.Abs(back.X - euler.X) < 0.05f
+                && MathF.Abs(back.Y - euler.Y) < 0.05f
+                && MathF.Abs(back.Z - euler.Z) < 0.05f,
+                $"euler round-trip ({euler.X},{euler.Y},{euler.Z}) -> ({back.X},{back.Y},{back.Z})");
+        }
+    }
+
+    private static void TestParenting(EditorSceneState scene, Action<bool, string> check)
+    {
+        WorldFileCommands.Execute(["world", "World"], scene);
+        SceneObject parent = scene.Place(SceneObjectKind.Mesh, new Vector3Data(0f, 0f, 0f));
+        SceneObject child = scene.Place(SceneObjectKind.Mesh, new Vector3Data(2f, 0f, 0f));
+        string parentId = parent.Id;
+        string childId = child.Id;
+        check(scene.TrySetObjectParent(childId, parentId) && child.Parent == parentId, "child can parent to another object");
+        Vector3 childWorld = ObjectTransform.WorldTranslation(child, scene.Objects);
+        check(MathF.Abs(childWorld.X - 2f) < 1e-3f, $"reparent keeps world position (x={childWorld.X})");
+        check(MathF.Abs(child.Transform.Position.X - 2f) < 1e-3f, "child local stays the offset from parent");
+
+        check(scene.TrySetObjectRotation(childId, new Vector3Data(3f, 0f, 0f)), "set child pitch");
+        Matrix sameWorld = ObjectTransform.AuthoredWorldMatrix(child, scene.Objects);
+        check(ObjectTransform.TryWriteLocalFromWorld(child, scene.Objects, sameWorld), "rewrite child from its world");
+        check(
+            MathF.Abs(child.Transform.Rotation.X - 3f) < 0.05f,
+            $"world rewrite keeps child pitch (x={child.Transform.Rotation.X})");
+        sameWorld.Translation += new Vector3(0.25f, 0f, 0f);
+        check(ObjectTransform.TryWriteLocalPositionFromWorld(child, scene.Objects, sameWorld), "translate child in world");
+        check(MathF.Abs(child.Transform.Rotation.X - 3f) < 1e-4f, "translate keeps child pitch");
+        check(scene.TrySetObjectRotation(childId, Vector3Data.Zero), "reset child pitch");
+        child.Transform.Position = new Vector3Data(2f, 0f, 0f);
+
+        scene.Select(parentId);
+        check(scene.TrySetSelectedPosition(new Vector3Data(5f, 0f, 0f)), "move parent");
+        Vector3 followed = ObjectTransform.WorldTranslation(child, scene.Objects);
+        check(
+            MathF.Abs(followed.X - 7f) < 1e-3f && MathF.Abs(child.Transform.Position.X - 2f) < 1e-3f,
+            $"parent move follows in world (x={followed.X}), local unchanged");
+
+        SceneObject grandchild = scene.Place(SceneObjectKind.Mesh, new Vector3Data(8f, 0f, 0f));
+        string grandchildId = grandchild.Id;
+        check(
+            scene.TrySetObjectParent(grandchildId, childId) && grandchild.Parent == childId,
+            "grandchild can parent to child");
+        Vector3 nested = ObjectTransform.WorldTranslation(grandchild, scene.Objects);
+        check(MathF.Abs(nested.X - 8f) < 1e-3f, $"reparent nested keeps world (x={nested.X})");
+
+        check(scene.TrySetObjectScale(parentId, new Vector3Data(2f, 2f, 2f)), "scale parent");
+        Vector3 scaledChild = ObjectTransform.WorldTranslation(child, scene.Objects);
+        Vector3 scaledGrand = ObjectTransform.WorldTranslation(grandchild, scene.Objects);
+        check(MathF.Abs(scaledChild.X - 9f) < 1e-3f, $"parent scale follows child (x={scaledChild.X})");
+        check(MathF.Abs(scaledGrand.X - 11f) < 1e-3f, $"parent scale follows grandchild (x={scaledGrand.X})");
+        check(scene.TrySetObjectScale(parentId, Vector3Data.One), "reset parent scale");
+
+        check(scene.TrySetObjectRotation(parentId, new Vector3Data(0f, 90f, 0f)), "rotate parent");
+        Vector3 orbited = ObjectTransform.WorldTranslation(child, scene.Objects);
+        Vector3 deepOrbit = ObjectTransform.WorldTranslation(grandchild, scene.Objects);
+        check(
+            MathF.Abs(orbited.X - 5f) < 1e-2f && MathF.Abs(orbited.Z + 2f) < 1e-2f,
+            $"parent yaw orbits child (x={orbited.X}, z={orbited.Z})");
+        check(
+            MathF.Abs(deepOrbit.X - 5f) < 1e-2f && MathF.Abs(deepOrbit.Z + 3f) < 1e-2f,
+            $"parent yaw orbits grandchild (x={deepOrbit.X}, z={deepOrbit.Z})");
+        check(scene.TrySetObjectRotation(parentId, Vector3Data.Zero), "reset parent rotation");
+
+        check(!scene.TrySetObjectParent(parentId, childId), "refuses a parent cycle");
+        check(!scene.TrySetObjectParent(parentId, grandchildId), "refuses a parent cycle through grandchild");
+
+        int count = scene.Objects.Count;
+        scene.Select(parentId);
+        check(scene.RemoveSelected() && scene.Objects.Count == count - 3, "deleting parent deletes descendants");
+        check(SceneHierarchy.Find(scene.Objects, childId) is null, "child is gone with parent");
+        check(scene.Undo.Undo(scene), "undo restores hierarchy");
+
+        SceneObject? restoredChild = SceneHierarchy.Find(scene.Objects, childId);
+        check(restoredChild?.Parent == parentId, "undo restores parent id");
+
+        scene.Select(parentId);
+        scene.AddToSelection(childId);
+        int duplicated = scene.DuplicateSelected();
+        check(duplicated == 2, "duplicate parent and child");
+        SceneObject? copyChild = null;
+        foreach (SceneObject obj in scene.Objects)
+        {
+            if (scene.IsSelected(obj.Id) && obj.Parent is not null)
+            {
+                copyChild = obj;
+            }
+        }
+
+        check(
+            copyChild is not null && copyChild.Parent != parentId && SceneHierarchy.Find(scene.Objects, copyChild.Parent) is not null,
+            "duplicated child remaps parent to the copy");
+
+        check(scene.TryRenameObject(parentId, "group_01"), "rename parent");
+        SceneObject? renamedChild = SceneHierarchy.Find(scene.Objects, childId);
+        check(renamedChild?.Parent == "group_01", "rename rewrites child parent ids");
+
+        if (scene.FilePath is string path)
+        {
+            WorldFileCommands.Save(scene);
+            WorldReadResult reread = WorldCodeReader.ReadFile(path);
+            check(
+                reread.Scene.Objects.Exists(obj => obj.Parent == "group_01"),
+                "parent survives world-file save");
+        }
     }
 }

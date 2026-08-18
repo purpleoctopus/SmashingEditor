@@ -7,7 +7,7 @@ Future work for the **standalone editor**. SuperSmasher-specific items live in [
 - Undo / redo — promoted to [E7-US3](./epics/07-editor-ui.md)
 - Multi-select, box select, copy / paste / duplicate, rotate/scale gizmos, object list — promoted to [E13](./epics/13-authoring-speed.md)
 - Snap-to-grid toggle, configurable cell size
-- Nested parent/child hierarchy (E13 is a flat object list)
+- Prefabs
 - Recent files and pinned folders
 
 ## Portability & distribution

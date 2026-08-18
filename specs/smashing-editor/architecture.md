@@ -13,6 +13,7 @@ SmashingEditor/
 │   ├── Scenes/
 │   │   ├── SceneData.cs
 │   │   ├── SceneObject.cs
+│   │   ├── SceneHierarchy.cs      # Parent-id graph (cycles, descendants)
 │   │   ├── SceneJsonContext.cs     # Source-generated JsonSerializerContext
 │   │   ├── SceneSerializer.cs
 │   │   └── SceneValidator.cs

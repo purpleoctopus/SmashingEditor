@@ -63,7 +63,7 @@ E3 shipped single-select and a translate-only gizmo. That is too slow for laying
 **Acceptance criteria**
 
 - [x] Dockable **Objects** panel. Default first-run dock: left column under Worlds. **View → Objects** restores it.
-- [x] Rows are the current world's objects in list order (no parent/child tree — the scene model has none). Click selects; Shift/Ctrl match the viewport. A visibility control toggles `render.visible` without requiring a viewport click.
+- [x] Rows are the current world's objects as a parent/child tree (added after E13; `parent` is optional on each object). Click selects; Shift/Ctrl match the viewport. A visibility control toggles `render.visible` without requiring a viewport click.
 - [x] F2 or double-click renames the object `id` in place (unique, non-empty). Delete while the panel is focused removes the selected objects (same as the viewport).
 - [x] Closing the panel hides it; layout survives restart.
 
@@ -82,7 +82,7 @@ E3 shipped single-select and a translate-only gizmo. That is too slow for laying
 
 ## Out of scope
 
-- Prefabs, nested hierarchy, box-select through gizmos, OS clipboard, thumbnails.
+- Prefabs, box-select through gizmos, OS clipboard, thumbnails.
 - Animation stays [backlog](../backlog.md). Extra lights and custom shaders are [E11](./11-lighting-and-effects-preview.md).
 
 ## Definition of done (epic)

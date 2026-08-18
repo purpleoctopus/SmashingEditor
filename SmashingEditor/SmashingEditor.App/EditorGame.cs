@@ -118,6 +118,7 @@ public sealed class EditorGame : Game
 
         _placeholders = new PlaceholderRenderer(GraphicsDevice, lighting);
         _gizmo = new TranslateGizmo(GraphicsDevice);
+        _menu.Gizmo = _gizmo;
         SpriteFont font = Content.Load<SpriteFont>("EditorFont");
         _overlay = new StatusOverlay(font);
         _manifestList = new ManifestOverlay(GraphicsDevice, font);
@@ -447,27 +448,6 @@ public sealed class EditorGame : Game
                 return;
             }
 
-            if (!ctrl && Pressed(keyboard, Keys.W))
-            {
-                _gizmo.Mode = GizmoMode.Translate;
-                _gizmo.EndDrag();
-                return;
-            }
-
-            if (!ctrl && Pressed(keyboard, Keys.E))
-            {
-                _gizmo.Mode = GizmoMode.Rotate;
-                _gizmo.EndDrag();
-                return;
-            }
-
-            if (!ctrl && Pressed(keyboard, Keys.R))
-            {
-                _gizmo.Mode = GizmoMode.Scale;
-                _gizmo.EndDrag();
-                return;
-            }
-
             if (Pressed(keyboard, Keys.OemOpenBrackets))
             {
                 _status.Message = WorldFileCommands.SwitchRelative(_scene, -1);
@@ -492,6 +472,27 @@ public sealed class EditorGame : Game
                 _status.Message = _scene.TrySnapSelectedY(offset)
                     ? $"Y {(_scene.Settings.GroundY + offset).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}"
                     : "nothing selected";
+                return;
+            }
+        }
+
+        if (!_menu.DialogOpen && !_imgui.WantTextInput && !ctrl)
+        {
+            if (Pressed(keyboard, Keys.W))
+            {
+                SetGizmoMode(GizmoMode.Translate);
+                return;
+            }
+
+            if (Pressed(keyboard, Keys.E))
+            {
+                SetGizmoMode(GizmoMode.Rotate);
+                return;
+            }
+
+            if (Pressed(keyboard, Keys.R))
+            {
+                SetGizmoMode(GizmoMode.Scale);
                 return;
             }
         }
@@ -709,9 +710,13 @@ public sealed class EditorGame : Game
         Vector3 delta = position - _gizmoDragOrigin;
         foreach (KeyValuePair<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> pair in _gizmoStart)
         {
-            Vector3Data start = pair.Value.Position;
-            Vector3Data next = new(start.X + delta.X, start.Y + delta.Y, start.Z + delta.Z);
-            _scene.TrySetObjectPosition(pair.Key, next, "gizmo");
+            if (!TrySelectionRootWorld(pair, out SceneObject _, out Matrix startWorld))
+            {
+                continue;
+            }
+
+            startWorld.Translation += delta;
+            _scene.TrySetObjectLocalPositionFromWorld(pair.Key, startWorld, "gizmo");
         }
     }
 
@@ -719,24 +724,19 @@ public sealed class EditorGame : Game
     {
         Vector3 axis = TranslateGizmo.AxisVector(_gizmo.Dragging);
         Vector3 pivot = _gizmoDragOrigin;
+        Matrix rotation = Matrix.CreateFromAxisAngle(axis, MathHelper.ToRadians(degrees));
         foreach (KeyValuePair<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> pair in _gizmoStart)
         {
-            Vector3Data pos = pair.Value.Position;
-            Vector3Data rot = pair.Value.Rotation;
-            Vector3 start = ObjectTransform.ToXna(pos);
-            Vector3 offset = Vector3.Transform(
-                start - pivot,
-                Matrix.CreateFromAxisAngle(axis, MathHelper.ToRadians(degrees)));
-            Vector3Data nextPos = ObjectTransform.FromXna(pivot + offset);
-            Vector3Data nextRot = _gizmo.Dragging switch
+            if (!TrySelectionRootWorld(pair, out SceneObject _, out Matrix startWorld))
             {
-                GizmoAxis.X => new Vector3Data(rot.X + degrees, rot.Y, rot.Z),
-                GizmoAxis.Y => new Vector3Data(rot.X, rot.Y + degrees, rot.Z),
-                GizmoAxis.Z => new Vector3Data(rot.X, rot.Y, rot.Z + degrees),
-                _ => rot
-            };
-            _scene.TrySetObjectPosition(pair.Key, nextPos, "gizmo");
-            _scene.TrySetObjectRotation(pair.Key, nextRot, "gizmo");
+                continue;
+            }
+
+            Matrix world = startWorld
+                           * Matrix.CreateTranslation(-pivot)
+                           * rotation
+                           * Matrix.CreateTranslation(pivot);
+            _scene.TrySetObjectLocalFromWorld(pair.Key, world, "gizmo", pair.Value.Rotation);
         }
     }
 
@@ -746,15 +746,42 @@ public sealed class EditorGame : Game
         Vector3 pivot = _gizmoDragOrigin;
         foreach (KeyValuePair<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> pair in _gizmoStart)
         {
-            Vector3Data pos = pair.Value.Position;
-            Vector3Data scale = pair.Value.Scale;
-            Vector3 start = ObjectTransform.ToXna(pos);
-            Vector3 scaledOffset = ScaleOffset(start - pivot, axis, factor);
-            Vector3Data nextPos = ObjectTransform.FromXna(pivot + scaledOffset);
-            Vector3Data nextScale = ScaleVector(scale, axis, factor);
-            _scene.TrySetObjectPosition(pair.Key, nextPos, "gizmo");
-            _scene.TrySetObjectScale(pair.Key, nextScale, "gizmo");
+            if (!TrySelectionRootWorld(pair, out SceneObject _, out Matrix startWorld))
+            {
+                continue;
+            }
+
+            if (!startWorld.Decompose(out Vector3 scale, out Quaternion rotation, out Vector3 pos))
+            {
+                continue;
+            }
+
+            Vector3 newPos = pivot + ScaleOffset(pos - pivot, axis, factor);
+            Vector3Data nextScale = ScaleVector(ObjectTransform.FromXna(scale), axis, factor);
+            Matrix world = Matrix.CreateScale(ObjectTransform.ToXna(nextScale))
+                           * Matrix.CreateFromQuaternion(rotation)
+                           * Matrix.CreateTranslation(newPos);
+            _scene.TrySetObjectLocalFromWorld(pair.Key, world, "gizmo", pair.Value.Rotation);
         }
+    }
+
+    private bool TrySelectionRootWorld(
+        KeyValuePair<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> pair,
+        out SceneObject obj,
+        out Matrix startWorld)
+    {
+        obj = null!;
+        startWorld = Matrix.Identity;
+        SceneObject? found = FindSelected(pair.Key);
+        if (found is null || !SceneHierarchy.IsSelectionRoot(found, _scene.Objects, _scene.SelectedIds))
+        {
+            return false;
+        }
+
+        obj = found;
+        startWorld = ObjectTransform.LocalMatrix(pair.Value.Position, pair.Value.Rotation, pair.Value.Scale)
+                     * ObjectTransform.ParentWorldMatrix(found, _scene.Objects);
+        return true;
     }
 
     private static Vector3 ScaleOffset(Vector3 offset, GizmoAxis axis, float factor) => axis switch
@@ -880,7 +907,11 @@ public sealed class EditorGame : Game
                 continue;
             }
 
-            Vector3 screen = world.Project(ObjectTransform.ToXna(obj.Transform.Position), projection, view, Matrix.Identity);
+            Vector3 screen = world.Project(
+                ObjectTransform.WorldTranslation(obj, _scene.Objects),
+                projection,
+                view,
+                Matrix.Identity);
             if (screen.Z < 0f || screen.Z > 1f)
             {
                 continue;
@@ -1014,6 +1045,18 @@ public sealed class EditorGame : Game
         }
     }
 
+    private void SetGizmoMode(GizmoMode mode)
+    {
+        _gizmo.Mode = mode;
+        _gizmo.EndDrag();
+        _status.Message = mode switch
+        {
+            GizmoMode.Rotate => "gizmo: rotate",
+            GizmoMode.Scale => "gizmo: scale",
+            _ => "gizmo: translate"
+        };
+    }
+
     private bool Pressed(KeyboardState keyboard, Keys key) =>
         keyboard.IsKeyDown(key) && _previousKeyboard.IsKeyUp(key);
 
@@ -1043,7 +1086,7 @@ public sealed class EditorGame : Game
         }
         if (camera is not null && SceneCameras.IsCamera(camera))
         {
-            _camera.ApplyPreset(SceneCameras.ToSettings(camera), camera.Id);
+            _camera.ApplyPreset(ObjectTransform.WorldCameraSettings(camera, _scene.Objects), camera.Id);
             return;
         }
 
@@ -1066,7 +1109,7 @@ public sealed class EditorGame : Game
         }
 
         SceneObject? main = SceneCameras.FindMain(_scene.Objects);
-        if (main is not null && _camera.TryEnterPreset(SceneCameras.ToSettings(main), main.Id))
+        if (main is not null && _camera.TryEnterPreset(ObjectTransform.WorldCameraSettings(main, _scene.Objects), main.Id))
         {
             _status.Message = "camera main";
             return;

@@ -80,6 +80,7 @@ Property initializers are used rather than constructor arguments because they ar
 |---------|---------------|
 | Object entry | Object creation with an initializer of `Name = value` assignments |
 | `Id`, `Asset` | String literal |
+| `Parent` | Optional string literal, id of another object. Omit = scene root. Transform is local to the parent. |
 | `Kind` | Member access on the kind enum, e.g. `WorldObjectKind.Mesh`, `WorldObjectKind.Camera`, or `WorldObjectKind.Light` |
 | `Shape` | Optional `WorldMeshShape.Sphere` (omit = cube). Scaffolded types include `WorldMeshShape`. |
 | `Filter` | Optional `WorldTextureFilter.Linear` (omit = point). Scaffolded types include `WorldTextureFilter`. Sprites honour it in preview; meshes ignore it. |
@@ -172,6 +173,7 @@ public sealed class WorldObject
     public required string Id { get; init; }
     public WorldObjectKind Kind { get; init; }
     public string Asset { get; init; } = string.Empty;
+    public string Parent { get; init; } = string.Empty;
     public Vector3 Position { get; init; }
     public Vector3 Rotation { get; init; }
     public Vector3 Scale { get; init; } = Vector3.One;

@@ -7,9 +7,13 @@ namespace SmashingEditor.App;
 /// <summary>Dockable list of objects in the current world. Select, hide, and rename ids.</summary>
 internal sealed class ObjectsPanel
 {
+    private const string DragPayload = "SMASH_OBJECT";
+
+    private readonly HashSet<string> _collapsedIds = new(StringComparer.Ordinal);
     private string _nameBuffer = string.Empty;
     private string? _renameId;
     private bool _focusName;
+    private string? _dragId;
 
     public bool IsFocused { get; private set; }
 
@@ -43,20 +47,103 @@ internal sealed class ObjectsPanel
         }
         else
         {
-            for (int i = 0; i < objects.Count; i++)
+            if (ImGui.Selectable("(scene)"))
             {
-                DrawRow(scene, status, objects[i]);
+                scene.Select(null);
             }
+
+            AcceptDrop(scene, status, parentId: null);
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip("Drop here to unparent.");
+            }
+
+            foreach (SceneObject root in SceneHierarchy.RootsInListOrder(objects))
+            {
+                DrawNode(scene, status, objects, root, depth: 0);
+            }
+        }
+
+        Vector2 leftover = ImGui.GetContentRegionAvail();
+        if (leftover.Y > 8f)
+        {
+            ImGui.Dummy(new Vector2(leftover.X, leftover.Y));
+            AcceptDrop(scene, status, parentId: null);
         }
 
         HandleShortcuts(scene, status);
         ImGui.End();
     }
 
-    private void DrawRow(EditorSceneState scene, EditorStatus status, SceneObject obj)
+    private void DrawNode(
+        EditorSceneState scene,
+        EditorStatus status,
+        IReadOnlyList<SceneObject> objects,
+        SceneObject obj,
+        int depth)
+    {
+        if (depth >= SceneHierarchy.MaxDepth)
+        {
+            return;
+        }
+
+        List<SceneObject> children = SceneHierarchy.DirectChildren(objects, obj.Id);
+        float tab = ImGui.GetStyle().IndentSpacing;
+        if (depth > 0)
+        {
+            ImGui.Indent(tab * depth);
+        }
+
+        DrawRow(scene, status, obj, hasChildren: children.Count > 0);
+
+        if (depth > 0)
+        {
+            ImGui.Unindent(tab * depth);
+        }
+
+        if (children.Count == 0 || _collapsedIds.Contains(obj.Id))
+        {
+            return;
+        }
+
+        foreach (SceneObject child in children)
+        {
+            DrawNode(scene, status, objects, child, depth + 1);
+        }
+    }
+
+    private void DrawRow(EditorSceneState scene, EditorStatus status, SceneObject obj, bool hasChildren)
     {
         bool renaming = string.Equals(_renameId, obj.Id, StringComparison.Ordinal);
         ImGui.PushID(obj.Id);
+
+        float arrow = ImGui.GetFrameHeight();
+        if (hasChildren)
+        {
+            bool expanded = !_collapsedIds.Contains(obj.Id);
+            if (ImGui.ArrowButton("##exp", expanded ? ImGuiDir.Down : ImGuiDir.Right))
+            {
+                if (expanded)
+                {
+                    _collapsedIds.Add(obj.Id);
+                }
+                else
+                {
+                    _collapsedIds.Remove(obj.Id);
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip(expanded ? "Collapse" : "Expand");
+            }
+        }
+        else
+        {
+            ImGui.Dummy(new Vector2(arrow, arrow));
+        }
+
+        ImGui.SameLine();
 
         bool visible = obj.Render.Visible;
         if (ImGui.Checkbox("##vis", ref visible) && visible != obj.Render.Visible)
@@ -90,6 +177,9 @@ internal sealed class ObjectsPanel
             BeginRename(obj.Id);
         }
 
+        OfferDrag(obj.Id);
+        AcceptDrop(scene, status, obj.Id);
+
         ImGui.PopID();
     }
 
@@ -109,6 +199,47 @@ internal sealed class ObjectsPanel
         }
 
         scene.Select(id);
+    }
+
+    private void OfferDrag(string id)
+    {
+        if (!ImGui.BeginDragDropSource())
+        {
+            return;
+        }
+
+        _dragId = id;
+        unsafe
+        {
+            int dummy = 1;
+            ImGui.SetDragDropPayload(DragPayload, (IntPtr)(&dummy), sizeof(int));
+        }
+
+        ImGui.TextUnformatted(id);
+        ImGui.EndDragDropSource();
+    }
+
+    private unsafe void AcceptDrop(EditorSceneState scene, EditorStatus status, string? parentId)
+    {
+        if (!ImGui.BeginDragDropTarget())
+        {
+            return;
+        }
+
+        ImGuiPayloadPtr payload = ImGui.AcceptDragDropPayload(DragPayload);
+        if (payload.NativePtr != null && _dragId is string childId)
+        {
+            if (scene.TrySetObjectParent(childId, parentId))
+            {
+                status.Message = parentId is null ? $"unparented {childId}" : $"{childId} → {parentId}";
+            }
+            else
+            {
+                status.Message = "parent: would cycle, is self, or target is missing";
+            }
+        }
+
+        ImGui.EndDragDropTarget();
     }
 
     private void HandleShortcuts(EditorSceneState scene, EditorStatus status)

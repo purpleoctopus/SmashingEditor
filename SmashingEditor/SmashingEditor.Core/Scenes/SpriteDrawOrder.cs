@@ -8,9 +8,21 @@ public static class SpriteDrawOrder
 {
     /// <summary>
     /// Ascending <see cref="RenderData.Layer"/>, then far-to-near by Euclidean distance from
-    /// <paramref name="cameraPosition"/> to <see cref="TransformData.Position"/>.
+    /// <paramref name="cameraPosition"/> to each sprite's world origin.
     /// </summary>
-    public static int Compare(SceneObject a, SceneObject b, Vector3Data cameraPosition)
+    public static int Compare(SceneObject a, SceneObject b, Vector3Data cameraPosition) =>
+        Compare(a, b, cameraPosition, a.Transform.Position, b.Transform.Position);
+
+    /// <summary>
+    /// Same as <see cref="Compare(SceneObject, SceneObject, Vector3Data)"/> but with authored
+    /// world origins (parent chain applied). Use this when objects may be parented.
+    /// </summary>
+    public static int Compare(
+        SceneObject a,
+        SceneObject b,
+        Vector3Data cameraPosition,
+        Vector3Data worldA,
+        Vector3Data worldB)
     {
         int layer = a.Render.Layer.CompareTo(b.Render.Layer);
         if (layer != 0)
@@ -18,8 +30,8 @@ public static class SpriteDrawOrder
             return layer;
         }
 
-        float distanceA = DistanceSquared(a.Transform.Position, cameraPosition);
-        float distanceB = DistanceSquared(b.Transform.Position, cameraPosition);
+        float distanceA = DistanceSquared(worldA, cameraPosition);
+        float distanceB = DistanceSquared(worldB, cameraPosition);
         return distanceB.CompareTo(distanceA);
     }
 

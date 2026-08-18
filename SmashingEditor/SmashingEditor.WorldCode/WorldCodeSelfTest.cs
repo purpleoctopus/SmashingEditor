@@ -155,6 +155,13 @@ public static class WorldCodeSelfTest
         crate.Render.Effect = null;
         crate.Render.Maps = null;
 
+        crate.Parent = "main";
+        string withParent = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        Check(withParent.Contains("Parent = \"main\"", StringComparison.Ordinal), "parent id written");
+        WorldReadResult parentRead = WorldCodeReader.Read(withParent, sampleWorldPath);
+        Check(parentRead.Scene.Objects[1].Parent == "main", "parent id round-trips");
+        crate.Parent = null;
+
         string procedural = """
             using System.Numerics;
             namespace T;

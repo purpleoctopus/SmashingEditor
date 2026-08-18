@@ -39,7 +39,7 @@ internal static class ShadowProjection
                     slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
                     pixelsPerUnit)
                 : ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale);
-            BoundingBox box = ObjectTransform.WorldBounds(obj, cameraPosition, scale, slot.LocalBounds);
+            BoundingBox box = ObjectTransform.WorldBounds(obj, cameraPosition, scale, slot.LocalBounds, objects);
             min = Vector3.Min(min, box.Min);
             max = Vector3.Max(max, box.Max);
             any = true;
@@ -76,7 +76,11 @@ internal static class ShadowProjection
         return true;
     }
 
-    public static bool TryFromLight(SceneObject light, BoundingSphere scene, out ShadowCamera camera)
+    public static bool TryFromLight(
+        SceneObject light,
+        BoundingSphere scene,
+        out ShadowCamera camera,
+        IReadOnlyList<SceneObject>? objects = null)
     {
         camera = default;
         if (!SceneLights.IsLight(light) || !light.Render.Visible)
@@ -91,8 +95,8 @@ internal static class ShadowProjection
             return false;
         }
 
-        Vector3 position = ToXna(light.Transform.Position);
-        Vector3 travel = ToXna(LightOrientation.DirectionFromRotation(light.Transform.Rotation));
+        Vector3 position = ObjectTransform.WorldTranslation(light, objects);
+        Vector3 travel = ObjectTransform.WorldLightTravel(light, objects);
         if (!IsFinite(travel) || travel.LengthSquared() < 1e-8f)
         {
             return false;

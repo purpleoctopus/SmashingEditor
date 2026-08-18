@@ -11,6 +11,19 @@ public sealed class SceneObject
 
     public string Asset { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Id of the parent object. Omitted when unparented. <see cref="TransformData"/> is then
+    /// local to that parent; world placement is the parent chain composed with this transform.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Parent
+    {
+        get => _parent;
+        set => _parent = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    private string? _parent;
+
     /// <summary>Placeholder mesh shape. Omitted from JSON when cube so existing files are unchanged.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public MeshShape Shape { get; set; }
@@ -76,6 +89,7 @@ public sealed class SceneObject
         Id = Id,
         Kind = Kind,
         Asset = Asset,
+        Parent = Parent,
         Shape = Shape,
         Transform = new TransformData
         {

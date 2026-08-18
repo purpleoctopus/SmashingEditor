@@ -217,6 +217,7 @@ public static class WorldCodeReader
         bool hasRange = false;
         bool hasInnerCone = false;
         bool hasOuterCone = false;
+        string? parent = null;
         string[] tags = [];
         bool hasId = false;
         bool hasKind = false;
@@ -274,6 +275,14 @@ public static class WorldCodeReader
                         throw Fail(path, line, "Asset must be a string literal.");
                     }
 
+                    break;
+                case "Parent":
+                    if (!WorldLiterals.TryReadString(assignment.Right, out string parentId) || string.IsNullOrWhiteSpace(parentId))
+                    {
+                        throw Fail(path, line, "Parent must be a string literal.");
+                    }
+
+                    parent = parentId;
                     break;
                 case "Position":
                     CaptureVectorType(assignment.Right, ref vectorTypeName);
@@ -490,6 +499,7 @@ public static class WorldCodeReader
             Kind = kind,
             Shape = shape,
             Asset = asset,
+            Parent = parent,
             Transform = new TransformData { Position = position, Rotation = rotation, Scale = scale },
             Render = new RenderData { Layer = layer, Visible = visible, Billboard = billboard, Filter = filter, Effect = effect, Maps = maps },
             Camera = camera,

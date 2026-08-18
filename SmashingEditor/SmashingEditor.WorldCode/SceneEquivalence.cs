@@ -58,6 +58,12 @@ public static class SceneEquivalence
                 return false;
             }
 
+            if (!string.Equals(left.Parent, right.Parent, StringComparison.Ordinal))
+            {
+                mismatch = $"'{left.Id}' parent mismatch";
+                return false;
+            }
+
             if (!VectorsEqual(left.Transform.Position, right.Transform.Position))
             {
                 mismatch = $"'{left.Id}' position mismatch";

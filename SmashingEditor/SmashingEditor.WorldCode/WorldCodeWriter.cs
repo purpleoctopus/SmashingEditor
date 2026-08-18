@@ -248,6 +248,12 @@ public static class WorldCodeWriter
             ref changed);
         updated = SetAssignment(
             updated,
+            "Parent",
+            string.IsNullOrWhiteSpace(sceneObject.Parent) ? null : WorldLiterals.StringExpression(sceneObject.Parent),
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
             "Position",
             WorldLiterals.VectorExpression(layout.VectorTypeName, sceneObject.Transform.Position),
             layout,
@@ -427,6 +433,11 @@ public static class WorldCodeWriter
         if (!string.IsNullOrEmpty(sceneObject.Asset))
         {
             lines.Add($"Asset = {WorldLiterals.StringExpression(sceneObject.Asset).ToFullString()}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(sceneObject.Parent))
+        {
+            lines.Add($"Parent = {WorldLiterals.StringExpression(sceneObject.Parent).ToFullString()}");
         }
 
         lines.Add(
@@ -731,6 +742,7 @@ public static class WorldCodeWriter
     {
         "GroundY" => WorldLiterals.TryReadFloat(existing, out float groundY) && MathF.Abs(groundY) <= 1e-5f,
         "Asset" => WorldLiterals.TryReadString(existing, out string asset) && asset.Length == 0,
+        "Parent" => WorldLiterals.TryReadString(existing, out string parent) && parent.Length == 0,
         "Rotation" => WorldLiterals.TryReadVector(existing, out Vector3Data rotation) && IsZero(rotation),
         "Scale" => WorldLiterals.TryReadVector(existing, out Vector3Data scale) && IsOne(scale),
         "Layer" => WorldLiterals.TryReadInt(existing, out int layer) && layer == 0,

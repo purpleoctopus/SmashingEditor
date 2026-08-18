@@ -42,12 +42,15 @@ Inspector numeric fields remain. With several objects selected, a field that sho
 
 ## Objects panel
 
-A flat list — the data model has no parent/child. First-run dock: **left column, under Worlds**. Existing `imgui.ini` layouts are not rewritten; **View → Objects** shows the window.
+A tree of parent/child links (`parent` on each object). Roots in list order, children indented under the parent. First-run dock: **left column, under Worlds**. Existing `imgui.ini` layouts are not rewritten; **View → Objects** shows the window.
 
 - Click / Shift / Ctrl match the viewport.
+- Drag a row onto another object to parent (world transform is preserved). Drop on **(scene)** to unparent.
 - An eye (or equivalent) toggles visibility.
-- F2 / double-click renames `id` (unique, non-empty, no `/` or whitespace).
-- Delete with the panel focused removes the selected scene objects. Assets and Worlds keep stealing Delete when *they* are focused.
+- F2 / double-click renames `id` (unique, non-empty, no `/` or whitespace). Child `parent` fields are rewritten.
+- Delete with the panel focused removes the selected scene objects **and their descendants**. Assets and Worlds keep stealing Delete when *they* are focused.
+
+**Object → Parent** parents the rest of the selection to the primary (last selected). **Unparent** clears `parent` and keeps world placement. Inspector **Parent** is the same field. Gizmo and arrow-key nudges apply to selection roots only so a selected child is not moved twice.
 
 ## Drag from Assets
 
@@ -61,5 +64,5 @@ A folder drop on the view is ignored. A drop that ImGui accepts as a **move** in
 
 ## Out of scope
 
-- Prefabs, nesting, OS clipboard, thumbnails, snap-to-grid toggle (still [backlog](./backlog.md)).
+- Prefabs, OS clipboard, thumbnails, snap-to-grid toggle (still [backlog](./backlog.md)).
 - Animation / skinning / morphs (still [backlog](./backlog.md)). Extra lights and custom `Effect` are [E11](./epics/11-lighting-and-effects-preview.md).

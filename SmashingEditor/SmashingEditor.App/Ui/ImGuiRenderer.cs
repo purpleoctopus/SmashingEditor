@@ -69,6 +69,8 @@ internal sealed class ImGuiRenderer : IDisposable
 
     public bool WantCaptureMouse => ImGui.GetIO().WantCaptureMouse;
 
+    public bool WantTextInput => ImGui.GetIO().WantTextInput;
+
     public void AddInputCharacter(char character)
     {
         if (character is '\t' or '\0')

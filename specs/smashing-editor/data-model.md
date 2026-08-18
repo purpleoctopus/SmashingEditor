@@ -46,7 +46,7 @@ When present, this is the intended gameplay framing: world-space `position`, loo
 Visible sprites are drawn **after** all visible meshes, sorted by:
 
 1. `render.layer` ascending (higher layer on top)
-2. Euclidean distance from `transform.position` to the camera, descending (nearer sprite on top when layers match)
+2. Euclidean distance from the sprite's **world** origin (parent chain applied) to the camera, descending (nearer sprite on top when layers match)
 
 Hidden objects (`render.visible == false`) are skipped. The comparer is `SpriteDrawOrder.Compare` in `SmashingEditor.Core`.
 
@@ -85,6 +85,7 @@ Sprite world size is texture pixels divided by `pixelsPerUnit`, then multiplied 
   "id": "crate_01",
   "kind": "mesh",
   "asset": "Models/crate",
+  "parent": "platform_01",
   "transform": {
     "position": { "x": 0, "y": 0, "z": 0 },
     "rotation": { "x": 0, "y": 0, "z": 0 },
@@ -156,6 +157,14 @@ Consumers that draw `Content.Load<Texture2D>(asset)` must apply this same formul
 
 Optional string array for consumer-specific filtering (e.g. `"spawn"`, `"collision"`). Editor treats tags as editable metadata; semantics are consumer-defined.
 
+### `parent`
+
+Optional id of another object in the same `objects` list. Omit or null when the object is a scene root. `transform` is **local to the parent**: moving, rotating, or scaling the parent composes through every descendant. World placement is `localTRS * parentWorld` (XNA row-vector order), at any depth. Reparenting preserves world transform. A missing id, a self-parent, or a cycle is a validation error. Do **not** bump `version`.
+
+JSON writes `"parent": "crate_01"` only when set. World files write `Parent = "crate_01"` only when set. Scaffolded `WorldObject` includes the property; older world type files need `string Parent { get; init; } = string.Empty;` before a parented save will compile in the game.
+
+The editor Objects panel is a tree (drag onto a row to parent, onto **(scene)** to unparent). **Object → Parent** parents the rest of the selection to the primary (last selected). Delete removes descendants with the parent. Duplicate remaps `Parent` onto the copies when the parent was also duplicated.
+
 ## Validation rules (MVP)
 
 - Supported `version` only (`1` initially).
@@ -166,6 +175,7 @@ Optional string array for consumer-specific filtering (e.g. `"spawn"`, `"collisi
 - Camera FOV must be between 0 and 180 degrees.
 - Point/spot `range` must be a positive finite number.
 - Each `render.maps` entry must name a parameter.
+- `parent`, when set, must be another object's `id`, not self, and must not form a cycle.
 
 ## Versioning
 

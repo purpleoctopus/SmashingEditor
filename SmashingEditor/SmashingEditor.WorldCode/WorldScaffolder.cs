@@ -112,6 +112,7 @@ public static class WorldScaffolder
                 public WorldObjectKind Kind { get; init; }
                 public WorldMeshShape Shape { get; init; }
                 public string Asset { get; init; } = string.Empty;
+                public string Parent { get; init; } = string.Empty;
                 public Vector3 Position { get; init; }
                 public Vector3 Rotation { get; init; }
                 public Vector3 Scale { get; init; } = Vector3.One;

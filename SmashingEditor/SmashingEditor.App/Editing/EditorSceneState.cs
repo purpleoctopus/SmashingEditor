@@ -1,3 +1,4 @@
+using Microsoft.Xna.Framework;
 using SmashingEditor.Assets;
 using SmashingEditor.Core.Scenes;
 using SmashingEditor.WorldCode;
@@ -150,7 +151,7 @@ public sealed class EditorSceneState
         float z = 0f;
         foreach (SceneObject obj in selected)
         {
-            Vector3Data p = obj.Transform.Position;
+            Vector3Data p = ObjectTransform.FromXna(ObjectTransform.WorldTranslation(obj, _active.Scene.Objects));
             x += p.X;
             y += p.Y;
             z += p.Z;
@@ -229,10 +230,33 @@ public sealed class EditorSceneState
         }
 
         BeforeMutate();
+        HashSet<string> removeIds = new(StringComparer.Ordinal);
         foreach (SceneObject obj in removable)
         {
-            _active.Scene.Objects.Remove(obj);
+            removeIds.Add(obj.Id);
+            List<SceneObject> descendants = [];
+            SceneHierarchy.CollectDescendants(_active.Scene.Objects, obj.Id, descendants);
+            foreach (SceneObject child in descendants)
+            {
+                if (!SceneCameras.IsMain(child))
+                {
+                    removeIds.Add(child.Id);
+                }
+            }
         }
+
+        foreach (SceneObject obj in _active.Scene.Objects)
+        {
+            string? parentId = SceneHierarchy.Normalize(obj.Parent);
+            if (parentId is not null && removeIds.Contains(parentId) && !removeIds.Contains(obj.Id))
+            {
+                Matrix world = ObjectTransform.AuthoredWorldMatrix(obj, _active.Scene.Objects);
+                obj.Parent = null;
+                ObjectTransform.TryWriteLocalFromWorld(obj, _active.Scene.Objects, world);
+            }
+        }
+
+        _active.Scene.Objects.RemoveAll(obj => removeIds.Contains(obj.Id));
 
         _selectedIds.Clear();
         Touch();
@@ -331,8 +355,14 @@ public sealed class EditorSceneState
         BeforeMutate();
         foreach (SceneObject obj in selected)
         {
-            Vector3Data p = obj.Transform.Position;
-            obj.Transform.Position = new Vector3Data(p.X + dx, p.Y + dy, p.Z + dz);
+            if (!SceneHierarchy.IsSelectionRoot(obj, _active.Scene.Objects, _selectedIds))
+            {
+                continue;
+            }
+
+            Matrix world = ObjectTransform.AuthoredWorldMatrix(obj, _active.Scene.Objects);
+            world.Translation += new Vector3(dx, dy, dz);
+            ObjectTransform.TryWriteLocalPositionFromWorld(obj, _active.Scene.Objects, world);
         }
 
         Touch();
@@ -536,11 +566,229 @@ public sealed class EditorSceneState
     public bool TrySnapSelectedY(float offsetFromGround)
     {
         float y = _active.Scene.Settings.GroundY + offsetFromGround;
-        return ForEachSelected(obj =>
+        List<SceneObject> selected = SelectedObjects();
+        if (selected.Count == 0)
         {
-            Vector3Data p = obj.Transform.Position;
-            obj.Transform.Position = new Vector3Data(p.X, y, p.Z);
-        });
+            return false;
+        }
+
+        BeforeMutate();
+        foreach (SceneObject obj in selected)
+        {
+            if (!SceneHierarchy.IsSelectionRoot(obj, _active.Scene.Objects, _selectedIds))
+            {
+                continue;
+            }
+
+            Matrix world = ObjectTransform.AuthoredWorldMatrix(obj, _active.Scene.Objects);
+            Vector3 translation = world.Translation;
+            translation.Y = y;
+            world.Translation = translation;
+            ObjectTransform.TryWriteLocalPositionFromWorld(obj, _active.Scene.Objects, world);
+        }
+
+        Touch();
+        return true;
+    }
+
+    public bool TrySetSelectedParent(string? parentId)
+    {
+        List<SceneObject> selected = SelectedObjects();
+        if (selected.Count == 0)
+        {
+            return false;
+        }
+
+        string? next = SceneHierarchy.Normalize(parentId);
+        bool any = false;
+        foreach (SceneObject obj in selected)
+        {
+            if (CanAssignParent(obj, next))
+            {
+                any = true;
+                break;
+            }
+        }
+
+        if (!any)
+        {
+            return false;
+        }
+
+        BeforeMutate();
+        foreach (SceneObject obj in selected)
+        {
+            AssignParent(obj, next);
+        }
+
+        Touch();
+        return true;
+    }
+
+    public bool TrySetObjectParent(string id, string? parentId)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj is null || !CanAssignParent(obj, parentId))
+        {
+            return false;
+        }
+
+        BeforeMutate();
+        AssignParent(obj, parentId);
+        Touch();
+        return true;
+    }
+
+    public bool TryParentSelectionToPrimary()
+    {
+        List<SceneObject> selected = SelectedObjects();
+        if (selected.Count < 2)
+        {
+            return false;
+        }
+
+        string parentId = selected[^1].Id;
+        bool any = false;
+        for (int i = 0; i < selected.Count - 1; i++)
+        {
+            if (CanAssignParent(selected[i], parentId))
+            {
+                any = true;
+                break;
+            }
+        }
+
+        if (!any)
+        {
+            return false;
+        }
+
+        BeforeMutate();
+        for (int i = 0; i < selected.Count - 1; i++)
+        {
+            AssignParent(selected[i], parentId);
+        }
+
+        Touch();
+        return true;
+    }
+
+    public bool TryUnparentSelected()
+    {
+        List<SceneObject> selected = SelectedObjects();
+        bool any = false;
+        foreach (SceneObject obj in selected)
+        {
+            if (SceneHierarchy.Normalize(obj.Parent) is not null)
+            {
+                any = true;
+                break;
+            }
+        }
+
+        if (!any)
+        {
+            return false;
+        }
+
+        BeforeMutate();
+        foreach (SceneObject obj in selected)
+        {
+            AssignParent(obj, null);
+        }
+
+        Touch();
+        return true;
+    }
+
+    public bool TrySetObjectLocalPositionFromWorld(string id, Matrix world, string? coalesceKey = null)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj is null)
+        {
+            return false;
+        }
+
+        if (!ObjectTransform.TryLocalPositionFromWorld(obj, _active.Scene.Objects, world, out Vector3Data position))
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        obj.Transform.Position = position;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetObjectLocalFromWorld(
+        string id,
+        Matrix world,
+        string? coalesceKey = null,
+        Vector3Data? nearestRotation = null)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj is null)
+        {
+            return false;
+        }
+
+        if (!ObjectTransform.TryLocalFromWorld(
+                obj,
+                _active.Scene.Objects,
+                world,
+                out Vector3Data position,
+                out Vector3Data rotation,
+                out Vector3Data scale,
+                nearestRotation ?? obj.Transform.Rotation))
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        obj.Transform.Position = position;
+        obj.Transform.Rotation = rotation;
+        obj.Transform.Scale = scale;
+        Touch();
+        return true;
+    }
+
+    private bool CanAssignParent(SceneObject obj, string? parentId)
+    {
+        string? next = SceneHierarchy.Normalize(parentId);
+        string? current = SceneHierarchy.Normalize(obj.Parent);
+        if (string.Equals(current, next, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (next is null)
+        {
+            return true;
+        }
+
+        if (string.Equals(next, obj.Id, StringComparison.Ordinal) || FindById(next) is null)
+        {
+            return false;
+        }
+
+        return !SceneHierarchy.CreatesCycle(_active.Scene.Objects, obj.Id, next);
+    }
+
+    private void AssignParent(SceneObject obj, string? parentId)
+    {
+        string? next = SceneHierarchy.Normalize(parentId);
+        if (!CanAssignParent(obj, next))
+        {
+            return;
+        }
+
+        string? previous = SceneHierarchy.Normalize(obj.Parent);
+        Matrix world = ObjectTransform.AuthoredWorldMatrix(obj, _active.Scene.Objects);
+        obj.Parent = next;
+        if (!ObjectTransform.TryWriteLocalFromWorld(obj, _active.Scene.Objects, world))
+        {
+            obj.Parent = previous;
+        }
     }
 
     public int DuplicateSelected(float offsetX = 1f) => CloneSelection(SelectedObjects(), offsetX);
@@ -581,6 +829,7 @@ public sealed class EditorSceneState
 
         BeforeMutate();
         int index = _selectedIds.IndexOf(id);
+        SceneHierarchy.RewriteParentIds(_active.Scene.Objects, obj.Id, trimmed);
         obj.Id = trimmed;
         if (index >= 0)
         {
@@ -1400,26 +1649,55 @@ public sealed class EditorSceneState
         }
 
         BeforeMutate();
-        List<string> copies = [];
+        HashSet<string> sourceIds = new(StringComparer.Ordinal);
+        foreach (SceneObject obj in source)
+        {
+            sourceIds.Add(obj.Id);
+        }
+
+        Dictionary<string, string> oldToNew = new(StringComparer.Ordinal);
+        List<SceneObject> clones = [];
         foreach (SceneObject obj in source)
         {
             SceneObject clone = obj.Clone();
             clone.Id = NextId(clone.Kind);
-            Vector3Data p = clone.Transform.Position;
-            clone.Transform.Position = new Vector3Data(p.X + offsetX, p.Y, p.Z);
             if (clone.Camera is not null)
             {
                 clone.Camera.Main = false;
             }
 
+            oldToNew[obj.Id] = clone.Id;
+            clones.Add(clone);
+        }
+
+        for (int i = 0; i < source.Count; i++)
+        {
+            SceneObject original = source[i];
+            SceneObject clone = clones[i];
+            string? originalParent = SceneHierarchy.Normalize(original.Parent);
+            if (originalParent is not null && oldToNew.TryGetValue(originalParent, out string? remapped))
+            {
+                clone.Parent = remapped;
+            }
+
+            bool root = originalParent is null || !sourceIds.Contains(originalParent);
+            if (root)
+            {
+                Vector3Data p = clone.Transform.Position;
+                clone.Transform.Position = new Vector3Data(p.X + offsetX, p.Y, p.Z);
+            }
+
             _active.Scene.Objects.Add(clone);
-            copies.Add(clone.Id);
         }
 
         _selectedIds.Clear();
-        _selectedIds.AddRange(copies);
+        foreach (SceneObject clone in clones)
+        {
+            _selectedIds.Add(clone.Id);
+        }
+
         Touch();
-        return copies.Count;
+        return clones.Count;
     }
 
     public static bool TryValidateObjectId(string id, out string trimmed)

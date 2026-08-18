@@ -72,14 +72,14 @@ CI publishes both RIDs on matching runners and uploads the folders as artifacts 
 | Input | Action |
 |-------|--------|
 | File | Open, Save, Save All, Save As, New, New World, Export JSON, Attach MGCB, Detach MGCB, Build Content, Quit. Save on an untitled session picks a project folder. Unsaved Open/New/Quit (and closing the window) offers Save / Discard / Cancel |
-| Edit | Undo, Redo, Cut, Copy, Paste, Duplicate, Select All, Delete |
-| Object | Add Primitive (Cube / Sphere), Add Sprite, Add Camera, Add Light (Directional / Point / Spot), Import Mesh, Import Sprite. Drop a file onto the window to import |
+| Edit | Undo, Redo, Cut, Copy, Paste, Duplicate, Select All, Delete, Translate (`W`) / Rotate (`E`) / Scale (`R`) gizmos |
+| Object | Add Primitive (Cube / Sphere), Add Sprite, Add Camera, Add Light (Directional / Point / Spot), Parent, Unparent, Import Mesh, Import Sprite. Drop a file onto the window to import |
 | View | Free camera / Main Camera (`V`), extra cameras, capture view to the looked-through camera, ground Y, show/hide Inspector, Assets, Worlds, and Objects |
 | Settings | Grid size, orbit speed, render lights, load/clear asset manifest |
-| Inspector | Kind, asset, position, rotation, scale, layer, visible, billboard, filter, effect, maps, light colour/intensity/range/cone, tags. Floating by default; drag the title bar to dock. Close hides it; **View → Inspector** brings it back. Edits apply to every selected object |
+| Inspector | Kind, asset, parent, position, rotation, scale, layer, visible, billboard, filter, effect, maps, light colour/intensity/range/cone, tags. Floating by default; drag the title bar to dock. Close hides it; **View → Inspector** brings it back. Edits apply to every selected object |
 | Assets | Folders and files under `assetRoot` (contents only). Docked to the bottom by default. Right-click to add / rename / delete; F2 or double-click to rename in place; Delete key removes the selected file or folder (with confirm). Drag onto a folder to move. Drag a mesh/sprite onto the 3D view to place it; drag a `.mgfxo` / `.fx` onto the view to set Effect on the selection. Move and rename rewrite scene `asset` strings on every world. Import lands in the asset-root directory |
 | Worlds | World files in the open project. Docked to the left by default. **New World** drafts another world file. Right-click to rename (in place) or delete; F2 / Delete match Assets. Click a row to switch (`*` means unsaved). Close hides it; **View → Worlds** brings it back |
-| Objects | Objects in the current world, in list order. Docked under Worlds on first run. Click / Shift / Ctrl select; the eye toggles visibility; F2 or double-click renames the id. Close hides it; **View → Objects** brings it back |
+| Objects | Objects in the current world as a parent/child tree. Docked under Worlds on first run. Click / Shift / Ctrl select; drag onto a row to parent, onto **(scene)** to unparent; the eye toggles visibility; F2 or double-click renames the id. Close hides it; **View → Objects** brings it back |
 | Left click | Select the nearest object (Shift adds, Ctrl toggles), or start a box select on empty ground |
 | Left drag on empty ground | Box-select objects whose origin is inside the rectangle (Shift adds) |
 | Left drag on RGB handles | Translate (W), rotate (E), or scale (R) the selection |

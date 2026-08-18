@@ -41,7 +41,7 @@ internal static class SceneLighting
         for (int i = 0; i < objects.Count && used < limit; i++)
         {
             SceneObject obj = objects[i];
-            if (!IsPreviewCandidate(obj))
+            if (!IsPreviewCandidate(obj, objects))
             {
                 continue;
             }
@@ -92,7 +92,7 @@ internal static class SceneLighting
                 continue;
             }
 
-            if (!TryBind(slots[used], obj, objectPosition))
+            if (!TryBind(slots[used], obj, objectPosition, objects))
             {
                 ignored++;
                 continue;
@@ -149,7 +149,11 @@ internal static class SceneLighting
         effect.Parameters["Alpha"]?.SetValue(1f);
     }
 
-    private static bool TryBind(DirectionalLight slot, SceneObject obj, Vector3 objectPosition)
+    private static bool TryBind(
+        DirectionalLight slot,
+        SceneObject obj,
+        Vector3 objectPosition,
+        IReadOnlyList<SceneObject> objects)
     {
         if (!obj.Render.Visible)
         {
@@ -167,7 +171,7 @@ internal static class SceneLighting
         switch (data.Kind)
         {
             case SceneLightKind.Directional:
-                direction = ToXna(LightOrientation.DirectionFromRotation(obj.Transform.Rotation));
+                direction = ObjectTransform.WorldLightTravel(obj, objects);
                 break;
             case SceneLightKind.Point:
             case SceneLightKind.Spot:
@@ -176,7 +180,7 @@ internal static class SceneLighting
                     return false;
                 }
 
-                Vector3 origin = ToXna(obj.Transform.Position);
+                Vector3 origin = ObjectTransform.WorldTranslation(obj, objects);
                 if (!IsFinite(origin))
                 {
                     return false;
@@ -194,7 +198,7 @@ internal static class SceneLighting
                 atten *= atten;
                 if (data.Kind == SceneLightKind.Spot)
                 {
-                    Vector3 spotDir = ToXna(LightOrientation.DirectionFromRotation(obj.Transform.Rotation));
+                    Vector3 spotDir = ObjectTransform.WorldLightTravel(obj, objects);
                     if (!IsFinite(spotDir) || spotDir.LengthSquared() < 1e-8f)
                     {
                         return false;
@@ -225,7 +229,7 @@ internal static class SceneLighting
         return true;
     }
 
-    private static bool IsPreviewCandidate(SceneObject obj)
+    private static bool IsPreviewCandidate(SceneObject obj, IReadOnlyList<SceneObject> objects)
     {
         if (!SceneLights.IsLight(obj) || !obj.Render.Visible)
         {
@@ -242,7 +246,7 @@ internal static class SceneLighting
         switch (data.Kind)
         {
             case SceneLightKind.Directional:
-                return IsFinite(ToXna(LightOrientation.DirectionFromRotation(obj.Transform.Rotation)));
+                return IsFinite(ObjectTransform.WorldLightTravel(obj, objects));
             case SceneLightKind.Point:
             case SceneLightKind.Spot:
                 if (!float.IsFinite(data.Range) || data.Range <= 0f)
@@ -250,7 +254,7 @@ internal static class SceneLighting
                     return false;
                 }
 
-                Vector3 origin = ToXna(obj.Transform.Position);
+                Vector3 origin = ObjectTransform.WorldTranslation(obj, objects);
                 if (!IsFinite(origin))
                 {
                     return false;
@@ -258,7 +262,7 @@ internal static class SceneLighting
 
                 if (data.Kind == SceneLightKind.Spot)
                 {
-                    Vector3 spotDir = ToXna(LightOrientation.DirectionFromRotation(obj.Transform.Rotation));
+                    Vector3 spotDir = ObjectTransform.WorldLightTravel(obj, objects);
                     return IsFinite(spotDir) && spotDir.LengthSquared() >= 1e-8f;
                 }
 

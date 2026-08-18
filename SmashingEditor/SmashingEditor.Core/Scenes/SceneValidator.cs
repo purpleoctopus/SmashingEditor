@@ -79,6 +79,24 @@ public static class SceneValidator
                 }
             }
 
+            string? parentId = SceneHierarchy.Normalize(sceneObject.Parent);
+            if (parentId is not null)
+            {
+                if (string.Equals(parentId, sceneObject.Id, StringComparison.Ordinal))
+                {
+                    errors.Add($"Object {label}: parent cannot be itself.");
+                }
+                else if (!seenIds.Contains(parentId)
+                         && !scene.Objects.Exists(other => string.Equals(other.Id, parentId, StringComparison.Ordinal)))
+                {
+                    errors.Add($"Object {label}: parent '{parentId}' does not exist.");
+                }
+                else if (SceneHierarchy.CreatesCycle(scene.Objects, sceneObject.Id, parentId))
+                {
+                    errors.Add($"Object {label}: parent '{parentId}' would create a cycle.");
+                }
+            }
+
             if (sceneObject.Render.Maps is { Count: > 0 } maps)
             {
                 for (int m = 0; m < maps.Count; m++)

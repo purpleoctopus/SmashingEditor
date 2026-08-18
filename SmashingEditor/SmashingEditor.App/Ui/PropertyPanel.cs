@@ -122,6 +122,42 @@ internal static class PropertyPanel
             }
         }
 
+        string parent = selected.Parent ?? string.Empty;
+        string parentPreview = string.IsNullOrEmpty(parent) ? "(none)" : parent;
+        if (ImGui.BeginCombo("Parent", parentPreview))
+        {
+            if (ImGui.Selectable("(none)", string.IsNullOrEmpty(parent)))
+            {
+                scene.TrySetSelectedParent(null);
+            }
+
+            foreach (SceneObject obj in scene.Objects)
+            {
+                if (string.Equals(obj.Id, selected.Id, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                bool isSelected = string.Equals(parent, obj.Id, StringComparison.Ordinal);
+                if (ImGui.Selectable(obj.Id, isSelected))
+                {
+                    scene.TrySetSelectedParent(obj.Id);
+                }
+
+                if (isSelected)
+                {
+                    ImGui.SetItemDefaultFocus();
+                }
+            }
+
+            ImGui.EndCombo();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Local transform follows this object. Empty is world.");
+        }
+
         Vector3 position = ToNumerics(selected.Transform.Position);
         if (ImGui.DragFloat3("Position", ref position, 0.05f))
         {
@@ -132,6 +168,8 @@ internal static class PropertyPanel
         {
             scene.Undo.EndCoalesce();
         }
+
+        LocalTransformTooltip(selected);
 
         if (selected.Kind == SceneObjectKind.Camera)
         {
@@ -150,6 +188,8 @@ internal static class PropertyPanel
                 scene.Undo.EndCoalesce();
             }
 
+            LocalTransformTooltip(selected);
+
             Vector3 scale = ToNumerics(selected.Transform.Scale);
             if (ImGui.DragFloat3("Scale", ref scale, 0.01f))
             {
@@ -160,6 +200,8 @@ internal static class PropertyPanel
             {
                 scene.Undo.EndCoalesce();
             }
+
+            LocalTransformTooltip(selected);
 
             int layer = selected.Render.Layer;
             if (ImGui.InputInt("Layer", ref layer))
@@ -378,6 +420,14 @@ internal static class PropertyPanel
             {
                 scene.Undo.EndCoalesce();
             }
+        }
+    }
+
+    private static void LocalTransformTooltip(SceneObject selected)
+    {
+        if (selected.Parent is not null && ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Local to parent.");
         }
     }
 

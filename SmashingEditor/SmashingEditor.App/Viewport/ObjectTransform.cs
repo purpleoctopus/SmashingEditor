@@ -38,24 +38,275 @@ public static class ObjectTransform
         return scale;
     }
 
-    public static Matrix WorldMatrix(SceneObject obj, Vector3 cameraPosition, Vector3? visualScale = null)
-    {
-        Vector3 position = ToXna(obj.Transform.Position);
-        Vector3 scale = visualScale ?? ToXna(obj.Transform.Scale);
+    public static Matrix LocalMatrix(SceneObject obj) =>
+        LocalMatrix(obj.Transform.Position, obj.Transform.Rotation, obj.Transform.Scale);
 
-        if (obj.Kind == SceneObjectKind.Sprite && obj.Render.Billboard)
+    public static Matrix LocalMatrix(Vector3Data position, Vector3Data rotation, Vector3Data scale)
+    {
+        Vector3 rot = ToXna(rotation);
+        return Matrix.CreateScale(ToXna(scale))
+               * Matrix.CreateFromYawPitchRoll(
+                   MathHelper.ToRadians(rot.Y),
+                   MathHelper.ToRadians(rot.X),
+                   MathHelper.ToRadians(rot.Z))
+               * Matrix.CreateTranslation(ToXna(position));
+    }
+
+    public static Matrix ParentWorldMatrix(SceneObject obj, IReadOnlyList<SceneObject>? objects)
+    {
+        string? parentId = SceneHierarchy.Normalize(obj.Parent);
+        if (parentId is null || objects is null)
         {
-            return BillboardWorld(position, scale, cameraPosition, ToXna(obj.Transform.Rotation));
+            return Matrix.Identity;
         }
 
-        Vector3 rotation = ToXna(obj.Transform.Rotation);
-        return Matrix.CreateScale(scale)
-               * Matrix.CreateFromYawPitchRoll(
-                   MathHelper.ToRadians(rotation.Y),
-                   MathHelper.ToRadians(rotation.X),
-                   MathHelper.ToRadians(rotation.Z))
-               * Matrix.CreateTranslation(position);
+        if (SceneHierarchy.CreatesCycle(objects, obj.Id, parentId))
+        {
+            return Matrix.Identity;
+        }
+
+        SceneObject? parent = SceneHierarchy.Find(objects, parentId);
+        return parent is null ? Matrix.Identity : AuthoredWorldMatrix(parent, objects);
     }
+
+    /// <summary>
+    /// Parent chain times local TRS, without billboard or sprite pixel scale. Gizmos and
+    /// reparenting use this so authored values round-trip.
+    /// </summary>
+    public static Matrix AuthoredWorldMatrix(SceneObject obj, IReadOnlyList<SceneObject>? objects) =>
+        LocalMatrix(obj) * ParentWorldMatrix(obj, objects);
+
+    public static Vector3 WorldTranslation(SceneObject obj, IReadOnlyList<SceneObject>? objects) =>
+        AuthoredWorldMatrix(obj, objects).Translation;
+
+    public static CameraSettings WorldCameraSettings(SceneObject obj, IReadOnlyList<SceneObject>? objects)
+    {
+        CameraSettings settings = SceneCameras.ToSettings(obj);
+        settings.Position = FromXna(WorldTranslation(obj, objects));
+        return settings;
+    }
+
+    public static Vector3 WorldLightTravel(SceneObject obj, IReadOnlyList<SceneObject>? objects)
+    {
+        Vector3 travel = Vector3.TransformNormal(Vector3.Down, AuthoredWorldMatrix(obj, objects));
+        if (travel.LengthSquared() < 1e-12f)
+        {
+            return Vector3.Down;
+        }
+
+        travel.Normalize();
+        return travel;
+    }
+
+    public static Matrix WorldMatrix(SceneObject obj, Vector3 cameraPosition, Vector3? visualScale = null) =>
+        WorldMatrix(obj, cameraPosition, visualScale, null);
+
+    public static Matrix WorldMatrix(
+        SceneObject obj,
+        Vector3 cameraPosition,
+        Vector3? visualScale,
+        IReadOnlyList<SceneObject>? objects)
+    {
+        Vector3 scale = visualScale ?? ToXna(obj.Transform.Scale);
+        Matrix local = LocalMatrix(obj.Transform.Position, obj.Transform.Rotation, FromXna(scale));
+        Matrix world = local * ParentWorldMatrix(obj, objects);
+        if (obj.Kind == SceneObjectKind.Sprite && obj.Render.Billboard)
+        {
+            if (!world.Decompose(out Vector3 lossyScale, out _, out Vector3 position))
+            {
+                position = world.Translation;
+                lossyScale = scale;
+            }
+
+            return BillboardWorld(position, lossyScale, cameraPosition, ToXna(obj.Transform.Rotation));
+        }
+
+        return world;
+    }
+
+    public static bool TryLocalFromWorld(
+        SceneObject obj,
+        IReadOnlyList<SceneObject>? objects,
+        Matrix world,
+        out Vector3Data position,
+        out Vector3Data rotation,
+        out Vector3Data scale,
+        Vector3Data? nearestRotation = null)
+    {
+        position = Vector3Data.Zero;
+        rotation = Vector3Data.Zero;
+        scale = Vector3Data.One;
+        Matrix parent = ParentWorldMatrix(obj, objects);
+        if (!TryInvert(parent, out Matrix inverseParent))
+        {
+            return false;
+        }
+
+        Matrix local = world * inverseParent;
+        Vector3 translation = local.Translation;
+        if (!local.Decompose(out Vector3 localScale, out Quaternion quaternion, out _))
+        {
+            return false;
+        }
+
+        if (MathF.Abs(localScale.X) < 1e-5f || MathF.Abs(localScale.Y) < 1e-5f || MathF.Abs(localScale.Z) < 1e-5f)
+        {
+            return false;
+        }
+
+        if (!IsFinite(translation) || !IsFinite(localScale))
+        {
+            return false;
+        }
+
+        position = FromXna(translation);
+        Vector3 euler = ToEulerDegrees(quaternion);
+        if (nearestRotation is Vector3Data nearest)
+        {
+            euler = ClosestEulerDegrees(euler, ToXna(nearest));
+        }
+
+        rotation = FromXna(euler);
+        scale = FromXna(localScale);
+        return true;
+    }
+
+    public static bool TryWriteLocalFromWorld(
+        SceneObject obj,
+        IReadOnlyList<SceneObject>? objects,
+        Matrix world)
+    {
+        if (!TryLocalFromWorld(obj, objects, world, out Vector3Data position, out Vector3Data rotation, out Vector3Data scale))
+        {
+            return false;
+        }
+
+        obj.Transform.Position = position;
+        obj.Transform.Rotation = rotation;
+        obj.Transform.Scale = scale;
+        return true;
+    }
+
+    public static bool TryLocalPositionFromWorld(
+        SceneObject obj,
+        IReadOnlyList<SceneObject>? objects,
+        Matrix world,
+        out Vector3Data position)
+    {
+        position = Vector3Data.Zero;
+        Matrix parent = ParentWorldMatrix(obj, objects);
+        if (!TryInvert(parent, out Matrix inverseParent))
+        {
+            return false;
+        }
+
+        Vector3 translation = (world * inverseParent).Translation;
+        if (!IsFinite(translation))
+        {
+            return false;
+        }
+
+        position = FromXna(translation);
+        return true;
+    }
+
+    public static bool TryWriteLocalPositionFromWorld(
+        SceneObject obj,
+        IReadOnlyList<SceneObject>? objects,
+        Matrix world)
+    {
+        if (!TryLocalPositionFromWorld(obj, objects, world, out Vector3Data position))
+        {
+            return false;
+        }
+
+        obj.Transform.Position = position;
+        return true;
+    }
+
+    /// <summary>
+    /// Inverse of <see cref="Matrix.CreateFromYawPitchRoll"/> (degrees: pitch X, yaw Y, roll Z).
+    /// </summary>
+    public static Vector3 ToEulerDegrees(Quaternion quaternion) =>
+        ToEulerDegrees(Matrix.CreateFromQuaternion(quaternion));
+
+    public static Vector3 ToEulerDegrees(Matrix m)
+    {
+        float pitch = MathF.Asin(MathHelper.Clamp(m.M23, -1f, 1f));
+        float yaw;
+        float roll;
+        if (MathF.Abs(MathF.Cos(pitch)) > 1e-4f)
+        {
+            yaw = MathF.Atan2(-m.M13, m.M33);
+            roll = MathF.Atan2(-m.M21, m.M22);
+        }
+        else
+        {
+            roll = 0f;
+            yaw = m.M23 < 0f
+                ? MathF.Atan2(-m.M12, m.M11)
+                : MathF.Atan2(m.M12, m.M11);
+        }
+
+        return new Vector3(
+            MathHelper.ToDegrees(pitch),
+            MathHelper.ToDegrees(yaw),
+            MathHelper.ToDegrees(roll));
+    }
+
+    public static Vector3 ClosestEulerDegrees(Vector3 euler, Vector3 previous)
+    {
+        Vector3 matched = MatchTurns(euler, previous);
+        Vector3 alternate = MatchTurns(
+            new Vector3(180f - euler.X, euler.Y + 180f, euler.Z + 180f),
+            previous);
+        return DistanceSquared(matched, previous) <= DistanceSquared(alternate, previous)
+            ? matched
+            : alternate;
+    }
+
+    private static Vector3 MatchTurns(Vector3 euler, Vector3 previous) =>
+        new(
+            previous.X + DeltaDegrees(euler.X - previous.X),
+            previous.Y + DeltaDegrees(euler.Y - previous.Y),
+            previous.Z + DeltaDegrees(euler.Z - previous.Z));
+
+    private static float DeltaDegrees(float degrees)
+    {
+        degrees %= 360f;
+        if (degrees > 180f)
+        {
+            degrees -= 360f;
+        }
+
+        if (degrees <= -180f)
+        {
+            degrees += 360f;
+        }
+
+        return degrees;
+    }
+
+    private static float DistanceSquared(Vector3 a, Vector3 b)
+    {
+        float dx = a.X - b.X;
+        float dy = a.Y - b.Y;
+        float dz = a.Z - b.Z;
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    private static bool TryInvert(Matrix matrix, out Matrix inverse)
+    {
+        inverse = Matrix.Invert(matrix);
+        return float.IsFinite(inverse.M11)
+               && float.IsFinite(inverse.M22)
+               && float.IsFinite(inverse.M33)
+               && float.IsFinite(inverse.M44)
+               && MathF.Abs(inverse.M11) < 1e8f;
+    }
+
+    private static bool IsFinite(Vector3 value) =>
+        float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
 
     /// <summary>
     /// Y-axis billboard: the quad stays vertical and yaws so its front (local −Z) faces the
@@ -125,10 +376,11 @@ public static class ObjectTransform
         SceneObject obj,
         Vector3 cameraPosition,
         Vector3? visualScale = null,
-        BoundingBox? localBounds = null)
+        BoundingBox? localBounds = null,
+        IReadOnlyList<SceneObject>? objects = null)
     {
         Vector3[] corners = (localBounds ?? LocalBounds(obj.Kind)).GetCorners();
-        Matrix world = WorldMatrix(obj, cameraPosition, visualScale);
+        Matrix world = WorldMatrix(obj, cameraPosition, visualScale, objects);
         for (int i = 0; i < corners.Length; i++)
         {
             corners[i] = Vector3.Transform(corners[i], world);
@@ -141,10 +393,11 @@ public static class ObjectTransform
         SceneObject obj,
         Vector3 cameraPosition,
         Vector3? visualScale = null,
-        BoundingBox? localBounds = null)
+        BoundingBox? localBounds = null,
+        IReadOnlyList<SceneObject>? objects = null)
     {
         Vector3[] corners = (localBounds ?? LocalBounds(obj.Kind)).GetCorners();
-        Matrix world = WorldMatrix(obj, cameraPosition, visualScale);
+        Matrix world = WorldMatrix(obj, cameraPosition, visualScale, objects);
         for (int i = 0; i < corners.Length; i++)
         {
             corners[i] = Vector3.Transform(corners[i], world);

@@ -130,6 +130,8 @@ static int SelfTest()
         ]
     };
 
+    original.Objects[2].Parent = "crate_01";
+
     string json = SceneSerializer.ToJson(original);
 
     // The kind enum must serialize as lower-case strings, per specs/smashing-editor/data-model.md.
@@ -196,6 +198,9 @@ static int SelfTest()
 
     SceneObject sphere = reloaded.Objects[2];
     Expect(sphere.Shape == MeshShape.Sphere, "sphere shape preserved", failures);
+    Expect(sphere.Parent == "crate_01", "parent id preserved", failures);
+    Expect(json.Contains("\"parent\": \"crate_01\"", StringComparison.Ordinal), "parent serialized", failures);
+    Expect(!json.Contains("\"parent\": \"main\"", StringComparison.Ordinal), "omitted parent stays omitted", failures);
 
     SceneObject mainCam = reloaded.Objects[3];
     Expect(mainCam.Kind == SceneObjectKind.Camera, "camera kind preserved", failures);
@@ -240,6 +245,26 @@ static int SelfTest()
     SceneData missingId = SceneData.CreateEmpty("bad");
     missingId.Objects.Add(new SceneObject { Kind = SceneObjectKind.Mesh });
     Expect(SceneValidator.Validate(missingId).Count == 1, "empty id reported by validator", failures);
+
+    SceneData cycle = SceneData.CreateEmpty("cycle");
+    SceneObject loopA = SceneObject.CreateMesh("a", Vector3Data.Zero);
+    SceneObject loopB = SceneObject.CreateMesh("b", Vector3Data.Zero);
+    loopA.Parent = "b";
+    loopB.Parent = "a";
+    cycle.Objects.Add(loopA);
+    cycle.Objects.Add(loopB);
+    IReadOnlyList<string> cycleErrors = SceneValidator.Validate(cycle);
+    bool cycleReported = false;
+    for (int i = 0; i < cycleErrors.Count; i++)
+    {
+        if (cycleErrors[i].Contains("cycle", StringComparison.Ordinal))
+        {
+            cycleReported = true;
+            break;
+        }
+    }
+
+    Expect(cycleReported, "parent cycle reported by validator", failures);
 
     if (failures.Count > 0)
     {

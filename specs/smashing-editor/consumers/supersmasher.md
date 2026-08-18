@@ -54,6 +54,7 @@ The client shares the platform baseline: **`net10.0` + Native AOT**, per [aot-co
 - [ ] Client iterates the world's `Objects` array at startup — no deserialization.
 - [ ] Selecting which world to load is a compile-time choice or an explicit `switch`, not reflection.
 - [ ] Removing a world file or renaming a property breaks the **build**, not the run.
+- [ ] When `Parent` is set, the client composes that object's local transform with its ancestors the same way the editor does (`localTRS * parentWorld`), at any depth. Unparented objects keep today's world-space transform.
 
 ---
 

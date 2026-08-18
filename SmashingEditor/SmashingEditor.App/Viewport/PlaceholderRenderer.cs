@@ -38,6 +38,7 @@ internal sealed class PlaceholderRenderer : IDisposable
     private readonly List<SceneObject> _sprites = [];
     private readonly SceneObject[] _previewLights = new SceneObject[SceneLighting.MaxSlots];
     private readonly ShadowCamera[] _shadowCameras = new ShadowCamera[SceneLighting.MaxSlots];
+    private IReadOnlyList<SceneObject> _drawObjects = [];
 
     public PlaceholderRenderer(GraphicsDevice graphicsDevice, Effect? lighting = null)
     {
@@ -98,6 +99,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         _lineEffect.View = view;
         _lineEffect.Projection = projection;
         _lineEffect.World = Matrix.Identity;
+        _drawObjects = objects;
 
         if (renderLights && _shadows.Available)
         {
@@ -150,7 +152,12 @@ internal sealed class PlaceholderRenderer : IDisposable
         }
 
         Vector3Data camera = ObjectTransform.FromXna(cameraPosition);
-        _sprites.Sort((left, right) => SpriteDrawOrder.Compare(left, right, camera));
+        _sprites.Sort((left, right) => SpriteDrawOrder.Compare(
+            left,
+            right,
+            camera,
+            ObjectTransform.FromXna(ObjectTransform.WorldTranslation(left, _drawObjects)),
+            ObjectTransform.FromXna(ObjectTransform.WorldTranslation(right, _drawObjects))));
         graphicsDevice.RasterizerState = RasterizerState.CullNone;
         graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
         graphicsDevice.BlendState = BlendState.AlphaBlend;
@@ -205,7 +212,7 @@ internal sealed class PlaceholderRenderer : IDisposable
             int used = 0;
             for (int i = 0; i < collected; i++)
             {
-                if (ShadowProjection.TryFromLight(_previewLights[i], scene, out ShadowCamera camera))
+                if (ShadowProjection.TryFromLight(_previewLights[i], scene, out ShadowCamera camera, objects))
                 {
                     _shadowCameras[used] = camera;
                     used++;
@@ -312,7 +319,7 @@ internal sealed class PlaceholderRenderer : IDisposable
                 obj,
                 slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
                 pixelsPerUnit);
-            world = ObjectTransform.WorldMatrix(obj, cameraPosition, scale);
+            world = ObjectTransform.WorldMatrix(obj, cameraPosition, scale, _drawObjects);
             vertices = _quadVertices;
             indices = _quadIndices;
             primitives = 2;
@@ -323,7 +330,8 @@ internal sealed class PlaceholderRenderer : IDisposable
         world = ObjectTransform.WorldMatrix(
             obj,
             cameraPosition,
-            ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale));
+            ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale),
+            _drawObjects);
         vertices = mesh?.Vertices ?? (obj.Shape == MeshShape.Sphere ? _sphereVertices : _cubeVertices);
         indices = mesh?.Indices ?? (obj.Shape == MeshShape.Sphere ? _sphereIndices : _cubeIndices);
         primitives = mesh?.PrimitiveCount ?? (obj.Shape == MeshShape.Sphere ? _spherePrimitives : 12);
@@ -348,7 +356,8 @@ internal sealed class PlaceholderRenderer : IDisposable
         Matrix world = ObjectTransform.WorldMatrix(
             obj,
             cameraPosition,
-            ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale));
+            ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale),
+            _drawObjects);
         GpuMesh? mesh = slot.Status == PreviewStatus.Ready ? slot.Mesh : null;
         Vector3 diffuse = mesh is not null ? Vector3.One : PlaceholderTint(slot, MeshColor).ToVector3();
         Texture2D? texture = mesh?.Diffuse;
@@ -418,7 +427,7 @@ internal sealed class PlaceholderRenderer : IDisposable
             obj,
             slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
             pixelsPerUnit);
-        Matrix world = ObjectTransform.WorldMatrix(obj, cameraPosition, scale);
+        Matrix world = ObjectTransform.WorldMatrix(obj, cameraPosition, scale, _drawObjects);
         _litEffect.World = world;
         _litEffect.LightingEnabled = false;
 
@@ -470,7 +479,7 @@ internal sealed class PlaceholderRenderer : IDisposable
             slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
             pixelsPerUnit,
             slot.PipelineScale);
-        Vector3[] corners = ObjectTransform.WorldCorners(selected, cameraPosition, scale, slot.LocalBounds);
+        Vector3[] corners = ObjectTransform.WorldCorners(selected, cameraPosition, scale, slot.LocalBounds, _drawObjects);
         for (int i = 0; i < BoxEdges.Length; i++)
         {
             _selectionLines[i] = new VertexPositionColor(corners[BoxEdges[i]], SelectionColor);
@@ -664,7 +673,7 @@ internal sealed class PlaceholderRenderer : IDisposable
                 MathHelper.Clamp(data.Color.X * data.Intensity, 0f, 1f),
                 MathHelper.Clamp(data.Color.Y * data.Intensity, 0f, 1f),
                 MathHelper.Clamp(data.Color.Z * data.Intensity, 0f, 1f));
-            Vector3 origin = new(obj.Transform.Position.X, obj.Transform.Position.Y, obj.Transform.Position.Z);
+            Vector3 origin = ObjectTransform.WorldTranslation(obj, objects);
             const float s = 0.25f;
             lines.Add(new VertexPositionColor(origin + new Vector3(-s, 0f, 0f), color));
             lines.Add(new VertexPositionColor(origin + new Vector3(s, 0f, 0f), color));
@@ -674,8 +683,7 @@ internal sealed class PlaceholderRenderer : IDisposable
             lines.Add(new VertexPositionColor(origin + new Vector3(0f, 0f, s), color));
             if (data.Kind != SceneLightKind.Point)
             {
-                Vector3Data travel = LightOrientation.DirectionFromRotation(obj.Transform.Rotation);
-                Vector3 dir = new(travel.X, travel.Y, travel.Z);
+                Vector3 dir = ObjectTransform.WorldLightTravel(obj, objects);
                 if (dir.LengthSquared() > 1e-6f)
                 {
                     dir.Normalize();
@@ -712,7 +720,7 @@ internal sealed class PlaceholderRenderer : IDisposable
             }
 
             Color color = SceneCameras.IsMain(obj) ? new Color(250, 220, 80) : new Color(80, 200, 230);
-            Vector3 eye = ObjectTransform.ToXna(obj.Transform.Position);
+            Vector3 eye = ObjectTransform.WorldTranslation(obj, objects);
             Vector3 target = ObjectTransform.ToXna(obj.Camera?.Target ?? default);
             Vector3 look = target - eye;
             if (look.LengthSquared() < 1e-8f)
