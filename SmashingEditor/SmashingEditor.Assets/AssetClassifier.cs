@@ -11,7 +11,7 @@ public static class AssetClassifier
         }
 
         IReadOnlyList<string> sprites = profile?.ResolvedSpriteExtensions ?? [".png", ".jpg", ".jpeg"];
-        IReadOnlyList<string> models = profile?.ResolvedModelExtensions ?? [".gltf", ".glb"];
+        IReadOnlyList<string> models = profile?.ResolvedModelExtensions ?? ProjectProfile.DefaultModelExtensions;
         if (ContainsExtension(sprites, ext))
         {
             return AssetKind.Sprite;

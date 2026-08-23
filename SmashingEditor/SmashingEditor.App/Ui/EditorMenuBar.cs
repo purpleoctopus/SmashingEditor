@@ -1233,7 +1233,7 @@ internal sealed class EditorMenuBar
         PathPromptKind.Export => "Export .scene.json path",
         PathPromptKind.Manifest => "Manifest .json path",
         PathPromptKind.AttachMgcb => "Content.mgcb path",
-        PathPromptKind.ImportMesh => "Mesh file (.gltf / .glb)",
+        PathPromptKind.ImportMesh => "Mesh file (.gltf / .glb / .obj)",
         PathPromptKind.ImportSprite => "Sprite file (.png / .jpg)",
         _ => "Path"
     };

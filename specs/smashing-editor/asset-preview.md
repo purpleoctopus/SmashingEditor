@@ -39,7 +39,7 @@ Built `.xnb` preview (E8-US6 / E8-T14) is **not implemented**. Source assets are
 
 MonoGame has no runtime model importer, so the editor needs a loader it owns.
 
-**Decided: glTF 2.0 / GLB is the authored format.** It is self-contained, widely exported, and its JSON-plus-binary structure is something we can parse ourselves if a library proves unsuitable. FBX is rejected as a source format: the pipeline reads it through native Assimp, which is a poor AOT dependency, so an FBX project could only ever preview through built content.
+**Decided: glTF 2.0 / GLB is the primary authored format.** It is self-contained and widely exported. The editor also previews **Wavefront OBJ** (MagicaVoxel's mesh export): triangles and n-gons, `mtllib` / `map_Kd`, and MagicaVoxel `v x y z r g b` vertex colours baked to a palette when no PNG is present. FBX is rejected as a source format: the pipeline reads it through native Assimp, which is a poor AOT dependency, so an FBX project could only ever preview through built content.
 
 What remains open is the **loader**, not the format (E8-T05):
 
@@ -47,7 +47,7 @@ What remains open is the **loader**, not the format (E8-T05):
 |---|---|
 | Managed glTF library (e.g. SharpGLTF) | **Rejected** — AOT extras/UnknownNode. [Spike](./spikes/gltf-loader.md) |
 | Hand-written minimal GLB / glTF reader | **Adopted.** JSON via source-generated context; vertex data from the binary chunk or external `.bin`. Positions, indices, normals, UVs, and a diffuse texture only. |
-| OBJ | Optional extra later; not needed once glTF works. |
+| Hand-written OBJ reader | **Adopted** (`ObjModelLoader`). Same mesh caps as glTF. MTL textures stay under the OBJ's folder. |
 
 MGCB 3.8.5.1 **can** build `.glb` with `OpenAssetImporter` / `ModelProcessor` (verified on linux-x64). No conversion step.
 
@@ -67,7 +67,7 @@ Preview needs to know where assets live. That is editor-side configuration, so i
 {
   "assetRoot": "assets",
   "spriteExtensions": [".png", ".jpg", ".jpeg"],
-  "modelExtensions": [".gltf", ".glb"],
+  "modelExtensions": [".gltf", ".glb", ".obj"],
   "pixelsPerUnit": 100
 }
 ```

@@ -14,6 +14,8 @@ public sealed class ProjectProfile
 
     public const float DefaultPixelsPerUnit = 100f;
 
+    public static readonly string[] DefaultModelExtensions = [".gltf", ".glb", ".obj"];
+
     public string? AssetRoot { get; set; }
 
     public string? ContentProject { get; set; }
@@ -45,7 +47,7 @@ public sealed class ProjectProfile
         HasExtensions(SpriteExtensions) ? SpriteExtensions! : [".png", ".jpg", ".jpeg"];
 
     public IReadOnlyList<string> ResolvedModelExtensions =>
-        HasExtensions(ModelExtensions) ? ModelExtensions! : [".gltf", ".glb"];
+        HasExtensions(ModelExtensions) ? ModelExtensions! : DefaultModelExtensions;
 
     public IReadOnlyList<string> ResolvedEffectExtensions =>
         HasExtensions(EffectExtensions) ? EffectExtensions! : [".mgfxo", ".fx"];

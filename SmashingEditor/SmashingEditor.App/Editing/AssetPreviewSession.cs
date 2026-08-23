@@ -243,7 +243,7 @@ internal sealed class AssetPreviewSession : IDisposable
                 return;
             }
 
-            _ready.Enqueue(new CpuResult(key, null, GltfModelLoader.Load(path), null));
+            _ready.Enqueue(new CpuResult(key, null, ModelLoader.Load(path), null));
         }
         catch (Exception exception)
         {

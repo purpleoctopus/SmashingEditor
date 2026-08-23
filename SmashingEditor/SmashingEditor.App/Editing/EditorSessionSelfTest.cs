@@ -660,6 +660,7 @@ internal static class EditorSessionSelfTest
 
         AssetKind? unknown = AssetClassifier.Classify("notes.txt", null);
         check(unknown is null, "unknown extension is not a placeable asset");
+        check(AssetClassifier.Classify("prop.obj", null) == AssetKind.Model, "obj classifies as a mesh");
     }
 
     private static void TestEulerRoundTrip(Action<bool, string> check)

@@ -10,7 +10,7 @@
 |--------|---------|
 | SharpGLTF | **Rejected.** The library still fights Native AOT (`UnknownNode` / JSON extras, trimmer noise — [SharpGLTF#287](https://github.com/vpenades/SharpGLTF/issues/287), [#209](https://github.com/vpenades/SharpGLTF/issues/209)). `SmashingEditor.Assets` keeps `IsAotCompatible` and warnings-as-errors. Preview only needs positions, indices, normals, UVs, and one base-color image — not materials, animation, or skins. |
 | Hand-written GLB / glTF reader | **Adopted.** `GltfModelLoader` parses the JSON chunk through `AssetJsonContext` and reads accessors as spans. Caps: 250k vertices, 750k indices. Non-triangle primitives and unsupported accessor types are refused. |
-| OBJ | Not needed. |
+| OBJ | Hand-written `ObjModelLoader`. MagicaVoxel vertex colours and `map_Kd`. |
 
 Measured on linux-x64, .NET 10, 2026-08-16:
 

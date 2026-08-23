@@ -24,6 +24,7 @@ public static class AssetSelfTest
             TestAttachMgcb(tempDir, Check);
             TestResolver(tempDir, Check);
             TestGltf(tempDir, Check);
+            TestObj(tempDir, Check);
             TestTraversal(tempDir, Check);
             TestBrowser(tempDir, Check);
             TestImport(tempDir, Check);
@@ -43,7 +44,7 @@ public static class AssetSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: profile, scaffold, resolver, glTF cube, root escape, import staging, Content.mgcb, asset browser.");
+            Console.WriteLine("PASS: profile, scaffold, resolver, glTF cube, OBJ cube, root escape, import staging, Content.mgcb, asset browser.");
             return 0;
         }
 
@@ -198,6 +199,47 @@ public static class AssetSelfTest
         }
     }
 
+    private static void TestObj(string tempDir, Action<bool, string> check)
+    {
+        check(AssetClassifier.Classify("prop.obj", null) == AssetKind.Model, "default classifier accepts obj");
+
+        string cubeDir = Path.Combine(tempDir, "obj-cube");
+        ObjSampleWriter.WriteCube(cubeDir, "crate");
+        CpuMesh cube = ObjModelLoader.Load(Path.Combine(cubeDir, "crate.obj"));
+        check(cube.Vertices.Length == 24 && cube.Indices.Length == 36, $"OBJ cube verts {cube.Vertices.Length} idx {cube.Indices.Length}");
+        check(cube.LocalBounds.Min.Y >= -0.001f && cube.LocalBounds.Max.Y <= 1.001f, "OBJ cube sits on y=0");
+        check(cube.DiffuseImageBytes is { Length: > 0 }, "OBJ loads map_Kd png");
+
+        string magicaDir = Path.Combine(tempDir, "obj-magica");
+        ObjSampleWriter.WriteMagicaQuad(magicaDir);
+        CpuMesh magica = ObjModelLoader.Load(Path.Combine(magicaDir, "voxel.obj"));
+        check(magica.Vertices.Length == 4 && magica.Indices.Length == 6, $"MagicaVoxel quad triangulates ({magica.Vertices.Length} verts, {magica.Indices.Length} idx)");
+        check(magica.DiffuseImageBytes is { Length: > 0 }, "MagicaVoxel vertex colours bake a palette");
+
+        string relative = Path.Combine(tempDir, "obj-rel.obj");
+        File.WriteAllText(
+            relative,
+            """
+            v 0 0 0
+            v 1 0 0
+            v 0 1 0
+            f -3 -2 -1
+            """);
+        CpuMesh rel = ObjModelLoader.Load(relative);
+        check(rel.Vertices.Length == 3 && rel.Indices.Length == 3, "OBJ negative indices resolve");
+
+        try
+        {
+            File.WriteAllText(Path.Combine(tempDir, "empty.obj"), "# no faces\nv 0 0 0\n");
+            ObjModelLoader.Load(Path.Combine(tempDir, "empty.obj"));
+            check(false, "empty OBJ should throw");
+        }
+        catch (InvalidDataException)
+        {
+            check(true, "empty OBJ is refused");
+        }
+    }
+
     private static void TestTraversal(string tempDir, Action<bool, string> check)
     {
         ProjectProfile profile = new()
@@ -282,6 +324,7 @@ public static class AssetSelfTest
 
         check(AssetClassifier.Classify("a.png", profile) == AssetKind.Sprite, "classify png as sprite");
         check(AssetClassifier.Classify("a.glb", profile) == AssetKind.Model, "classify glb as model");
+        check(AssetClassifier.Classify("a.obj", profile) is null, "obj refused when profile omits it");
         check(AssetClassifier.Classify("a.fx", profile) == AssetKind.Effect, "classify fx as effect");
         check(AssetClassifier.Classify("a.mgfxo", profile) == AssetKind.Effect, "classify mgfxo as effect");
         check(AssetClassifier.Classify("a.txt", profile) is null, "classify unknown is refused");
@@ -315,6 +358,24 @@ public static class AssetSelfTest
         AssetStager.Execute(copied!);
         check(File.Exists(Path.Combine(destModels, "crate.gltf")), "copied gltf");
         check(File.Exists(Path.Combine(destModels, "crate.bin")), "copied bin companion");
+
+        string objOutside = Path.Combine(tempDir, "obj-outside");
+        ObjSampleWriter.WriteCube(objOutside, "knight");
+        ProjectProfile objProfile = new()
+        {
+            AssetRoot = "assets",
+            ProfileDirectory = project,
+            ModelExtensions = [.. ProjectProfile.DefaultModelExtensions]
+        };
+        string destObj = Path.Combine(assets, "voxels");
+        AssetStagePlan? objCopied = AssetStager.TryPlan(
+            Path.Combine(objOutside, "knight.obj"),
+            destObj,
+            objProfile,
+            out string objError);
+        check(objCopied is { AlreadyInRoot: false, AssetName: "voxels/knight", CopyFrom.Count: 3 }, $"obj copies mtl and png ({objError}) {objCopied?.CopyFrom.Count}");
+        AssetStager.Execute(objCopied!);
+        check(File.Exists(Path.Combine(destObj, "knight.obj")) && File.Exists(Path.Combine(destObj, "knight.mtl")) && File.Exists(Path.Combine(destObj, "knight.png")), "copied obj companions");
 
         AssetStagePlan? collision = AssetStager.TryPlan(
             Path.Combine(outside, "crate.gltf"),

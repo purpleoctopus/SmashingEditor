@@ -87,4 +87,4 @@ E3 shipped single-select and a translate-only gizmo. That is too slow for laying
 
 ## Definition of done (epic)
 
-A designer can shift-click or box-select a group, duplicate it, rotate and scale with E/R, pick a buried object from the Objects list, and drag a PNG or glTF from Assets onto the ground. Lighting and custom-effect preview are [E11](./11-lighting-and-effects-preview.md).
+A designer can shift-click or box-select a group, duplicate it, rotate and scale with E/R, pick a buried object from the Objects list, and drag a PNG, glTF, or OBJ from Assets onto the ground. Lighting and custom-effect preview are [E11](./11-lighting-and-effects-preview.md).

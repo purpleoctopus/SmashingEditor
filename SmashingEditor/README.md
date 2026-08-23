@@ -24,7 +24,7 @@ Product specs live in [`../specs/smashing-editor/`](../specs/smashing-editor/REA
 | E12 — AOT publishing | Done (Core AOT + JIT editor publish) |
 | E13 — Authoring speed | Done |
 
-The editor opens a game's `GameName.World` class library, lets you place and transform objects (including multi-select, duplicate, and rotate/scale gizmos), and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites and glTF models can preview from **source files**. Opening an existing project without a profile still works (placeholders). Inspector, Assets, Worlds, and Objects are ImGui windows (dock or float); the editor itself is JIT. Authored lights (with shadow maps so occluders darken receivers) and custom `.mgfxo` effects preview in the viewport; animation stays deferred.
+The editor opens a game's `GameName.World` class library, lets you place and transform objects (including multi-select, duplicate, and rotate/scale gizmos), and writes only the `Settings` and `Objects` members back into the current world file. File / Edit / Object / View / Settings live on the top menu bar. **File → New** writes `editor.profile.json` and an empty `assets/` folder so sprites, glTF, and OBJ models can preview from **source files**. Opening an existing project without a profile still works (placeholders). Inspector, Assets, Worlds, and Objects are ImGui windows (dock or float); the editor itself is JIT. Authored lights (with shadow maps so occluders darken receivers) and custom `.mgfxo` effects preview in the viewport; animation stays deferred.
 
 ## Requirements
 
@@ -38,7 +38,7 @@ The editor opens a game's `GameName.World` class library, lets you place and tra
 |---------|---------|
 | `SmashingEditor.Core` | Scene model, JSON serialization, validation. BCL only — no MonoGame. |
 | `SmashingEditor.WorldCode` | C# world file read/write. The only project that references Roslyn. |
-| `SmashingEditor.Assets` | Project profile, asset path resolution, PNG/JPEG and glTF loaders, Content.mgcb append. MonoGame lives here; Core does not. |
+| `SmashingEditor.Assets` | Project profile, asset path resolution, PNG/JPEG, glTF, and OBJ loaders, Content.mgcb append. MonoGame lives here; Core does not. |
 | `SmashingEditor.App` | The editor itself: MonoGame DesktopGL window, viewport, camera, overlay. |
 | `SmashingEditor.AotProbe` | Console harness proving Core works when published with Native AOT. |
 | `SmashingEditor.SampleWorld` | Compiling sample world under `samples/world/`. |
@@ -160,7 +160,7 @@ Regenerate the sample art with `dotnet run --project SmashingEditor.App -- --wri
 
 Save the world project first (`editor.profile.json` must exist). Then:
 
-1. **Object → Import Mesh…** or **Import Sprite…** (or drop one file onto the window).
+1. **Object → Import Mesh…** (`.gltf`, `.glb`, `.obj`) or **Import Sprite…** (or drop one file onto the window). MagicaVoxel: export **obj** (keep the `.mtl` and palette `.png` beside it).
 2. If the file is already under `assetRoot`, it is used in place. Otherwise it is copied into `assetRoot` itself (usually `assets/`). Companion files (glTF `.bin` and images, OBJ `.mtl` and maps) are copied with it. Existing files are never overwritten.
 3. A new object is placed in view with `asset` set to the path relative to `assetRoot`, no extension (`props/crate`). Undo removes the object, not the files.
 4. If a content project is attached (**File → Attach MGCB…**), the first write to that `Content.mgcb` asks for confirmation, then appends one `#begin` block. Unrecognised mgcb files skip registration and still place the object.
@@ -188,7 +188,7 @@ Sprite world size is `(textureWidth / pixelsPerUnit) * scale.X` by `(textureHeig
 
 Loaded textures and meshes are shared by resolved path, uploaded on the graphics thread (at most one per frame), and disposed when you open a different project. The cache is capped at **256 MB**; unused entries evict LRU. In-use assets are not evicted. Failures are reported once per asset in the status line.
 
-glTF is Y-up, matching MonoGame. If a Z-up export lies on its side, set the object's rotation (typically X = −90). The HUD shows `axis glTF Y-up` on a selected loaded mesh.
+glTF and OBJ are Y-up, matching MonoGame. If a Z-up MagicaVoxel or DCC export lies on its side, set the object's rotation (typically X = −90). The HUD shows `axis glTF Y-up` on a selected loaded mesh.
 
 ### Asset manifest (optional)
 

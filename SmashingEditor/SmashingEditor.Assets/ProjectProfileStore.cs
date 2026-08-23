@@ -23,7 +23,7 @@ public static class ProjectProfileStore
             {
                 AssetRoot = ProjectProfile.DefaultAssetRoot,
                 SpriteExtensions = [".png", ".jpg", ".jpeg"],
-                ModelExtensions = [".gltf", ".glb"],
+                ModelExtensions = [.. ProjectProfile.DefaultModelExtensions],
                 PixelsPerUnit = ProjectProfile.DefaultPixelsPerUnit,
             };
             string json = JsonSerializer.Serialize(profile, AssetJsonContext.Default.ProjectProfile);
@@ -142,7 +142,7 @@ public static class ProjectProfileStore
         {
             AssetRoot = ProjectProfile.DefaultAssetRoot,
             SpriteExtensions = [".png", ".jpg", ".jpeg"],
-            ModelExtensions = [".gltf", ".glb"],
+            ModelExtensions = [.. ProjectProfile.DefaultModelExtensions],
             PixelsPerUnit = ProjectProfile.DefaultPixelsPerUnit,
             ProfileDirectory = Path.GetDirectoryName(Path.GetFullPath(profilePath)) ?? string.Empty
         };

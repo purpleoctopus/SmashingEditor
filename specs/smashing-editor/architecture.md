@@ -31,6 +31,7 @@ SmashingEditor/
 │   ├── AssetResolver.cs            # Opaque asset string -> file on disk
 │   ├── TextureLoader.cs            # PNG/JPEG via Texture2D.FromStream
 │   ├── GltfModelLoader.cs          # Minimal glTF 2.0 / GLB reader
+│   ├── ObjModelLoader.cs           # Wavefront OBJ (incl. MagicaVoxel vertex colours)
 │   ├── ContentProjectFile.cs       # Content.mgcb read/append (E9)
 │   ├── AssetStager.cs              # Copy-or-reuse under assetRoot
 │   ├── AssetBrowser.cs             # List/create under assetRoot (E10)
@@ -59,7 +60,7 @@ SmashingEditor.App       ──►  SmashingEditor.WorldCode  ──►  Smashin
 SmashingEditor.App       ──►  SmashingEditor.Assets     ──►  SmashingEditor.Core
 SmashingEditor.App       ──►  SmashingEditor.Core
 SmashingEditor.WorldCode ──►  Microsoft.CodeAnalysis.CSharp
-SmashingEditor.Assets    ──►  MonoGame.Framework.DesktopGL + hand-written glTF reader
+SmashingEditor.Assets    ──►  MonoGame.Framework.DesktopGL + hand-written glTF/OBJ readers
 SmashingEditor.Core      ──►  (BCL only)
 ```
 
