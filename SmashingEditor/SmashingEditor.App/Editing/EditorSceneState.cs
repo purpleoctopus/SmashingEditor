@@ -1518,6 +1518,17 @@ public sealed class EditorSceneState
             Project = WorldProject.Load(Project.ProjectPath);
         }
 
+        if (Project is not null)
+        {
+            string ns = string.IsNullOrWhiteSpace(buffer.Layout.NamespaceName)
+                ? WorldScaffolder.ToNamespace(Project.DisplayName)
+                : buffer.Layout.NamespaceName;
+            WorldRuntimeScaffolder.Ensure(
+                Project.Directory,
+                ns,
+                Path.GetFileName(Project.ProjectPath));
+        }
+
         buffer.SourceText = text;
         buffer.Layout = read.Layout;
         buffer.IsDirty = false;

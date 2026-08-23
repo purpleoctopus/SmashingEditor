@@ -286,7 +286,8 @@ public static class WorldScaffolder
             return false;
         }
 
-        if (string.Equals(identifier, Path.GetFileNameWithoutExtension(TypesFileName), StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(identifier, Path.GetFileNameWithoutExtension(TypesFileName), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(identifier, WorldRuntimeScaffolder.FolderName, StringComparison.OrdinalIgnoreCase))
         {
             identifier = string.Empty;
             error = "that name is reserved";

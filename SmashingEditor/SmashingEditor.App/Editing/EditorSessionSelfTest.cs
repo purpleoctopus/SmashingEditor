@@ -39,6 +39,9 @@ internal static class EditorSessionSelfTest
             Check(
                 Directory.Exists(Path.Combine(projectDir, ProjectProfile.DefaultAssetRoot)),
                 "new project creates assets/");
+            Check(
+                File.Exists(Path.Combine(projectDir, "Runtime", "Fresh.World.Runtime.csproj")),
+                "new project writes Runtime helpers");
 
             string drafted = WorldFileCommands.Execute(["newworld", "Arena"], scene);
 

@@ -70,7 +70,7 @@ The client shares the platform baseline: **`net10.0` + Native AOT**, per [aot-co
 - [ ] Mapping is an explicit `switch`/dictionary of known assets — no `Type.GetType` or `Activator.CreateInstance` (AOT).
 - [ ] Any content type failing under AOT registered via `ContentTypeReaderManager.AddTypeCreator(...)` in the `Game1` constructor.
 - [ ] Empty `Asset` uses placeholder mesh/sprite matching editor visuals.
-- [ ] Mapping logic stays in Client, not in SmashingEditor and not in the World project.
+- [ ] Mapping lives in the generated `Runtime` project (or the client), not in SmashingEditor and not in the authored World data project.
 - [ ] `Asset` strings follow the content-relative naming convention in [../data-model.md](../data-model.md), so no translation table is needed.
 - [ ] Sprite sizing applies the **same rule** as the editor: world size `(textureWidth / pixelsPerUnit) * scale.X` by `(textureHeight / pixelsPerUnit) * scale.Y` ([data-model.md](../data-model.md#sprite-sizing)). Default `pixelsPerUnit` is 100. A mismatch misscales every sprite.
 

@@ -204,7 +204,7 @@ A world project contains these types and its world files. `Asset` stays an opaqu
 
 The editor identifies world files from the opened `.csproj`: `Compile` items whose metadata `<Category>Scene</Category>` is set. `EnableDefaultCompileItems` is false so only listed files compile — `WorldTypes.cs` is included without that category and is never opened as a world. Nested folders with their own `.csproj` are irrelevant because they are not in this project's `Compile` list. World files carry no format header.
 
-`new` scaffolds the library as a folder you can drop into a game repo: `{Name}.csproj`, `WorldTypes.cs`, a first `World.cs`, `editor.profile.json`, and empty `assets/`. Adding the csproj to a parent `.sln` is left to the game author.
+`new` scaffolds the library as a folder you can drop into a game repo: `{Name}.csproj`, `WorldTypes.cs`, a first `World.cs`, `editor.profile.json`, empty `assets/`, and a nested `Runtime/` project with MonoGame playback helpers (transforms, lights, placeholders). The runtime csproj is not a Scene compile; the game references it from the client. Adding either csproj to a parent `.sln` is left to the game author. Save of an existing project writes those runtime files only if they are missing, so a custom asset map is kept.
 
 ## Relationship to `SmashingEditor.Core`
 

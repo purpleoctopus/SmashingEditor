@@ -120,6 +120,10 @@ public static class WorldPersistence
                 target.NamespaceName,
                 Path.GetFileName(target.FirstWorldPath)));
         WorldReadResult created = CreateNew(target.FirstWorldPath, target.NamespaceName, seed);
+        WorldRuntimeScaffolder.Ensure(
+            target.Directory,
+            target.NamespaceName,
+            Path.GetFileName(target.ProjectPath));
         return new WorldOpenResult
         {
             Read = created,

@@ -238,6 +238,16 @@ public static class WorldCodeSelfTest
                 File.ReadAllText(project.Project.ProjectPath)
                     .Contains($"<Category>{WorldProjectFile.SceneCategory}</Category>", StringComparison.Ordinal),
                 "first world is a Scene compile item");
+            Check(
+                File.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "Fresh.World.Runtime.csproj")),
+                "new project writes a Runtime csproj");
+            Check(
+                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldMath.cs"))
+                    .Contains("namespace Fresh.World.Runtime", StringComparison.Ordinal),
+                "runtime helpers use the world namespace");
+            Check(
+                !File.ReadAllText(project.Project.ProjectPath).Contains("WorldMath.cs", StringComparison.Ordinal),
+                "runtime sources are not world compiles");
             string projectTypes = File.ReadAllText(Path.Combine(projectDir, WorldScaffolder.TypesFileName));
 
             bool refusedExisting = false;
