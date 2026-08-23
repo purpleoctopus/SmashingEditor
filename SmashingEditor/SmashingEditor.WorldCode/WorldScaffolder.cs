@@ -45,6 +45,7 @@ public static class WorldScaffolder
                         Id = "main",
                         Kind = WorldObjectKind.Camera,
                         Position = new Vector3(0f, 5f, 10f),
+                        Rotation = new Vector3(-26.565051f, 0f, 0f),
                         Main = true,
                     },
                 ];

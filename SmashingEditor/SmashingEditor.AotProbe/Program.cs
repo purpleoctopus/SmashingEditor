@@ -124,7 +124,7 @@ static int SelfTest()
             },
             SceneObject.CreateSprite("tree_01", new Vector3Data(0f, 0.01f, 5f)),
             SceneObject.CreateMesh("ball_01", Vector3Data.Zero, MeshShape.Sphere),
-            SceneObject.CreateCamera("main", new Vector3Data(0f, 5f, 10f), Vector3Data.Zero, 45f, main: true),
+            SceneObject.CreateCamera("main", new Vector3Data(0f, 5f, 10f), 45f, main: true),
             CreateSun(),
             CreateLamp()
         ]

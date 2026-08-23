@@ -86,8 +86,8 @@ Property initializers are used rather than constructor arguments because they ar
 | `Filter` | Optional `WorldTextureFilter.Linear` (omit = point). Scaffolded types include `WorldTextureFilter`. Sprites honour it in preview; meshes ignore it. |
 | `Effect` | Optional string literal, asset-root id of a compiled effect (`effects/tint`). Omit = `BasicEffect`. |
 | `Maps` | Optional collection of `new WorldEffectMap { Parameter = "MaskTexture", Asset = "decals/poster" }`. |
-| `Position`, `Rotation`, `Scale` | `new Vector3(x, y, z)` with three numeric literals, optionally negated |
-| `Target` | Camera look-at `new Vector3(x, y, z)`. Omit = origin. |
+| `Position`, `Rotation`, `Scale` | `new Vector3(x, y, z)` with three numeric literals, optionally negated. Camera rotation is Euler degrees (pitch/yaw/roll); identity looks along −Z and is always written. |
+| `Target` | Legacy camera look-at. Still read; omitted Rotation is migrated from it. New saves drop it. |
 | `FovDegrees` | Camera vertical FOV. Omit = 45. |
 | `Main` | `true` on the scene's Main Camera. Exactly one camera should have this. |
 | `LightKind` | Optional `WorldLightKind.Point` / `Spot` (omit = directional). |

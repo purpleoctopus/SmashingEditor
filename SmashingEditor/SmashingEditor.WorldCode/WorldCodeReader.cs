@@ -205,6 +205,7 @@ public static class WorldCodeReader
         bool hasCameraTarget = false;
         bool hasFov = false;
         bool hasMain = false;
+        bool hasRotation = false;
         SceneLightKind lightKind = SceneLightKind.Directional;
         Vector3Data lightColor = new(1f, 1f, 1f);
         float intensity = 1f;
@@ -300,6 +301,7 @@ public static class WorldCodeReader
                         throw Fail(path, line, "Rotation must be `new Vector3(x, y, z)` with numeric literals.");
                     }
 
+                    hasRotation = true;
                     break;
                 case "Scale":
                     CaptureVectorType(assignment.Right, ref vectorTypeName);
@@ -474,9 +476,12 @@ public static class WorldCodeReader
             camera = new CameraData
             {
                 Main = cameraMain,
-                Target = cameraTarget,
                 FovDegrees = fovDegrees
             };
+            if (kind == SceneObjectKind.Camera && !hasRotation)
+            {
+                rotation = SceneCameras.LookRotation(position, cameraTarget);
+            }
         }
 
         LightData? light = null;

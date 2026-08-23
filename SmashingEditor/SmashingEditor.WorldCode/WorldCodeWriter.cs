@@ -287,9 +287,9 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "Rotation",
-            IsZero(sceneObject.Transform.Rotation)
-                ? null
-                : WorldLiterals.VectorExpression(layout.VectorTypeName, sceneObject.Transform.Rotation),
+            sceneObject.Kind == SceneObjectKind.Camera || !IsZero(sceneObject.Transform.Rotation)
+                ? WorldLiterals.VectorExpression(layout.VectorTypeName, sceneObject.Transform.Rotation)
+                : null,
             layout,
             ref changed);
         updated = SetAssignment(
@@ -345,9 +345,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "Target",
-            isCamera && !IsZero(camera.Target)
-                ? WorldLiterals.VectorExpression(layout.VectorTypeName, camera.Target)
-                : null,
+            null,
             layout,
             ref changed);
         updated = SetAssignment(
@@ -469,7 +467,7 @@ public static class WorldCodeWriter
         lines.Add(
             $"Position = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(sceneObject.Transform.Position.X)}, {WorldLiterals.FormatFloat(sceneObject.Transform.Position.Y)}, {WorldLiterals.FormatFloat(sceneObject.Transform.Position.Z)})");
 
-        if (!IsZero(sceneObject.Transform.Rotation))
+        if (sceneObject.Kind == SceneObjectKind.Camera || !IsZero(sceneObject.Transform.Rotation))
         {
             Vector3Data r = sceneObject.Transform.Rotation;
             lines.Add(
@@ -516,13 +514,6 @@ public static class WorldCodeWriter
         if (sceneObject.Kind == SceneObjectKind.Camera)
         {
             CameraData camera = sceneObject.Camera ?? new CameraData();
-            if (!IsZero(camera.Target))
-            {
-                Vector3Data t = camera.Target;
-                lines.Add(
-                    $"Target = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(t.X)}, {WorldLiterals.FormatFloat(t.Y)}, {WorldLiterals.FormatFloat(t.Z)})");
-            }
-
             if (ShouldWriteFloat(camera.FovDegrees, SceneCameras.DefaultFovDegrees))
             {
                 lines.Add($"FovDegrees = {WorldLiterals.FormatFloat(camera.FovDegrees)}");

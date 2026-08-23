@@ -16,11 +16,20 @@ public sealed class GridRenderer : IDisposable
 
     private const int MajorLineEvery = 5;
 
+    public const int DefaultHalfExtentInCells = 24;
+
+    public const float DefaultCellSize = 1f;
+
+    public static float DefaultWidth => DefaultHalfExtentInCells * 2f * DefaultCellSize;
+
+    /// <summary>Camera frustum marker depth: half of <see cref="DefaultWidth"/>.</summary>
+    public static float CameraFrustumDepth => DefaultWidth * 0.5f;
+
     private readonly VertexBuffer _vertexBuffer;
     private readonly BasicEffect _effect;
     private readonly int _lineCount;
 
-    public GridRenderer(GraphicsDevice graphicsDevice, int halfExtentInCells = 24, float cellSize = 1f)
+    public GridRenderer(GraphicsDevice graphicsDevice, int halfExtentInCells = DefaultHalfExtentInCells, float cellSize = DefaultCellSize)
     {
         CellSize = cellSize;
 

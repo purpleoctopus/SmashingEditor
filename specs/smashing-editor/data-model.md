@@ -113,9 +113,9 @@ From E8 onward the editor renders the real asset and falls back to these shapes 
 
 ### Camera objects (E11)
 
-Each world should have exactly one **Main Camera** (`camera.main: true`, default id `main`). Extra cameras are added with **Object → Add Camera**. Eye position is `transform.position`; look-at is `camera.target`; vertical FOV is `camera.fovDegrees` (default 45). The editor looks through Main with **View → Main Camera** / `V` (toggles free orbit). **View → Cameras** lists extras. Capture writes the current view into the camera you are looking through (or Main). The Main Camera cannot be deleted or have its kind changed.
+Each world should have exactly one **Main Camera** (`camera.main: true`, default id `main`). Extra cameras are added with **Object → Add Camera**. Eye position is `transform.position`; aim is `transform.rotation` (identity looks along −Z; X/Y/Z = pitch/yaw/roll in degrees). Vertical FOV is `camera.fovDegrees` (default 45). The editor looks through Main with **View → Main Camera** / `V` (toggles free orbit). **View → Cameras** lists extras. Capture writes the current view into the camera you are looking through (or Main). The Main Camera cannot be deleted or have its kind changed.
 
-Legacy `settings.camera` (E5) is still read as a game-view preset. New worlds author cameras as objects. Do **not** bump `version`.
+Legacy `settings.camera` (E5) is still read as a game-view preset (position + look-at target). New worlds author cameras as objects. World files that still have `Target` and omit `Rotation` are migrated on load. Do **not** bump `version`.
 
 Serialized as a string-backed enum using the generic `JsonStringEnumConverter<SceneObjectKind>`. New kinds are added to the enum and to the editor's explicit `switch` — never resolved dynamically by type name, which AOT would trim.
 

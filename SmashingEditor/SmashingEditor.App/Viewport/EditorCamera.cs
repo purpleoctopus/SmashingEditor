@@ -24,6 +24,7 @@ public sealed class EditorCamera
 
     private Vector3 _presetPosition;
     private Vector3 _presetTarget;
+    private Matrix? _presetView;
     private Vector3 _savedTarget;
     private float _savedYaw;
     private float _savedPitch;
@@ -45,11 +46,31 @@ public sealed class EditorCamera
 
     public string? PresetObjectId { get; private set; }
 
-    public Vector3 LookAt => UsingPreset ? _presetTarget : Target;
+    public Vector3 LookAt
+    {
+        get
+        {
+            if (UsingPreset && _presetView is Matrix view)
+            {
+                Vector3 forward = Vector3.TransformNormal(Vector3.Forward, Matrix.Invert(view));
+                if (forward.LengthSquared() < 1e-12f)
+                {
+                    return _presetPosition;
+                }
+
+                forward.Normalize();
+                return _presetPosition + forward;
+            }
+
+            return UsingPreset ? _presetTarget : Target;
+        }
+    }
 
     public Vector3 Position => UsingPreset ? _presetPosition : Target + Offset * Distance;
 
-    public Matrix View => Matrix.CreateLookAt(Position, LookAt, Vector3.Up);
+    public Matrix View => UsingPreset && _presetView is Matrix view
+        ? view
+        : Matrix.CreateLookAt(Position, LookAt, Vector3.Up);
 
     private Vector3 Offset => new(
         MathF.Cos(Pitch) * MathF.Sin(Yaw),
@@ -120,9 +141,37 @@ public sealed class EditorCamera
 
     public void ApplyPreset(CameraSettings preset, string? objectId = null)
     {
+        _presetView = null;
         _presetPosition = ObjectTransform.ToXna(preset.Position);
         _presetTarget = ObjectTransform.ToXna(preset.Target);
         FieldOfView = MathHelper.ToRadians(Math.Clamp(preset.FovDegrees, MinFovDegrees, MaxFovDegrees));
+        UsingPreset = true;
+        PresetObjectId = objectId;
+    }
+
+    public bool TryEnterWorldView(Matrix world, float fovDegrees, string objectId)
+    {
+        if (!UsingPreset)
+        {
+            SaveFree();
+        }
+
+        ApplyWorldView(world, fovDegrees, objectId);
+        return true;
+    }
+
+    public void ApplyWorldView(Matrix world, float fovDegrees, string objectId)
+    {
+        if (!world.Decompose(out _, out Quaternion rotation, out Vector3 position))
+        {
+            position = world.Translation;
+            rotation = Quaternion.Identity;
+        }
+
+        _presetPosition = position;
+        _presetView = Matrix.Invert(
+            Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position));
+        FieldOfView = MathHelper.ToRadians(Math.Clamp(fovDegrees, MinFovDegrees, MaxFovDegrees));
         UsingPreset = true;
         PresetObjectId = objectId;
     }
@@ -136,6 +185,7 @@ public sealed class EditorCamera
 
         UsingPreset = false;
         PresetObjectId = null;
+        _presetView = null;
         if (_hasSavedFree)
         {
             Target = _savedTarget;
@@ -149,6 +199,7 @@ public sealed class EditorCamera
     public CameraSettings Capture() => new()
     {
         Position = ObjectTransform.FromXna(Position),
+        Rotation = ObjectTransform.FromXna(ObjectTransform.ToEulerDegrees(Matrix.Invert(View))),
         Target = ObjectTransform.FromXna(LookAt),
         FovDegrees = MathHelper.ToDegrees(FieldOfView)
     };

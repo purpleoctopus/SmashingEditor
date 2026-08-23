@@ -1086,7 +1086,10 @@ public sealed class EditorGame : Game
         }
         if (camera is not null && SceneCameras.IsCamera(camera))
         {
-            _camera.ApplyPreset(ObjectTransform.WorldCameraSettings(camera, _scene.Objects), camera.Id);
+            _camera.ApplyWorldView(
+                ObjectTransform.AuthoredWorldMatrix(camera, _scene.Objects),
+                ObjectTransform.WorldCameraFov(camera),
+                camera.Id);
             return;
         }
 
@@ -1109,7 +1112,11 @@ public sealed class EditorGame : Game
         }
 
         SceneObject? main = SceneCameras.FindMain(_scene.Objects);
-        if (main is not null && _camera.TryEnterPreset(ObjectTransform.WorldCameraSettings(main, _scene.Objects), main.Id))
+        if (main is not null
+            && _camera.TryEnterWorldView(
+                ObjectTransform.AuthoredWorldMatrix(main, _scene.Objects),
+                ObjectTransform.WorldCameraFov(main),
+                main.Id))
         {
             _status.Message = "camera main";
             return;

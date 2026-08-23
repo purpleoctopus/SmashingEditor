@@ -48,7 +48,7 @@ A host-compiled `Lighting.fx` drives mesh lighting and shadow maps when `Content
 
 ## Cameras
 
-Each world has a **Main Camera** object (`Kind = Camera`, `Main = true`, default id `main`) plus optional extras from **Object → Add Camera**. Eye is `Position`; look-at is `Target`; FOV is `FovDegrees`. `V` toggles free orbit and Main. Extra cameras are under **View → Cameras**. Legacy `Settings.Camera` is still read; capture writes the looked-through camera object, not that settings field.
+Each world has a **Main Camera** object (`Kind = Camera`, `Main = true`, default id `main`) plus optional extras from **Object → Add Camera**. Eye is `Position`; aim is `Rotation` (identity looks along −Z); FOV is `FovDegrees`. The frustum marker is half the default grid width deep. `V` toggles free orbit and Main. Extra cameras are under **View → Cameras**. Legacy `Settings.Camera` is still read; capture writes the looked-through camera object, not that settings field.
 
 ## Custom effects
 

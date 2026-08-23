@@ -501,7 +501,10 @@ internal sealed class EditorMenuBar
 
     private string LookThrough(SceneObject camera)
     {
-        return Camera.TryEnterPreset(ObjectTransform.WorldCameraSettings(camera, Scene.Objects), camera.Id)
+        return Camera.TryEnterWorldView(
+            ObjectTransform.AuthoredWorldMatrix(camera, Scene.Objects),
+            ObjectTransform.WorldCameraFov(camera),
+            camera.Id)
             ? $"camera {camera.Id}"
             : "could not look through camera";
     }

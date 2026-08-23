@@ -171,24 +171,25 @@ internal static class PropertyPanel
 
         LocalTransformTooltip(selected);
 
+        Vector3 rotation = ToNumerics(selected.Transform.Rotation);
+        if (ImGui.DragFloat3("Rotation", ref rotation, 0.5f))
+        {
+            scene.TrySetSelectedRotation(FromNumerics(rotation), "inspector-rotation");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
+        }
+
+        LocalTransformTooltip(selected);
+
         if (selected.Kind == SceneObjectKind.Camera)
         {
             DrawCamera(scene, selected);
         }
         else
         {
-            Vector3 rotation = ToNumerics(selected.Transform.Rotation);
-            if (ImGui.DragFloat3("Rotation", ref rotation, 0.5f))
-            {
-                scene.TrySetSelectedRotation(FromNumerics(rotation), "inspector-rotation");
-            }
-
-            if (ImGui.IsItemDeactivatedAfterEdit())
-            {
-                scene.Undo.EndCoalesce();
-            }
-
-            LocalTransformTooltip(selected);
 
             Vector3 scale = ToNumerics(selected.Transform.Scale);
             if (ImGui.DragFloat3("Scale", ref scale, 0.01f))
@@ -300,17 +301,6 @@ internal static class PropertyPanel
     private static void DrawCamera(EditorSceneState scene, SceneObject selected)
     {
         CameraData data = selected.Camera ?? new CameraData();
-        Vector3 target = ToNumerics(data.Target);
-        if (ImGui.DragFloat3("Look at", ref target, 0.05f))
-        {
-            scene.TrySetSelectedCameraTarget(FromNumerics(target), "inspector-camera-target");
-        }
-
-        if (ImGui.IsItemDeactivatedAfterEdit())
-        {
-            scene.Undo.EndCoalesce();
-        }
-
         float fov = data.FovDegrees;
         if (ImGui.DragFloat("FOV", ref fov, 0.25f, 1f, 179f))
         {

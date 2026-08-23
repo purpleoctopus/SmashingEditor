@@ -170,7 +170,6 @@ public static class SceneEquivalence
         }
 
         return a.Main == b.Main
-               && VectorsEqual(a.Target, b.Target)
                && MathF.Abs(a.FovDegrees - b.FovDegrees) <= 1e-4f;
     }
 

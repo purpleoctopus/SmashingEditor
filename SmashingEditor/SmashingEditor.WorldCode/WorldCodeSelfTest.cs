@@ -22,6 +22,11 @@ public static class WorldCodeSelfTest
         Check(read.Scene.Objects.Count == 6, $"sample has 6 objects (got {read.Scene.Objects.Count})");
         Check(read.Scene.Objects[0] is { Id: "main", Kind: SceneObjectKind.Camera }, "sample has Main Camera");
         Check(read.Scene.Objects[0].Camera is { Main: true }, "sample Main Camera is marked Main");
+        Vector3Data expectedLook = SceneCameras.LookRotation(SceneCameras.DefaultPosition, Vector3Data.Zero);
+        Check(
+            MathF.Abs(read.Scene.Objects[0].Transform.Rotation.X - expectedLook.X) <= 1e-4f
+            && MathF.Abs(read.Scene.Objects[0].Transform.Rotation.Y - expectedLook.Y) <= 1e-4f,
+            "sample Main Camera pitches toward the origin");
         Check(
             read.Scene.Objects[1].Transform.Position is { X: 2f, Y: 0f, Z: -3f },
             "crate position includes a negative Z");
@@ -92,6 +97,35 @@ public static class WorldCodeSelfTest
         string migrated = WorldCodeWriter.Apply(legacyLights, legacyRead.Scene, legacyRead.Layout, "legacy-lights.cs");
         Check(!migrated.Contains("Lights =", StringComparison.Ordinal), "save drops Settings.Lights after promote");
         Check(migrated.Contains("Id = \"old_sun\"", StringComparison.Ordinal), "save writes the promoted light object");
+
+        string oldLookAt = """
+            using System.Numerics;
+            namespace T;
+            public static class OldLookAtWorld
+            {
+                public static WorldSettings Settings { get; } = new() { GroundY = 0f };
+                public static WorldObject[] Objects { get; } =
+                [
+                    new WorldObject
+                    {
+                        Id = "main",
+                        Kind = WorldObjectKind.Camera,
+                        Position = new Vector3(0f, 5f, 10f),
+                        Target = new Vector3(0f, 1f, 0f),
+                        Main = true,
+                    },
+                ];
+            }
+            """;
+        WorldReadResult oldCam = WorldCodeReader.Read(oldLookAt, "old-lookat.cs");
+        Vector3Data migratedRot = SceneCameras.LookRotation(new Vector3Data(0f, 5f, 10f), new Vector3Data(0f, 1f, 0f));
+        Check(
+            MathF.Abs(oldCam.Scene.Objects[0].Transform.Rotation.X - migratedRot.X) <= 1e-4f
+            && MathF.Abs(oldCam.Scene.Objects[0].Transform.Rotation.Y - migratedRot.Y) <= 1e-4f,
+            "omitted Rotation migrates from Target");
+        string savedCam = WorldCodeWriter.Apply(oldLookAt, oldCam.Scene, oldCam.Layout, "old-lookat.cs");
+        Check(!savedCam.Contains("Target =", StringComparison.Ordinal), "save drops camera Target");
+        Check(savedCam.Contains("Rotation =", StringComparison.Ordinal), "save writes camera Rotation");
 
         read.Scene.Settings.Camera = new CameraSettings
         {
@@ -214,6 +248,9 @@ public static class WorldCodeSelfTest
             Check(File.Exists(newPath), "new world file written");
             Check(File.Exists(WorldScaffolder.TypesPath(newPath)), "types file scaffolded");
             Check(created.Scene.Objects is [{ Id: "main", Kind: SceneObjectKind.Camera }], "new world has Main Camera");
+            Check(
+                MathF.Abs(created.Scene.Objects[0].Transform.Rotation.X - expectedLook.X) <= 1e-4f,
+                "new world Main Camera pitches toward the origin");
             string typesBefore = File.ReadAllText(WorldScaffolder.TypesPath(newPath));
             WorldPersistence.CreateNew(Path.Combine(tempDir, "OtherWorld.cs"), "Temp.World");
             Check(
@@ -241,6 +278,17 @@ public static class WorldCodeSelfTest
             Check(
                 File.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "Fresh.World.Runtime.csproj")),
                 "new project writes a Runtime csproj");
+            Check(
+                File.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldCamera.cs")),
+                "new project writes WorldCamera.cs");
+            Check(
+                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldCamera.cs"))
+                    .Contains("TrySwitch", StringComparison.Ordinal),
+                "runtime helpers include WorldCamera.TrySwitch");
+            Check(
+                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldMath.cs"))
+                    .Contains("ViewMatrix", StringComparison.Ordinal),
+                "runtime helpers include ViewMatrix");
             Check(
                 File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldMath.cs"))
                     .Contains("namespace Fresh.World.Runtime", StringComparison.Ordinal),

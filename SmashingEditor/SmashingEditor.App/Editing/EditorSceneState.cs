@@ -178,8 +178,7 @@ public sealed class EditorSceneState
             SceneObjectKind.Sprite => SceneObject.CreateSprite(id, position),
             SceneObjectKind.Camera => SceneObject.CreateCamera(
                 id,
-                position.Y < 1f ? new Vector3Data(position.X, 5f, position.Z) : position,
-                Vector3Data.Zero),
+                position.Y < 1f ? new Vector3Data(position.X, 5f, position.Z) : position),
             SceneObjectKind.Light => SceneObject.CreateLight(
                 id,
                 SceneLightKind.Point,
@@ -982,20 +981,6 @@ public sealed class EditorSceneState
         _active.Scene.Settings.Camera = null;
         Touch();
         return true;
-    }
-
-    public bool TrySetSelectedCameraTarget(Vector3Data target, string? coalesceKey = null)
-    {
-        return ForEachSelected(obj =>
-        {
-            if (!SceneCameras.IsCamera(obj))
-            {
-                return;
-            }
-
-            obj.Camera ??= new CameraData();
-            obj.Camera.Target = target;
-        }, coalesceKey);
     }
 
     public bool TrySetSelectedFov(float fovDegrees, string? coalesceKey = null)

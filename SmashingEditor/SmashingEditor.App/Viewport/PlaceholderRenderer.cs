@@ -720,9 +720,17 @@ internal sealed class PlaceholderRenderer : IDisposable
             }
 
             Color color = SceneCameras.IsMain(obj) ? new Color(250, 220, 80) : new Color(80, 200, 230);
-            Vector3 eye = ObjectTransform.WorldTranslation(obj, objects);
-            Vector3 target = ObjectTransform.ToXna(obj.Camera?.Target ?? default);
-            Vector3 look = target - eye;
+            Matrix world = ObjectTransform.AuthoredWorldMatrix(obj, objects);
+            if (!world.Decompose(out _, out Quaternion rotation, out Vector3 eye))
+            {
+                eye = world.Translation;
+                rotation = Quaternion.Identity;
+            }
+
+            Matrix orient = Matrix.CreateFromQuaternion(rotation);
+            Vector3 look = Vector3.TransformNormal(Vector3.Forward, orient);
+            Vector3 up = Vector3.TransformNormal(Vector3.Up, orient);
+            Vector3 right = Vector3.TransformNormal(Vector3.Right, orient);
             if (look.LengthSquared() < 1e-8f)
             {
                 look = Vector3.Forward;
@@ -730,6 +738,24 @@ internal sealed class PlaceholderRenderer : IDisposable
             else
             {
                 look.Normalize();
+            }
+
+            if (up.LengthSquared() < 1e-8f)
+            {
+                up = Vector3.Up;
+            }
+            else
+            {
+                up.Normalize();
+            }
+
+            if (right.LengthSquared() < 1e-8f)
+            {
+                right = Vector3.Right;
+            }
+            else
+            {
+                right.Normalize();
             }
 
             const float s = 0.18f;
@@ -742,16 +768,8 @@ internal sealed class PlaceholderRenderer : IDisposable
             lines.Add(new VertexPositionColor(eye, color));
             lines.Add(new VertexPositionColor(eye + look * 1.2f, color));
 
-            Vector3 up = Vector3.Up;
-            if (MathF.Abs(Vector3.Dot(look, up)) > 0.95f)
-            {
-                up = Vector3.Right;
-            }
-
-            Vector3 right = Vector3.Normalize(Vector3.Cross(look, up));
-            up = Vector3.Normalize(Vector3.Cross(right, look));
             float fov = MathHelper.ToRadians(Math.Clamp(obj.Camera?.FovDegrees ?? SceneCameras.DefaultFovDegrees, 1f, 179f));
-            float dist = 1.6f;
+            float dist = GridRenderer.CameraFrustumDepth;
             float halfH = MathF.Tan(fov * 0.5f) * dist;
             float halfW = halfH * 1.4f;
             Vector3 center = eye + look * dist;

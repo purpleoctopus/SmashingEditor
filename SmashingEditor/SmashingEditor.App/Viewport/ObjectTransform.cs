@@ -83,8 +83,25 @@ public static class ObjectTransform
     {
         CameraSettings settings = SceneCameras.ToSettings(obj);
         settings.Position = FromXna(WorldTranslation(obj, objects));
+        settings.Rotation = FromXna(ToEulerDegrees(AuthoredWorldMatrix(obj, objects)));
         return settings;
     }
+
+    /// <summary>View matrix from the camera object's world pose (scale stripped). Identity looks along −Z.</summary>
+    public static Matrix WorldCameraView(SceneObject obj, IReadOnlyList<SceneObject>? objects)
+    {
+        Matrix world = AuthoredWorldMatrix(obj, objects);
+        if (!world.Decompose(out _, out Quaternion rotation, out Vector3 position))
+        {
+            position = world.Translation;
+            rotation = Quaternion.Identity;
+        }
+
+        return Matrix.Invert(Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position));
+    }
+
+    public static float WorldCameraFov(SceneObject obj) =>
+        obj.Camera?.FovDegrees ?? SceneCameras.DefaultFovDegrees;
 
     public static Vector3 WorldLightTravel(SceneObject obj, IReadOnlyList<SceneObject>? objects)
     {

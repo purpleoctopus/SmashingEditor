@@ -32,7 +32,7 @@ public sealed class SceneObject
 
     public RenderData Render { get; set; } = new();
 
-    /// <summary>Look target and FOV when <see cref="Kind"/> is <see cref="SceneObjectKind.Camera"/>.</summary>
+    /// <summary>FOV and Main flag when <see cref="Kind"/> is <see cref="SceneObjectKind.Camera"/>. Aim is <see cref="TransformData.Rotation"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CameraData? Camera { get; set; }
 
@@ -61,17 +61,19 @@ public sealed class SceneObject
     public static SceneObject CreateCamera(
         string id,
         Vector3Data position,
-        Vector3Data target,
         float fovDegrees = SceneCameras.DefaultFovDegrees,
         bool main = false) => new()
     {
         Id = id,
         Kind = SceneObjectKind.Camera,
-        Transform = new TransformData { Position = position },
+        Transform = new TransformData
+        {
+            Position = position,
+            Rotation = SceneCameras.LookRotation(position, Vector3Data.Zero)
+        },
         Camera = new CameraData
         {
             Main = main,
-            Target = target,
             FovDegrees = fovDegrees
         }
     };
