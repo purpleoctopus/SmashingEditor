@@ -162,6 +162,18 @@ public static class WorldCodeSelfTest
         Check(parentRead.Scene.Objects[1].Parent == "main", "parent id round-trips");
         crate.Parent = null;
 
+        string previousId = crate.Id;
+        crate.Id = "crate_renamed";
+        string withRename = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        Check(withRename.Contains("Id = \"crate_renamed\"", StringComparison.Ordinal), "renamed id written");
+        Check(!withRename.Contains("Id = \"crate_01\"", StringComparison.Ordinal), "old id is not left behind");
+        WorldReadResult renamedRead = WorldCodeReader.Read(withRename, sampleWorldPath);
+        Check(renamedRead.Scene.Objects[1].Id == "crate_renamed", "rename keeps object order");
+        Check(
+            SceneEquivalence.AreEquivalent(read.Scene, renamedRead.Scene, out string renameMismatch),
+            string.IsNullOrEmpty(renameMismatch) ? "renamed scene round-trips" : renameMismatch);
+        crate.Id = previousId;
+
         string procedural = """
             using System.Numerics;
             namespace T;

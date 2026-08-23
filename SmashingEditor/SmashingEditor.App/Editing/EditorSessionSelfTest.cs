@@ -762,14 +762,23 @@ internal static class EditorSessionSelfTest
         scene.AddToSelection(childId);
         int duplicated = scene.DuplicateSelected();
         check(duplicated == 2, "duplicate parent and child");
+        HashSet<string> copyIds = new(StringComparer.Ordinal);
         SceneObject? copyChild = null;
         foreach (SceneObject obj in scene.Objects)
         {
-            if (scene.IsSelected(obj.Id) && obj.Parent is not null)
+            if (!scene.IsSelected(obj.Id))
+            {
+                continue;
+            }
+
+            copyIds.Add(obj.Id);
+            if (obj.Parent is not null)
             {
                 copyChild = obj;
             }
         }
+
+        check(copyIds.Count == duplicated, "duplicated objects get unique ids");
 
         check(
             copyChild is not null && copyChild.Parent != parentId && SceneHierarchy.Find(scene.Objects, copyChild.Parent) is not null,
@@ -781,11 +790,12 @@ internal static class EditorSessionSelfTest
 
         if (scene.FilePath is string path)
         {
-            WorldFileCommands.Save(scene);
+            string saved = WorldFileCommands.Save(scene);
             WorldReadResult reread = WorldCodeReader.ReadFile(path);
             check(
-                reread.Scene.Objects.Exists(obj => obj.Parent == "group_01"),
-                "parent survives world-file save");
+                saved.StartsWith("saved", StringComparison.Ordinal)
+                    && reread.Scene.Objects.Exists(obj => obj.Parent == "group_01"),
+                $"parent survives world-file save ({saved})");
         }
     }
 }

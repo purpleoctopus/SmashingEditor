@@ -226,26 +226,25 @@ public static class ObjectTransform
 
     /// <summary>
     /// Inverse of <see cref="Matrix.CreateFromYawPitchRoll"/> (degrees: pitch X, yaw Y, roll Z).
+    /// MonoGame stores that as YXZ; pitch is <c>asin(-M32)</c>, not <c>M23</c>.
     /// </summary>
     public static Vector3 ToEulerDegrees(Quaternion quaternion) =>
         ToEulerDegrees(Matrix.CreateFromQuaternion(quaternion));
 
     public static Vector3 ToEulerDegrees(Matrix m)
     {
-        float pitch = MathF.Asin(MathHelper.Clamp(m.M23, -1f, 1f));
+        float pitch = MathF.Asin(MathHelper.Clamp(-m.M32, -1f, 1f));
         float yaw;
         float roll;
         if (MathF.Abs(MathF.Cos(pitch)) > 1e-4f)
         {
-            yaw = MathF.Atan2(-m.M13, m.M33);
-            roll = MathF.Atan2(-m.M21, m.M22);
+            yaw = MathF.Atan2(m.M31, m.M33);
+            roll = MathF.Atan2(m.M12, m.M22);
         }
         else
         {
             roll = 0f;
-            yaw = m.M23 < 0f
-                ? MathF.Atan2(-m.M12, m.M11)
-                : MathF.Atan2(m.M12, m.M11);
+            yaw = MathF.Atan2(-m.M13, m.M11);
         }
 
         return new Vector3(

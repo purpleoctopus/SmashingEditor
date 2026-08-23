@@ -1460,7 +1460,7 @@ public sealed class EditorSceneState
         return saved;
     }
 
-    public string NextId(SceneObjectKind kind)
+    public string NextId(SceneObjectKind kind, ISet<string>? reserved = null)
     {
         string prefix = kind switch
         {
@@ -1470,17 +1470,7 @@ public sealed class EditorSceneState
             SceneObjectKind.Light => "light",
             _ => "object"
         };
-        int n = 1;
-        while (true)
-        {
-            string id = $"{prefix}_{n:D2}";
-            if (FindById(id) is null)
-            {
-                return id;
-            }
-
-            n++;
-        }
+        return NextUnusedId(prefix, reserved);
     }
 
     private string NextLightId(SceneLightKind kind)
@@ -1491,11 +1481,16 @@ public sealed class EditorSceneState
             SceneLightKind.Point => "point",
             _ => "spot"
         };
+        return NextUnusedId(prefix);
+    }
+
+    private string NextUnusedId(string prefix, ISet<string>? reserved = null)
+    {
         int n = 1;
         while (true)
         {
             string id = $"{prefix}_{n:D2}";
-            if (FindById(id) is null)
+            if (FindById(id) is null && (reserved is null || !reserved.Contains(id)))
             {
                 return id;
             }
@@ -1656,11 +1651,13 @@ public sealed class EditorSceneState
         }
 
         Dictionary<string, string> oldToNew = new(StringComparer.Ordinal);
+        HashSet<string> reserved = new(StringComparer.Ordinal);
         List<SceneObject> clones = [];
         foreach (SceneObject obj in source)
         {
             SceneObject clone = obj.Clone();
-            clone.Id = NextId(clone.Kind);
+            clone.Id = NextId(clone.Kind, reserved);
+            reserved.Add(clone.Id);
             if (clone.Camera is not null)
             {
                 clone.Camera.Main = false;

@@ -157,15 +157,46 @@ public static class WorldCodeWriter
         }
 
         SeparatedSyntaxList<CollectionElementSyntax> elements = collection.Elements;
+        HashSet<string> fileIds = [];
+        for (int i = 0; i < elements.Count; i++)
+        {
+            if (ReadIdFromElement(elements[i]) is string fileId)
+            {
+                fileIds.Add(fileId);
+            }
+        }
+
+        List<int> sceneForElement = [];
+        for (int i = 0; i < elements.Count; i++)
+        {
+            string? id = ReadIdFromElement(elements[i]);
+            if (id is not null && sceneIndex.TryGetValue(id, out int matched))
+            {
+                sceneForElement.Add(matched);
+                continue;
+            }
+
+            // Rename keeps the slot: the file id is gone, but the scene object at this
+            // index is not in the file either.
+            if (i < objects.Count && !fileIds.Contains(objects[i].Id))
+            {
+                sceneForElement.Add(i);
+                continue;
+            }
+
+            sceneForElement.Add(-1);
+        }
 
         for (int i = elements.Count - 1; i >= 0; i--)
         {
-            string? id = ReadIdFromElement(elements[i]);
-            if (id is null || !sceneIndex.ContainsKey(id))
+            if (sceneForElement[i] >= 0)
             {
-                elements = elements.RemoveAt(i);
-                changed = true;
+                continue;
             }
+
+            elements = elements.RemoveAt(i);
+            sceneForElement.RemoveAt(i);
+            changed = true;
         }
 
         HashSet<string> present = [];
@@ -177,13 +208,8 @@ public static class WorldCodeWriter
                 continue;
             }
 
-            string? id = ReadId(creation);
-            if (id is null || !sceneIndex.TryGetValue(id, out int index))
-            {
-                continue;
-            }
-
-            present.Add(id);
+            int index = sceneForElement[i];
+            present.Add(objects[index].Id);
             ObjectCreationExpressionSyntax updated = UpdateObject(creation, objects[index], layout, ref changed);
             if (updated != creation)
             {
