@@ -355,6 +355,7 @@ public static class WorldProjectLoader
         string prefix = scene + ":";
         string parent = string.IsNullOrWhiteSpace(obj.Parent) ? string.Empty : prefix + obj.Parent;
         WorldEffectMap[] maps = obj.Maps.Length == 0 ? obj.Maps : CopyMaps(obj.Maps);
+        WorldEffectParam[] parameters = obj.Params.Length == 0 ? obj.Params : CopyParams(obj.Params);
         return new WorldObject
         {
             Id = prefix + obj.Id,
@@ -371,6 +372,7 @@ public static class WorldProjectLoader
             Filter = obj.Filter,
             Effect = obj.Effect,
             Maps = maps,
+            Params = parameters,
             Target = obj.Target,
             FovDegrees = obj.FovDegrees,
             Main = obj.Main,
@@ -393,6 +395,21 @@ public static class WorldProjectLoader
             {
                 Parameter = maps[i].Parameter,
                 Asset = maps[i].Asset
+            };
+        }
+
+        return copy;
+    }
+
+    private static WorldEffectParam[] CopyParams(WorldEffectParam[] parameters)
+    {
+        WorldEffectParam[] copy = new WorldEffectParam[parameters.Length];
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            copy[i] = new WorldEffectParam
+            {
+                Name = parameters[i].Name,
+                Value = parameters[i].Value
             };
         }
 
@@ -605,7 +622,7 @@ public static class WorldLighting
         }
     }
 
-    public static void ApplyCustom(Effect effect, Matrix world, Matrix view, Matrix projection, Vector3 diffuse, Texture2D? texture, WorldEffectMap[] maps, WorldAssets assets)
+    public static void ApplyCustom(Effect effect, Matrix world, Matrix view, Matrix projection, Vector3 diffuse, Texture2D? texture, WorldEffectMap[] maps, WorldEffectParam[] parameters, WorldAssets assets, PackedLight[] lights, Vector3 eyePosition)
     {
         Set(effect, "World", world);
         Set(effect, "View", view);
@@ -647,7 +664,80 @@ public static class WorldLighting
         }
 
         SetFloatOrBool(effect, "MaskEnabled", mask);
+        BindLights(effect, lights, eyePosition);
         Set(effect, "Alpha", 1f);
+        ApplyParams(effect, parameters);
+    }
+
+    public static void BindLights(Effect effect, PackedLight[] lights, Vector3 eyePosition)
+    {
+        if (effect.Parameters["LightCount"] is null && effect.Parameters["AmbientColor"] is null)
+        {
+            return;
+        }
+
+        Set(effect, "EyePosition", eyePosition);
+        Set(effect, "CameraPosition", eyePosition);
+        if (lights.Length == 0)
+        {
+            Set(effect, "LightCount", 1f);
+            Set(effect, "AmbientColor", new Vector3(0.28f));
+            BindLightSlot(effect, 0, 0f, Vector3.One, Vector3.Zero, DefaultKeyDirection, 0f, 1f, 0f);
+            ClearLightSlots(effect, from: 1);
+            return;
+        }
+
+        Set(effect, "AmbientColor", new Vector3(0.22f, 0.22f, 0.24f));
+        int used = Math.Min(lights.Length, MaxSlots);
+        Set(effect, "LightCount", (float)used);
+        for (int i = 0; i < used; i++)
+        {
+            PackedLight light = lights[i];
+            float type = light.Kind switch
+            {
+                WorldLightKind.Directional => 0f,
+                WorldLightKind.Point => 1f,
+                WorldLightKind.Spot => 2f,
+                _ => -1f
+            };
+            float inner = MathF.Cos(MathHelper.ToRadians(MathF.Max(light.InnerConeDegrees, 0.1f)));
+            float outer = MathF.Cos(MathHelper.ToRadians(MathF.Max(light.OuterConeDegrees, light.InnerConeDegrees + 0.1f)));
+            BindLightSlot(effect, i, type, light.Color, light.Position, light.Direction, light.Range, inner, outer);
+        }
+
+        ClearLightSlots(effect, from: used);
+    }
+
+    private static void BindLightSlot(
+        Effect effect,
+        int index,
+        float type,
+        Vector3 color,
+        Vector3 position,
+        Vector3 direction,
+        float range,
+        float inner,
+        float outer)
+    {
+        string n = index.ToString();
+        Set(effect, "LightType" + n, type);
+        Set(effect, "LightColor" + n, color);
+        Set(effect, "LightPosition" + n, position);
+        Set(effect, "LightDirection" + n, direction);
+        Set(effect, "LightRange" + n, range);
+        Set(effect, "LightInner" + n, inner);
+        Set(effect, "LightOuter" + n, outer);
+        Set(effect, "LightA" + n, new Vector4(color, type));
+        Set(effect, "LightB" + n, new Vector4(position, range));
+        Set(effect, "LightC" + n, new Vector4(direction, inner));
+    }
+
+    private static void ClearLightSlots(Effect effect, int from = 0)
+    {
+        for (int i = from; i < MaxSlots; i++)
+        {
+            BindLightSlot(effect, i, -1f, Vector3.Zero, Vector3.Zero, Vector3.Zero, 0f, 1f, 0f);
+        }
     }
 
     private static bool TryBind(DirectionalLight slot, PackedLight light, Vector3 objectPosition)
@@ -712,6 +802,9 @@ public static class WorldLighting
     private static void Set(Effect effect, string name, Matrix value) =>
         effect.Parameters[name]?.SetValue(value);
 
+    private static void Set(Effect effect, string name, Vector4 value) =>
+        effect.Parameters[name]?.SetValue(value);
+
     private static void Set(Effect effect, string name, Vector3 value) =>
         effect.Parameters[name]?.SetValue(value);
 
@@ -736,6 +829,56 @@ public static class WorldLighting
         }
 
         parameter.SetValue(value ? 1f : 0f);
+    }
+
+    private static void ApplyParams(Effect effect, WorldEffectParam[] parameters)
+    {
+        if (parameters is null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            WorldEffectParam binding = parameters[i];
+            if (string.IsNullOrWhiteSpace(binding.Name) || binding.Value is null || binding.Value.Length == 0)
+            {
+                continue;
+            }
+
+            EffectParameter? parameter = effect.Parameters[binding.Name];
+            if (parameter is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (parameter.ParameterType == EffectParameterType.Bool)
+                {
+                    parameter.SetValue(binding.Value[0] > 0.5f);
+                }
+                else if (binding.Value.Length == 1)
+                {
+                    parameter.SetValue(binding.Value[0]);
+                }
+                else if (binding.Value.Length == 2)
+                {
+                    parameter.SetValue(new Vector2(binding.Value[0], binding.Value[1]));
+                }
+                else if (binding.Value.Length == 3)
+                {
+                    parameter.SetValue(new Vector3(binding.Value[0], binding.Value[1], binding.Value[2]));
+                }
+                else
+                {
+                    parameter.SetValue(new Vector4(binding.Value[0], binding.Value[1], binding.Value[2], binding.Value[3]));
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
     }
 }
 """;
@@ -920,7 +1063,7 @@ namespace __NS__.Runtime;
 
 public sealed class WorldRenderer : IDisposable
 {
-    private static readonly Color MeshTint = new(214, 122, 64);
+    private static readonly Color MeshTint = Color.White;
     private static readonly Color SpriteTint = new(72, 168, 196);
 
     private readonly GraphicsDevice _device;
@@ -967,7 +1110,7 @@ public sealed class WorldRenderer : IDisposable
                 continue;
             }
 
-            DrawMesh(obj, spawns[i], lights, view, projection);
+            DrawMesh(obj, spawns[i], lights, view, projection, cameraPosition);
         }
 
         List<(WorldSpawn Spawn, float Distance)> sprites = [];
@@ -995,7 +1138,7 @@ public sealed class WorldRenderer : IDisposable
 
         for (int i = 0; i < sprites.Count; i++)
         {
-            DrawSprite(sprites[i].Spawn, world.Objects, view, projection, cameraPosition);
+            DrawSprite(sprites[i].Spawn, world.Objects, view, projection, cameraPosition, lights);
         }
     }
 
@@ -1005,7 +1148,7 @@ public sealed class WorldRenderer : IDisposable
         _lit.Dispose();
     }
 
-    private void DrawMesh(WorldObject obj, WorldSpawn spawn, PackedLight[] lights, Matrix view, Matrix projection)
+    private void DrawMesh(WorldObject obj, WorldSpawn spawn, PackedLight[] lights, Matrix view, Matrix projection, Vector3 cameraPosition)
     {
         Model? model = string.IsNullOrWhiteSpace(obj.Asset) ? null : _assets.Model(obj.Asset);
         Effect? custom = string.IsNullOrWhiteSpace(obj.Effect) ? null : _assets.Effect(obj.Effect);
@@ -1013,7 +1156,7 @@ public sealed class WorldRenderer : IDisposable
 
         if (model is not null)
         {
-            DrawModel(model, obj, world, lights, view, projection, custom);
+            DrawModel(model, obj, world, lights, view, projection, custom, cameraPosition);
             return;
         }
 
@@ -1021,7 +1164,7 @@ public sealed class WorldRenderer : IDisposable
         VertexBuffer vertices = sphere ? _primitives.SphereVertices : _primitives.CubeVertices;
         IndexBuffer indices = sphere ? _primitives.SphereIndices : _primitives.CubeIndices;
         int primitives = sphere ? _primitives.SpherePrimitives : _primitives.CubePrimitives;
-        DrawIndexed(obj, world, lights, view, projection, custom, vertices, indices, primitives, MeshTint.ToVector3(), texture: null);
+        DrawIndexed(obj, world, lights, view, projection, custom, vertices, indices, primitives, MeshTint.ToVector3(), texture: null, cameraPosition);
     }
 
     private void DrawModel(
@@ -1031,7 +1174,8 @@ public sealed class WorldRenderer : IDisposable
         PackedLight[] lights,
         Matrix view,
         Matrix projection,
-        Effect? custom)
+        Effect? custom,
+        Vector3 cameraPosition)
     {
         Matrix[] bones = new Matrix[model.Bones.Count];
         model.CopyAbsoluteBoneTransformsTo(bones);
@@ -1048,7 +1192,7 @@ public sealed class WorldRenderer : IDisposable
 
                 _device.SetVertexBuffer(part.VertexBuffer);
                 _device.Indices = part.IndexBuffer;
-                if (custom is not null && TryCustom(custom, obj, meshWorld, view, projection, Vector3.One, texture))
+                if (custom is not null && TryCustom(custom, obj, meshWorld, view, projection, Vector3.One, texture, lights, cameraPosition))
                 {
                     DrawPart(custom, part);
                     continue;
@@ -1071,7 +1215,8 @@ public sealed class WorldRenderer : IDisposable
         IReadOnlyList<WorldObject> objects,
         Matrix view,
         Matrix projection,
-        Vector3 cameraPosition)
+        Vector3 cameraPosition,
+        PackedLight[] lights)
     {
         WorldObject obj = spawn.Source;
         Texture2D? texture = string.IsNullOrWhiteSpace(obj.Asset) ? null : _assets.Texture(obj.Asset);
@@ -1088,7 +1233,7 @@ public sealed class WorldRenderer : IDisposable
         DrawIndexed(
             obj,
             world,
-            lights: [],
+            lights,
             view,
             projection,
             custom,
@@ -1097,6 +1242,7 @@ public sealed class WorldRenderer : IDisposable
             _primitives.QuadPrimitives,
             diffuse,
             texture,
+            cameraPosition,
             lit: false);
     }
 
@@ -1112,9 +1258,10 @@ public sealed class WorldRenderer : IDisposable
         int primitiveCount,
         Vector3 diffuse,
         Texture2D? texture,
+        Vector3 cameraPosition,
         bool lit = true)
     {
-        if (custom is not null && TryCustom(custom, obj, world, view, projection, diffuse, texture))
+        if (custom is not null && TryCustom(custom, obj, world, view, projection, diffuse, texture, lights, cameraPosition))
         {
             DrawIndexedEffect(custom, vertices, indices, primitiveCount);
             return;
@@ -1147,11 +1294,13 @@ public sealed class WorldRenderer : IDisposable
         Matrix view,
         Matrix projection,
         Vector3 diffuse,
-        Texture2D? texture)
+        Texture2D? texture,
+        PackedLight[] lights,
+        Vector3 cameraPosition)
     {
         try
         {
-            WorldLighting.ApplyCustom(effect, world, view, projection, diffuse, texture, obj.Maps, _assets);
+            WorldLighting.ApplyCustom(effect, world, view, projection, diffuse, texture, obj.Maps, obj.Params, _assets, lights, cameraPosition);
             return effect.CurrentTechnique is not null;
         }
         catch (Exception exception)

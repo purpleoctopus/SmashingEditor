@@ -61,7 +61,7 @@ Loaded geometry renders with `BasicEffect` and a light rig. The editor reads pos
 
 Preview needs to know where assets live. That is editor-side configuration, so it lives in a profile committed alongside the game but **not compiled** into it, so teammates opening the same world get the same preview.
 
-**File → New** and **Save As** (new project folder) write this default next to the csproj and create an empty `assets/` folder. They never overwrite a profile that is already there. **File → Save** does not create or rewrite the profile — that path is world-file only ([Rules](#rules)).
+**File → New** and **Save As** (new project folder) write this default next to the csproj and copy `Library/` into `assets/` (write-if-missing). They never overwrite a profile that is already there. **File → Save** does not create or rewrite the profile — that path is world-file only ([Rules](#rules)).
 
 ```json
 {

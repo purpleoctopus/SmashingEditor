@@ -88,6 +88,7 @@ public static class SceneEquivalence
                 || left.Render.Filter != right.Render.Filter
                 || !string.Equals(left.Render.Effect, right.Render.Effect, StringComparison.Ordinal)
                 || !MapsEqual(left.Render.Maps, right.Render.Maps)
+                || !ParamsEqual(left.Render.Params, right.Render.Params)
                 || !ObjectCamerasEqual(left.Camera, right.Camera)
                 || !ObjectLightsEqual(left.Light, right.Light))
             {
@@ -208,6 +209,47 @@ public static class SceneEquivalence
         for (int i = 0; i < a.Count; i++)
         {
             if (a[i].Parameter != b[i].Parameter || a[i].Asset != b[i].Asset)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ParamsEqual(List<EffectParamBinding>? a, List<EffectParamBinding>? b)
+    {
+        if (IsEmpty(a) && IsEmpty(b))
+        {
+            return true;
+        }
+
+        if (a is null || b is null || a.Count != b.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Name != b[i].Name || !FloatsEqual(a[i].Value, b[i].Value))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool FloatsEqual(float[] a, float[] b)
+    {
+        if (a.Length != b.Length)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < a.Length; i++)
+        {
+            if (MathF.Abs(a[i] - b[i]) > 1e-4f)
             {
                 return false;
             }

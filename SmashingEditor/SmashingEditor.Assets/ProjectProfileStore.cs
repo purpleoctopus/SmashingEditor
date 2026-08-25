@@ -9,8 +9,9 @@ namespace SmashingEditor.Assets;
 public static class ProjectProfileStore
 {
     /// <summary>
-    /// Writes a default profile and empty <c>assets/</c> folder for a newly created world
-    /// project. Does not overwrite an existing profile. File → Save never calls this.
+    /// Writes a default profile and <c>assets/</c> folder for a newly created world
+    /// project, copying stock files from <c>Library/</c> when missing. Does not overwrite
+    /// an existing profile. File → Save never calls this.
     /// </summary>
     public static string WriteScaffold(string projectDirectory)
     {
@@ -31,6 +32,7 @@ public static class ProjectProfileStore
             Directory.CreateDirectory(Path.Combine(directory, ProjectProfile.DefaultAssetRoot));
         }
 
+        CopyLibrary(directory);
         return profilePath;
     }
 
@@ -206,5 +208,28 @@ public static class ProjectProfileStore
 
         string path = Path.Combine(directory, ProjectProfile.FileName);
         return File.Exists(path) ? path : null;
+    }
+
+    private static void CopyLibrary(string projectDirectory)
+    {
+        string assetRoot = ProjectProfile.DefaultAssetRoot;
+        string profilePath = Path.Combine(projectDirectory, ProjectProfile.FileName);
+        if (File.Exists(profilePath))
+        {
+            try
+            {
+                string json = File.ReadAllText(profilePath);
+                ProjectProfile? profile = JsonSerializer.Deserialize(json, AssetJsonContext.Default.ProjectProfile);
+                if (profile is not null && !string.IsNullOrWhiteSpace(profile.AssetRoot))
+                {
+                    assetRoot = profile.AssetRoot.Trim();
+                }
+            }
+            catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        StockLibrary.CopyInto(Path.Combine(projectDirectory, assetRoot));
     }
 }

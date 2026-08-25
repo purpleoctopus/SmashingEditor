@@ -106,7 +106,8 @@ public sealed class SceneObject
             Billboard = Render.Billboard,
             Filter = Render.Filter,
             Effect = Render.Effect,
-            Maps = Render.Maps is null ? null : [.. Render.Maps.Select(map => new EffectMapBinding { Parameter = map.Parameter, Asset = map.Asset })]
+            Maps = Render.Maps is null ? null : [.. Render.Maps.Select(map => new EffectMapBinding { Parameter = map.Parameter, Asset = map.Asset })],
+            Params = Render.Params is null ? null : [.. Render.Params.Select(param => new EffectParamBinding { Name = param.Name, Value = [.. param.Value] })]
         },
         Camera = Camera?.Clone(),
         Light = Light?.Clone(),

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Xna.Framework;
 using SmashingEditor.Assets;
 using SmashingEditor.Core.Scenes;
@@ -25,6 +26,32 @@ internal static class EditorSessionSelfTest
         try
         {
             string projectDir = Path.Combine(tempDir, "Fresh.World");
+            string noProfileDir = Path.Combine(tempDir, "NoProfile");
+            Directory.CreateDirectory(noProfileDir);
+            string noProfileWorld = Path.Combine(noProfileDir, "World.cs");
+            File.WriteAllText(noProfileWorld, "//");
+            using (AssetPreviewSession preview = new())
+            {
+                preview.Bind(noProfileWorld, null);
+                AssetResolver first = preview.Resolver;
+                preview.Bind(noProfileWorld, null);
+                Check(
+                    ReferenceEquals(first, preview.Resolver),
+                    "opening a world without a profile does not rebind every frame");
+            }
+
+            {
+                ProcessStartInfo wineEnv = new() { FileName = "dotnet" };
+                wineEnv.Environment["DISPLAY"] = ":0";
+                wineEnv.Environment["WAYLAND_DISPLAY"] = "wayland-0";
+                wineEnv.Environment["LD_LIBRARY_PATH"] = "/opt/gl";
+                EffectCompiler.ApplyWineEnvironment(wineEnv);
+                Check(!wineEnv.Environment.ContainsKey("DISPLAY"), "MGCB env drops DISPLAY");
+                Check(!wineEnv.Environment.ContainsKey("WAYLAND_DISPLAY"), "MGCB env drops WAYLAND_DISPLAY");
+                Check(!wineEnv.Environment.ContainsKey("LD_LIBRARY_PATH"), "MGCB env drops LD_LIBRARY_PATH");
+                Check(wineEnv.Environment.ContainsKey("MGFXC_WINE_PATH"), "MGCB env keeps Wine prefix");
+            }
+
             EditorSceneState scene = EditorSceneState.CreateUntitled();
             Check(WorldFileCommands.NeedsProjectFolder(scene), "untitled save needs a project folder");
             string created = WorldFileCommands.Execute(["new", projectDir, "Fresh.World"], scene);

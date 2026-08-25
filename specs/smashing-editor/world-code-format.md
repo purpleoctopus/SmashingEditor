@@ -86,6 +86,7 @@ Property initializers are used rather than constructor arguments because they ar
 | `Filter` | Optional `WorldTextureFilter.Linear` (omit = point). Scaffolded types include `WorldTextureFilter`. Sprites honour it in preview; meshes ignore it. |
 | `Effect` | Optional string literal, asset-root id of a compiled effect (`effects/tint`). Omit = `BasicEffect`. |
 | `Maps` | Optional collection of `new WorldEffectMap { Parameter = "MaskTexture", Asset = "decals/poster" }`. |
+| `Params` | Optional collection of `new WorldEffectParam { Name = "TintColor", Value = [1.15f, 0.95f, 0.75f] }`. |
 | `Position`, `Rotation`, `Scale` | `new Vector3(x, y, z)` with three numeric literals, optionally negated. Camera rotation is Euler degrees (pitch/yaw/roll); identity looks along −Z and is always written. |
 | `Target` | Legacy camera look-at. Still read; omitted Rotation is migrated from it. New saves drop it. |
 | `FovDegrees` | Camera vertical FOV. Omit = 45. |
@@ -168,6 +169,12 @@ public sealed class WorldEffectMap
     public string Asset { get; init; } = string.Empty;
 }
 
+public sealed class WorldEffectParam
+{
+    public required string Name { get; init; }
+    public float[] Value { get; init; } = [];
+}
+
 public sealed class WorldObject
 {
     public required string Id { get; init; }
@@ -183,6 +190,7 @@ public sealed class WorldObject
     public WorldTextureFilter Filter { get; init; }
     public string Effect { get; init; } = string.Empty;
     public WorldEffectMap[] Maps { get; init; } = [];
+    public WorldEffectParam[] Params { get; init; } = [];
     public Vector3 Target { get; init; }
     public float FovDegrees { get; init; } = 45f;
     public bool Main { get; init; }
@@ -200,11 +208,11 @@ The editor scaffolds this file once when creating a new world and never touches 
 
 Type names are read from the file being opened, so a project may rename `WorldObject` or the kind enum. For new files the names above are the defaults.
 
-A world project contains these types and its world files. `Asset` stays an opaque string that the consuming game resolves through its own content pipeline. The editor does **not** put `Content.mgcb` or art into the class library: on **File → New** / **Save As** (new project) it writes a sibling `editor.profile.json` and an empty `assets/` folder that are not compile items. Preview of real art is [asset-preview.md](./asset-preview.md) and does not change this format. Save still rewrites only `Settings` and `Objects`.
+A world project contains these types and its world files. `Asset` stays an opaque string that the consuming game resolves through its own content pipeline. The editor does **not** put `Content.mgcb` or art into the class library: on **File → New** / **Save As** (new project) it writes a sibling `editor.profile.json` and an `assets/` folder (copied from `Library/`) that are not compile items. Preview of real art is [asset-preview.md](./asset-preview.md) and does not change this format. Save still rewrites only `Settings` and `Objects`.
 
 The editor identifies world files from the opened `.csproj`: `Compile` items whose metadata `<Category>Scene</Category>` is set. `EnableDefaultCompileItems` is false so only listed files compile — `WorldTypes.cs` is included without that category and is never opened as a world. Nested folders with their own `.csproj` are irrelevant because they are not in this project's `Compile` list. World files carry no format header.
 
-`new` scaffolds the library as a folder you can drop into a game repo: `{Name}.csproj`, `WorldTypes.cs`, a first `World.cs`, `editor.profile.json`, empty `assets/`, and a nested `Runtime/` project with MonoGame playback helpers (transforms, lights, placeholders). The runtime csproj is not a Scene compile; the game references it from the client. Adding either csproj to a parent `.sln` is left to the game author. Save of an existing project writes those runtime files only if they are missing, so a custom asset map is kept.
+`new` scaffolds the library as a folder you can drop into a game repo: `{Name}.csproj`, `WorldTypes.cs`, a first `World.cs`, `editor.profile.json`, `assets/` copied from `Library/`, and a nested `Runtime/` project with MonoGame playback helpers (transforms, lights, placeholders). The runtime csproj is not a Scene compile; the game references it from the client. Adding either csproj to a parent `.sln` is left to the game author. Save of an existing project writes those runtime files only if they are missing, so a custom asset map is kept.
 
 ## Relationship to `SmashingEditor.Core`
 

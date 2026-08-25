@@ -22,6 +22,8 @@ internal sealed class AssetPreviewSession : IDisposable
 
     private AssetResolver _resolver = new(null);
     private ProjectProfile? _profile;
+    private string? _boundWorldPath;
+    private string? _boundProjectPath;
     private string? _boundProfilePath;
     private DateTime _profileWriteTime;
     private string? _profileMessage;
@@ -32,6 +34,8 @@ internal sealed class AssetPreviewSession : IDisposable
     public float PixelsPerUnit => _profile?.ResolvedPixelsPerUnit ?? ProjectProfile.DefaultPixelsPerUnit;
 
     public AssetResolver Resolver => _resolver;
+
+    public ProjectProfile? Profile => _profile;
 
     public IReadOnlyList<string> Messages => _messages;
 
@@ -52,7 +56,8 @@ internal sealed class AssetPreviewSession : IDisposable
         DateTime writeTime = ProfileWriteTime(profilePath);
         if (string.Equals(profilePath, _boundProfilePath, StringComparison.OrdinalIgnoreCase)
             && writeTime == _profileWriteTime
-            && (profilePath is not null || worldPath is null))
+            && string.Equals(worldPath, _boundWorldPath, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(projectPath, _boundProjectPath, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -66,6 +71,8 @@ internal sealed class AssetPreviewSession : IDisposable
             _messages.Clear();
         }
 
+        _boundWorldPath = worldPath;
+        _boundProjectPath = projectPath;
         _boundProfilePath = profilePath;
         _profileWriteTime = writeTime;
         _profile = ProjectProfileStore.LoadBeside(worldPath, projectPath, out _profileMessage);

@@ -107,6 +107,17 @@ public static class SceneValidator
                     }
                 }
             }
+
+            if (sceneObject.Render.Params is { Count: > 0 } parameters)
+            {
+                for (int p = 0; p < parameters.Count; p++)
+                {
+                    if (string.IsNullOrWhiteSpace(parameters[p].Name))
+                    {
+                        errors.Add($"Object {label}: params[{p}] is missing name.");
+                    }
+                }
+            }
         }
 
         int mainCameras = 0;

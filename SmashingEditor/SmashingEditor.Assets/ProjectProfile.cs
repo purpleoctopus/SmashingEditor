@@ -56,7 +56,7 @@ public sealed class ProjectProfile
     {
         get
         {
-            string root = string.IsNullOrWhiteSpace(AssetRoot) ? "." : AssetRoot.Trim();
+            string root = string.IsNullOrWhiteSpace(AssetRoot) ? DefaultAssetRoot : AssetRoot.Trim();
             return Path.GetFullPath(Path.Combine(ProfileDirectory, root));
         }
     }

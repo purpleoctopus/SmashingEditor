@@ -199,6 +199,7 @@ public static class WorldCodeReader
         SpriteFilter filter = SpriteFilter.Point;
         string? effect = null;
         List<EffectMapBinding>? maps = null;
+        List<EffectParamBinding>? parameters = null;
         Vector3Data cameraTarget = Vector3Data.Zero;
         float fovDegrees = SceneCameras.DefaultFovDegrees;
         bool cameraMain = false;
@@ -363,6 +364,17 @@ public static class WorldCodeReader
 
                     maps = parsedMaps;
                     break;
+                case "Params":
+                    if (!WorldLiterals.TryReadParams(assignment.Right, out List<EffectParamBinding> parsedParams, out _))
+                    {
+                        throw Fail(
+                            path,
+                            line,
+                            "Params must be a collection of `new WorldEffectParam { Name = \"TintColor\", Value = [1.15f, 0.95f, 0.75f] }`.");
+                    }
+
+                    parameters = parsedParams;
+                    break;
                 case "Target":
                     CaptureVectorType(assignment.Right, ref vectorTypeName);
                     if (!WorldLiterals.TryReadVector(assignment.Right, out cameraTarget))
@@ -506,7 +518,7 @@ public static class WorldCodeReader
             Asset = asset,
             Parent = parent,
             Transform = new TransformData { Position = position, Rotation = rotation, Scale = scale },
-            Render = new RenderData { Layer = layer, Visible = visible, Billboard = billboard, Filter = filter, Effect = effect, Maps = maps },
+            Render = new RenderData { Layer = layer, Visible = visible, Billboard = billboard, Filter = filter, Effect = effect, Maps = maps, Params = parameters },
             Camera = camera,
             Light = light,
             Tags = [.. tags]

@@ -70,7 +70,7 @@ Sprites default to `render.filter: point` (nearest-neighbour). `linear` is bilin
 
 ### Custom effect and extra maps
 
-Optional `render.effect` is an asset-root id (`effects/tint` → `.mgfxo` / `.fx`), same resolution rules as art. Missing or incompatible files fall back to `BasicEffect`. Optional `render.maps` binds extra textures by effect parameter name (conventional mask: `MaskTexture`). Omit both so existing files stay on the default rig. World files write `Effect` / `Maps` only when set. See [lighting-and-effects-preview.md](./lighting-and-effects-preview.md).
+Optional `render.effect` is an asset-root id (`effects/diffuse` → `.mgfxo` / `.fx`), same resolution rules as art. Missing or incompatible files fall back to `BasicEffect`. New projects copy `Library/` into `assets/` (today `effects/diffuse.fx`). Optional `render.maps` binds extra textures by effect parameter name (conventional mask: `MaskTexture`). Optional `render.params` stores scalar/vector overrides (`TintColor` → `[1, 0.4, 0.2]`). Omit all three so existing files stay on the default rig. World files write `Effect` / `Maps` / `Params` only when set. The inspector lists each authorable uniform from the compiled effect (or `.fx` source). See [lighting-and-effects-preview.md](./lighting-and-effects-preview.md).
 
 ### Ground height
 
@@ -175,6 +175,7 @@ The editor Objects panel is a tree (drag onto a row to parent, onto **(scene)** 
 - Camera FOV must be between 0 and 180 degrees.
 - Point/spot `range` must be a positive finite number.
 - Each `render.maps` entry must name a parameter.
+- Each `render.params` entry must name a parameter.
 - `parent`, when set, must be another object's `id`, not self, and must not form a cycle.
 
 ## Versioning

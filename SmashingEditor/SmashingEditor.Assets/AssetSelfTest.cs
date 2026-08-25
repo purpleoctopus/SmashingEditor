@@ -27,6 +27,8 @@ public static class AssetSelfTest
             TestObj(tempDir, Check);
             TestTraversal(tempDir, Check);
             TestBrowser(tempDir, Check);
+            TestSourceReader(Check);
+            TestCompiledEffect(tempDir, Check);
             TestImport(tempDir, Check);
             TestContentProject(tempDir, Check);
         }
@@ -75,6 +77,13 @@ public static class AssetSelfTest
             && loaded.ResolvedPixelsPerUnit == 50f
             && loaded.ResolvedAssetRoot == Path.GetFullPath(Path.Combine(tempDir, "assets")),
             $"relative assetRoot ({loadedMessage})");
+
+        File.WriteAllText(Path.Combine(tempDir, ProjectProfile.FileName), """{"pixelsPerUnit":50}""");
+        ProjectProfile? omitted = ProjectProfileStore.LoadBeside(world, null, out string omittedMessage);
+        check(
+            omitted is not null
+            && omitted.ResolvedAssetRoot == Path.GetFullPath(Path.Combine(tempDir, "assets")),
+            $"omitted assetRoot defaults to assets/ ({omittedMessage})");
     }
 
     private static void TestScaffold(string tempDir, Action<bool, string> check)
@@ -85,6 +94,12 @@ public static class AssetSelfTest
         check(
             Directory.Exists(Path.Combine(projectDir, ProjectProfile.DefaultAssetRoot)),
             "scaffold creates assets/");
+        string diffuse = Path.Combine(projectDir, ProjectProfile.DefaultAssetRoot, "effects", "diffuse.fx");
+        check(File.Exists(diffuse) && File.ReadAllText(diffuse).Contains("TintColor", StringComparison.Ordinal), "scaffold copies Library/effects/diffuse.fx");
+        string edited = File.ReadAllText(diffuse) + "// author note";
+        File.WriteAllText(diffuse, edited);
+        ProjectProfileStore.WriteScaffold(projectDir);
+        check(File.ReadAllText(diffuse) == edited, "scaffold does not overwrite an existing diffuse.fx");
         ProjectProfile? written = ProjectProfileStore.LoadBeside(
             Path.Combine(projectDir, "World.cs"),
             Path.Combine(projectDir, "Fresh.World.csproj"),
@@ -269,12 +284,19 @@ public static class AssetSelfTest
         File.WriteAllText(Path.Combine(assets, "props", "crate.glb"), "glb");
         File.WriteAllText(Path.Combine(assets, ".hidden"), "nope");
         File.WriteAllText(Path.Combine(assets, "decals", ".skip"), "nope");
+        Directory.CreateDirectory(Path.Combine(assets, "bin"));
+        Directory.CreateDirectory(Path.Combine(assets, "obj"));
+        File.WriteAllText(Path.Combine(assets, "Content.mgcb"), "#begin");
+        File.WriteAllText(Path.Combine(assets, "props", "crate.bin"), "gltf-buffer");
 
         check(AssetBrowser.TryList(assets, out AssetBrowserNode? root, out string listError) && root is not null, $"list root ({listError})");
         IReadOnlyList<string> folders = root!.Children.Where(node => node.IsDirectory).Select(node => node.Name).ToArray();
         IReadOnlyList<string> files = root.Children.Where(node => !node.IsDirectory).Select(node => node.Name).ToArray();
         check(folders.Contains("decals") && folders.Contains("props"), $"lists folders ({string.Join(",", folders)})");
         check(files.Count == 0 && !folders.Contains(".hidden"), "skips dotfiles at root");
+        check(!folders.Contains("bin") && !folders.Contains("obj") && !files.Contains("Content.mgcb"), "skips pipeline bin/obj/mgcb");
+        AssetBrowserNode props = root.Children.First(node => node.Name == "props");
+        check(props.Children.Any(node => node.Name == "crate.bin"), "keeps glTF .bin companions");
         AssetBrowserNode decals = root.Children.First(node => node.Name == "decals");
         check(decals.Children.Any(node => node.Name == "poster.png") && decals.Children.All(node => node.Name[0] != '.'), "lists files and skips nested dotfiles");
 
@@ -303,10 +325,82 @@ public static class AssetSelfTest
 
         check(AssetBrowser.ToAssetName("decals/poster.png", isDirectory: false) == "decals/poster", "file asset name drops extension");
         check(AssetBrowser.ToAssetName("decals", isDirectory: true) == "decals", "folder asset name keeps path");
+        Directory.CreateDirectory(Path.Combine(assets, "effects"));
+        File.WriteAllText(Path.Combine(assets, "effects", "tint.fx"), "fx");
+        File.WriteAllText(Path.Combine(assets, "decals", "poster.png"), "png");
+        IReadOnlyList<string> sprites = AssetBrowser.ListIds(assets, profile: null, AssetKind.Sprite);
+        IReadOnlyList<string> models = AssetBrowser.ListIds(assets, profile: null, AssetKind.Model);
+        IReadOnlyList<string> effects = AssetBrowser.ListIds(assets, profile: null, AssetKind.Effect);
+        check(sprites.Contains("decals/poster") && !sprites.Contains("props/crate"), $"sprite picker ids ({string.Join(",", sprites)})");
+        check(models.Contains("props/crate") && !models.Contains("props/crate.bin"), $"model picker skips glTF bin ({string.Join(",", models)})");
+        check(effects.Contains("effects/tint") && !effects.Contains("decals/poster"), $"effect picker ids ({string.Join(",", effects)})");
         check(AssetBrowser.RewriteAsset("decals/poster", "decals/poster.png", "decals/hero.png", isDirectory: false) == "decals/hero", "rewrite file rename");
         check(AssetBrowser.RewriteAsset("decals/poster.png", "decals/poster.png", "decals/hero.png", isDirectory: false) == "decals/hero.png", "rewrite authored extension");
         check(AssetBrowser.RewriteAsset("decals/poster", "decals", "art", isDirectory: true) == "art/poster", "rewrite folder prefix");
         check(AssetBrowser.RewriteAsset("decalsfoo", "decals", "art", isDirectory: true) == "decalsfoo", "folder prefix does not match decalsfoo");
+    }
+
+    private static void TestSourceReader(Action<bool, string> check)
+    {
+        const string hlsl =
+            """
+            float4x4 World;
+            float4x4 View;
+            float4x4 Projection;
+            float3 DiffuseColor = float3(1, 1, 1);
+            float3 TintColor = float3(1.15, 0.95, 0.75);
+            float TextureEnabled = 0;
+            float MaskEnabled = 0;
+            float3 AmbientColor = float3(0.28, 0.28, 0.28);
+            float LightCount = 0;
+            float3 LightColor0;
+            texture Texture;
+            texture MaskTexture;
+            """;
+        check(EffectSourceReader.TryDescribe(hlsl, out List<EffectParamInfo> parameters), "fx source lists uniforms");
+        check(parameters.Exists(p => p.Name == "TintColor" && p.Kind == EffectParamKind.Vector3), "fx lists TintColor");
+        check(parameters.Exists(p => p.Name == "MaskTexture" && p.Kind == EffectParamKind.Texture), "fx lists MaskTexture");
+        check(parameters.Exists(p => p.Name == "MaskEnabled" && p.Kind == EffectParamKind.Float), "fx lists MaskEnabled");
+        check(!parameters.Exists(p => p.Name == "World" || p.Name == "Texture"), "fx hides engine World/Texture");
+        check(!parameters.Exists(p => p.Name is "AmbientColor" or "LightCount" or "LightColor0"), "fx hides engine light uniforms");
+        float[] tint = parameters.First(p => p.Name == "TintColor").Defaults;
+        check(tint.Length == 3 && tint[0] > 1.1f && tint[1] < 1f, "fx parses TintColor default");
+        check(StockLibrary.FindRoot() is not null, "Library/ is next to the editor");
+        bool read = StockLibrary.TryRead("effects/diffuse.fx", out string stock);
+        List<EffectParamInfo> diffuse = [];
+        check(read && EffectSourceReader.TryDescribe(stock, out diffuse), "Library/effects/diffuse.fx parses");
+        check(diffuse.Exists(p => p.Name == "TintColor") && diffuse.Exists(p => p.Name == "EmissiveColor") && diffuse.Exists(p => p.Name == "SpecularPower"), "stock diffuse lists material params");
+        check(!diffuse.Exists(p => p.Name.StartsWith("Light", StringComparison.Ordinal)), "stock diffuse hides light slots");
+    }
+
+    private static void TestCompiledEffect(string tempDir, Action<bool, string> check)
+    {
+        byte[] payload = "MGFX-payload-bytes"u8.ToArray();
+        byte[] xnb = [.. "XNBd"u8.ToArray(), 0, 0, 0, 0, .. payload];
+        check(CompiledEffectFile.TryExtractFromXnb(xnb, out byte[] extracted), "xnb contains MGFX");
+        check(extracted.AsSpan().SequenceEqual(payload), "xnb extract keeps MGFX through EOF");
+        check(!CompiledEffectFile.TryExtractFromXnb("XNBd-no-magic"u8.ToArray(), out _), "xnb without MGFX is refused");
+        byte[] overflow = """
+            uniform vec4 ps_uniforms_vec4[32];
+            void main() { gl_FragColor = ps_c33; }
+            """u8.ToArray();
+        check(CompiledEffectFile.HasDesktopGlPixelPackOverflow(overflow), "full 32-slot pack with extra constants is refused");
+        byte[] tintPack = """
+            uniform vec4 ps_uniforms_vec4[4];
+            void main() { gl_FragColor = ps_c4; }
+            """u8.ToArray();
+        check(!CompiledEffectFile.HasDesktopGlPixelPackOverflow(tintPack), "small pack overrun stays loadable");
+
+        string fx = Path.Combine(tempDir, "effects", "tint.fx");
+        string mgfxo = CompiledEffectFile.MgfxoPath(fx);
+        Directory.CreateDirectory(Path.GetDirectoryName(fx)!);
+        File.WriteAllText(fx, "float3 TintColor;");
+        check(!CompiledEffectFile.IsCurrent(fx, mgfxo), "missing mgfxo is not current");
+        File.WriteAllBytes(mgfxo, [1, 2, 3]);
+        File.SetLastWriteTimeUtc(mgfxo, File.GetLastWriteTimeUtc(fx).AddMinutes(1));
+        check(CompiledEffectFile.IsCurrent(fx, mgfxo), "newer mgfxo is current");
+        File.SetLastWriteTimeUtc(fx, File.GetLastWriteTimeUtc(mgfxo).AddMinutes(1));
+        check(!CompiledEffectFile.IsCurrent(fx, mgfxo), "edited fx is not current");
     }
 
     private static void TestImport(string tempDir, Action<bool, string> check)

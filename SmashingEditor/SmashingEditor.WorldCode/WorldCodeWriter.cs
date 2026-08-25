@@ -340,6 +340,14 @@ public static class WorldCodeWriter
                 : null,
             layout,
             ref changed);
+        updated = SetAssignment(
+            updated,
+            "Params",
+            sceneObject.Render.Params is { Count: > 0 } parameters
+                ? WorldLiterals.ParamsExpression(layout.EffectParamTypeName, parameters)
+                : null,
+            layout,
+            ref changed);
         bool isCamera = sceneObject.Kind == SceneObjectKind.Camera;
         CameraData camera = sceneObject.Camera ?? new CameraData();
         updated = SetAssignment(
@@ -509,6 +517,11 @@ public static class WorldCodeWriter
         if (sceneObject.Render.Maps is { Count: > 0 } maps)
         {
             lines.Add($"Maps = {WorldLiterals.MapsExpression(layout.EffectMapTypeName, maps).ToFullString()}");
+        }
+
+        if (sceneObject.Render.Params is { Count: > 0 } parameters)
+        {
+            lines.Add($"Params = {WorldLiterals.ParamsExpression(layout.EffectParamTypeName, parameters).ToFullString()}");
         }
 
         if (sceneObject.Kind == SceneObjectKind.Camera)
@@ -723,6 +736,12 @@ public static class WorldCodeWriter
             return MapsEqual(em, nm);
         }
 
+        if (WorldLiterals.TryReadParams(existing, out List<EffectParamBinding> ep, out _)
+            && WorldLiterals.TryReadParams(next, out List<EffectParamBinding> np, out _))
+        {
+            return ParamsEqual(ep, np);
+        }
+
         if (WorldLiterals.TryReadStringArray(existing, out string[] ea) && WorldLiterals.TryReadStringArray(next, out string[] na))
         {
             return ea.SequenceEqual(na);
@@ -770,6 +789,7 @@ public static class WorldCodeWriter
         "Tags" => WorldLiterals.TryReadStringArray(existing, out string[] tags) && tags.Length == 0,
         "Effect" => WorldLiterals.TryReadString(existing, out string effect) && effect.Length == 0,
         "Maps" => WorldLiterals.TryReadMaps(existing, out List<EffectMapBinding> maps, out _) && maps.Count == 0,
+        "Params" => WorldLiterals.TryReadParams(existing, out List<EffectParamBinding> parameters, out _) && parameters.Count == 0,
         "Lights" => WorldLiterals.TryReadLights(existing, out List<SceneLight> lights, out _, out _) && lights.Count == 0,
         "Target" => WorldLiterals.TryReadVector(existing, out Vector3Data target) && IsZero(target),
         "FovDegrees" => WorldLiterals.TryReadFloat(existing, out float fov) && MathF.Abs(fov - SceneCameras.DefaultFovDegrees) <= 1e-5f,
@@ -805,6 +825,15 @@ public static class WorldCodeWriter
         left.Settings.Lights = a;
         SceneData right = SceneData.CreateEmpty("cmp");
         right.Settings.Lights = b;
+        return SceneEquivalence.AreEquivalent(left, right, out _);
+    }
+
+    private static bool ParamsEqual(List<EffectParamBinding> a, List<EffectParamBinding> b)
+    {
+        SceneData left = SceneData.CreateEmpty("cmp");
+        left.Objects.Add(new SceneObject { Id = "a", Kind = SceneObjectKind.Mesh, Render = new RenderData { Params = a } });
+        SceneData right = SceneData.CreateEmpty("cmp");
+        right.Objects.Add(new SceneObject { Id = "a", Kind = SceneObjectKind.Mesh, Render = new RenderData { Params = b } });
         return SceneEquivalence.AreEquivalent(left, right, out _);
     }
 

@@ -514,6 +514,105 @@ internal static class WorldLiterals
         return SyntaxFactory.ParseExpression($"[{inner}]");
     }
 
+    public static bool TryReadParams(ExpressionSyntax expression, out List<EffectParamBinding> parameters, out string typeName)
+    {
+        parameters = [];
+        typeName = WorldFileLayout.DefaultEffectParamTypeName;
+        if (expression is not CollectionExpressionSyntax collection)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < collection.Elements.Count; i++)
+        {
+            if (collection.Elements[i] is not ExpressionElementSyntax element
+                || !TryReadParam(element.Expression, out EffectParamBinding parameter, out string parsedType))
+            {
+                parameters = [];
+                return false;
+            }
+
+            typeName = parsedType;
+            parameters.Add(parameter);
+        }
+
+        return true;
+    }
+
+    public static bool TryReadParam(ExpressionSyntax expression, out EffectParamBinding parameter, out string typeName)
+    {
+        parameter = new EffectParamBinding();
+        typeName = WorldFileLayout.DefaultEffectParamTypeName;
+        if (expression is not ObjectCreationExpressionSyntax creation || creation.Initializer is null)
+        {
+            return false;
+        }
+
+        typeName = creation.Type.ToString();
+        foreach (ExpressionSyntax entry in creation.Initializer.Expressions)
+        {
+            if (entry is not AssignmentExpressionSyntax assignment
+                || assignment.Left is not IdentifierNameSyntax name)
+            {
+                return false;
+            }
+
+            if (name.Identifier.Text == "Name")
+            {
+                if (!TryReadString(assignment.Right, out string paramName))
+                {
+                    return false;
+                }
+
+                parameter.Name = paramName;
+            }
+            else if (name.Identifier.Text == "Value")
+            {
+                if (!TryReadFloatArray(assignment.Right, out float[] values))
+                {
+                    return false;
+                }
+
+                parameter.Value = values;
+            }
+        }
+
+        return parameter.Name.Length > 0;
+    }
+
+    public static bool TryReadFloatArray(ExpressionSyntax expression, out float[] values)
+    {
+        values = [];
+        if (expression is not CollectionExpressionSyntax collection)
+        {
+            return false;
+        }
+
+        List<float> list = [];
+        for (int i = 0; i < collection.Elements.Count; i++)
+        {
+            if (collection.Elements[i] is not ExpressionElementSyntax element
+                || !TryReadFloat(element.Expression, out float value))
+            {
+                return false;
+            }
+
+            list.Add(value);
+        }
+
+        values = [.. list];
+        return true;
+    }
+
+    public static ExpressionSyntax ParamsExpression(string paramTypeName, IReadOnlyList<EffectParamBinding> parameters)
+    {
+        string inner = string.Join(
+            ", ",
+            parameters.Select(parameter =>
+                $"new {paramTypeName} {{ Name = {StringExpression(parameter.Name).ToFullString()}, Value = [{string.Join(", ", parameter.Value.Select(FormatFloat))}] }}"));
+        return SyntaxFactory.ParseExpression($"[{inner}]");
+    }
+
     private static bool IsWhite(Vector3Data color) =>
         MathF.Abs(color.X - 1f) <= 1e-5f && MathF.Abs(color.Y - 1f) <= 1e-5f && MathF.Abs(color.Z - 1f) <= 1e-5f;
 

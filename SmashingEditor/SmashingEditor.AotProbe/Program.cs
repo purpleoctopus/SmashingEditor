@@ -118,7 +118,8 @@ static int SelfTest()
                     Visible = false,
                     Billboard = false,
                     Effect = "effects/tint",
-                    Maps = [new EffectMapBinding { Parameter = "MaskTexture", Asset = "decals/poster" }]
+                    Maps = [new EffectMapBinding { Parameter = "MaskTexture", Asset = "decals/poster" }],
+                    Params = [new EffectParamBinding { Name = "TintColor", Value = [1.15f, 0.95f, 0.75f] }]
                 },
                 Tags = ["spawn", "breakable"]
             },
@@ -192,6 +193,7 @@ static int SelfTest()
     Expect(mesh.Transform.Scale == new Vector3Data(2f, 1f, 1f), "mesh scale preserved", failures);
     Expect(mesh.Render is { Layer: 3, Visible: false, Billboard: false, Effect: "effects/tint" }, "mesh render block preserved", failures);
     Expect(mesh.Render.Maps is [{ Parameter: "MaskTexture", Asset: "decals/poster" }], "mesh effect maps preserved", failures);
+    Expect(mesh.Render.Params is [{ Name: "TintColor" }], "mesh effect params preserved", failures);
     Expect(json.Contains("\"effect\": \"effects/tint\"", StringComparison.Ordinal), "effect path serialized", failures);
     Expect(mesh.Tags is ["spawn", "breakable"], "mesh tags preserved", failures);
     Expect(mesh.Shape == MeshShape.Cube, "omitted shape defaults to cube", failures);

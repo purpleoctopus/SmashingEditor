@@ -73,8 +73,9 @@ internal static class ContentBuildCommands
         EnsureDirectories(full, working);
         ProcessStartInfo start = new()
         {
-            FileName = "dotnet",
+            FileName = EffectCompiler.ResolveDotnet(),
             WorkingDirectory = working,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -83,23 +84,49 @@ internal static class ContentBuildCommands
         start.ArgumentList.Add("exec");
         start.ArgumentList.Add(dll);
         start.ArgumentList.Add(Path.GetFileName(full));
+        EffectCompiler.ApplyWineEnvironment(start);
 
         try
         {
-            using Process process = Process.Start(start) ?? throw new IOException("failed to start MGCB");
-            string stdout = process.StandardOutput.ReadToEnd();
-            string stderr = process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            string output = (stdout + stderr).Trim();
-            string summary = process.ExitCode == 0
-                ? SummarizeSuccess(output, Path.GetFileName(full))
-                : SummarizeFailure(output);
-            return new ContentBuildResult
+            if (!Monitor.TryEnter(EffectCompiler.MgcbGate, 25_000))
             {
-                ExitCode = process.ExitCode,
-                Output = output,
-                Summary = summary
-            };
+                return new ContentBuildResult
+                {
+                    ExitCode = 1,
+                    Output = string.Empty,
+                    Summary = "build content: MGCB is busy compiling another shader"
+                };
+            }
+
+            try
+            {
+                using Process process = Process.Start(start) ?? throw new IOException("failed to start MGCB");
+                try
+                {
+                    process.StandardInput.Close();
+                }
+                catch (IOException)
+                {
+                }
+
+                string stdout = process.StandardOutput.ReadToEnd();
+                string stderr = process.StandardError.ReadToEnd();
+                process.WaitForExit();
+                string output = (stdout + stderr).Trim();
+                string summary = process.ExitCode == 0
+                    ? SummarizeSuccess(output, Path.GetFileName(full))
+                    : SummarizeFailure(output);
+                return new ContentBuildResult
+                {
+                    ExitCode = process.ExitCode,
+                    Output = output,
+                    Summary = summary
+                };
+            }
+            finally
+            {
+                Monitor.Exit(EffectCompiler.MgcbGate);
+            }
         }
         catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception)
         {

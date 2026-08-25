@@ -22,6 +22,7 @@ if (args is ["--write-samples"])
         });
     GltfSampleWriter.WriteCubeGlbFile(Path.Combine(assets, "props", "crate.glb"));
     GltfSampleWriter.WriteCubeGltf(Path.Combine(assets, "props"), "crate");
+    StockLibrary.CopyInto(assets);
     Console.WriteLine("wrote sample assets under " + assets);
     return;
 }

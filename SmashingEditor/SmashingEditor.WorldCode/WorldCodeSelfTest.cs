@@ -179,6 +179,7 @@ public static class WorldCodeSelfTest
 
         crate.Render.Effect = "effects/tint";
         crate.Render.Maps = [new EffectMapBinding { Parameter = "MaskTexture", Asset = "decals/poster" }];
+        crate.Render.Params = [new EffectParamBinding { Name = "TintColor", Value = [1.15f, 0.95f, 0.75f] }];
         string withEffect = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
         Check(withEffect.Contains("Effect = \"effects/tint\"", StringComparison.Ordinal), "effect path written");
         WorldReadResult effectRead = WorldCodeReader.Read(withEffect, sampleWorldPath);
@@ -186,8 +187,12 @@ public static class WorldCodeSelfTest
         Check(
             effectRead.Scene.Objects[1].Render.Maps is [{ Parameter: "MaskTexture", Asset: "decals/poster" }],
             "effect map round-trips");
+        Check(
+            effectRead.Scene.Objects[1].Render.Params is [{ Name: "TintColor", Value: [1.15f, 0.95f, 0.75f] }],
+            "effect params round-trip");
         crate.Render.Effect = null;
         crate.Render.Maps = null;
+        crate.Render.Params = null;
 
         crate.Parent = "main";
         string withParent = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);

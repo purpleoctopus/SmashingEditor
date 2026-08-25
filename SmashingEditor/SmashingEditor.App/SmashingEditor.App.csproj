@@ -18,6 +18,7 @@
     </ItemGroup>
     <ItemGroup>
         <None Include="..\samples\world\**\*" CopyToOutputDirectory="PreserveNewest" Link="samples\world\%(RecursiveDir)%(Filename)%(Extension)"/>
+        <None Include="..\Library\**\*" CopyToOutputDirectory="PreserveNewest" Link="Library\%(RecursiveDir)%(Filename)%(Extension)"/>
         <None Include="Content\Lighting.xnb" CopyToOutputDirectory="PreserveNewest" Link="Content\Lighting.xnb"/>
     </ItemGroup>
 </Project>

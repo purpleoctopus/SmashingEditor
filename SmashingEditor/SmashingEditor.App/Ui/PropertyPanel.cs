@@ -1,5 +1,6 @@
 using System.Numerics;
 using ImGuiNET;
+using SmashingEditor.Assets;
 using SmashingEditor.Core.Scenes;
 
 namespace SmashingEditor.App;
@@ -13,7 +14,7 @@ internal static class PropertyPanel
 
     public static bool Hovered { get; private set; }
 
-    public static void Draw(EditorSceneState scene, ManifestSession manifest, ref bool open)
+    public static void Draw(EditorSceneState scene, ManifestSession manifest, EffectPreviewSession effects, ref bool open)
     {
         if (!open)
         {
@@ -86,39 +87,19 @@ internal static class PropertyPanel
             }
         }
 
+        ProjectProfile? profile = ProjectProfileStore.LoadBeside(
+            scene.FilePath,
+            scene.Project?.ProjectPath,
+            out _);
+        string? assetRoot = profile?.ResolvedAssetRoot;
+
         if (selected.Kind is not SceneObjectKind.Camera and not SceneObjectKind.Light)
         {
-            string asset = selected.Asset;
-            if (ImGui.InputText("Asset", ref asset, 256) && asset != selected.Asset)
+            AssetKind assetKind = selected.Kind == SceneObjectKind.Sprite ? AssetKind.Sprite : AssetKind.Model;
+            List<string> assetIds = AssetBrowser.ListIds(assetRoot, profile, assetKind);
+            if (DrawIdCombo("Asset", selected.Asset, assetIds, manifest.Entries, out string asset))
             {
-                scene.TrySetSelectedAsset(asset, "inspector-asset");
-            }
-
-            if (ImGui.IsItemDeactivatedAfterEdit())
-            {
-                scene.Undo.EndCoalesce();
-            }
-
-            if (manifest.Entries.Count > 0 && ImGui.BeginCombo("Manifest", string.IsNullOrEmpty(selected.Asset) ? "(pick)" : selected.Asset))
-            {
-                foreach (AssetManifestEntry entry in manifest.Entries)
-                {
-                    bool isSelected = selected.Asset == entry.Id;
-                    string label = string.Equals(entry.Label, entry.Id, StringComparison.Ordinal)
-                        ? entry.Id
-                        : $"{entry.Id}  {entry.Label}";
-                    if (ImGui.Selectable(label, isSelected))
-                    {
-                        scene.TrySetSelectedAsset(entry.Id);
-                    }
-
-                    if (isSelected)
-                    {
-                        ImGui.SetItemDefaultFocus();
-                    }
-                }
-
-                ImGui.EndCombo();
+                scene.TrySetSelectedAsset(asset);
             }
         }
 
@@ -251,23 +232,18 @@ internal static class PropertyPanel
                     scene.TrySetSelectedFilter(filter == 1 ? SpriteFilter.Linear : SpriteFilter.Point);
                 }
 
-                string effect = selected.Render.Effect ?? string.Empty;
-                if (ImGui.InputText("Effect", ref effect, 256) && effect != (selected.Render.Effect ?? string.Empty))
+                List<string> effectIds = AssetBrowser.ListIds(assetRoot, profile, AssetKind.Effect);
+                if (DrawIdCombo("Effect", selected.Render.Effect ?? string.Empty, effectIds, manifest: null, out string effect))
                 {
-                    scene.TrySetSelectedEffect(effect, "inspector-effect");
-                }
-
-                if (ImGui.IsItemDeactivatedAfterEdit())
-                {
-                    scene.Undo.EndCoalesce();
+                    scene.TrySetSelectedEffect(effect);
                 }
 
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip("Asset-root id of a compiled .mgfxo (or .fx). Missing files keep BasicEffect.");
+                    ImGui.SetTooltip("Compiled .mgfxo under the asset root (or .fx). Missing files keep BasicEffect.");
                 }
 
-                DrawMaps(scene, selected);
+                DrawEffectInputs(scene, selected, assetRoot, profile, effects);
             }
         }
 
@@ -421,11 +397,338 @@ internal static class PropertyPanel
         }
     }
 
-    private static void DrawMaps(EditorSceneState scene, SceneObject selected)
+    private static bool DrawIdCombo(
+        string label,
+        string current,
+        IReadOnlyList<string> ids,
+        IReadOnlyList<AssetManifestEntry>? manifest,
+        out string next)
+    {
+        next = current;
+        List<string> options = MergeIds(ids, manifest, current);
+        string preview = string.IsNullOrEmpty(current) ? "(none)" : current;
+        if (!ImGui.BeginCombo(label, preview))
+        {
+            return false;
+        }
+
+        bool changed = false;
+        if (ImGui.Selectable("(none)", string.IsNullOrEmpty(current)))
+        {
+            next = string.Empty;
+            changed = true;
+        }
+
+        if (string.IsNullOrEmpty(current))
+        {
+            ImGui.SetItemDefaultFocus();
+        }
+
+        foreach (string id in options)
+        {
+            bool isSelected = string.Equals(current, id, StringComparison.Ordinal);
+            if (ImGui.Selectable(DisplayLabel(id, manifest), isSelected))
+            {
+                next = id;
+                changed = true;
+            }
+
+            if (isSelected)
+            {
+                ImGui.SetItemDefaultFocus();
+            }
+        }
+
+        ImGui.EndCombo();
+        return changed && next != current;
+    }
+
+    private static List<string> MergeIds(
+        IReadOnlyList<string> files,
+        IReadOnlyList<AssetManifestEntry>? manifest,
+        string current)
+    {
+        List<string> ids = [.. files];
+        if (manifest is not null)
+        {
+            foreach (AssetManifestEntry entry in manifest)
+            {
+                if (string.IsNullOrWhiteSpace(entry.Id))
+                {
+                    continue;
+                }
+
+                string id = entry.Id.Trim();
+                if (!ContainsId(ids, id))
+                {
+                    ids.Add(id);
+                }
+            }
+        }
+
+        if (!string.IsNullOrEmpty(current) && !ContainsId(ids, current))
+        {
+            ids.Add(current);
+        }
+
+        ids.Sort(StringComparer.OrdinalIgnoreCase);
+        return ids;
+    }
+
+    private static bool ContainsId(List<string> ids, string id)
+    {
+        for (int i = 0; i < ids.Count; i++)
+        {
+            if (string.Equals(ids[i], id, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string DisplayLabel(string id, IReadOnlyList<AssetManifestEntry>? manifest)
+    {
+        if (manifest is null)
+        {
+            return id;
+        }
+
+        foreach (AssetManifestEntry entry in manifest)
+        {
+            if (string.Equals(entry.Id, id, StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(entry.Label)
+                && !string.Equals(entry.Label, entry.Id, StringComparison.Ordinal))
+            {
+                return $"{id}  {entry.Label}";
+            }
+        }
+
+        return id;
+    }
+
+    private static void DrawEffectInputs(
+        EditorSceneState scene,
+        SceneObject selected,
+        string? assetRoot,
+        ProjectProfile? profile,
+        EffectPreviewSession effects)
+    {
+        IReadOnlyList<EffectParamInfo> catalog = effects.Describe(selected);
+        if (catalog.Count == 0)
+        {
+            DrawMaps(scene, selected, assetRoot, profile);
+            return;
+        }
+
+        List<string> textureIds = AssetBrowser.ListIds(assetRoot, profile, AssetKind.Sprite);
+        ImGui.TextUnformatted("Effect params");
+        List<EffectMapBinding> maps = selected.Render.Maps is { Count: > 0 }
+            ? [.. selected.Render.Maps]
+            : [];
+        List<EffectParamBinding> parameters = selected.Render.Params is { Count: > 0 }
+            ? [.. selected.Render.Params]
+            : [];
+        bool mapsChanged = false;
+        bool paramsChanged = false;
+        for (int i = 0; i < catalog.Count; i++)
+        {
+            EffectParamInfo info = catalog[i];
+            ImGui.PushID(info.Name);
+            if (info.Kind == EffectParamKind.Texture)
+            {
+                string current = FindMap(maps, info.Name);
+                if (DrawIdCombo(info.Name, current, textureIds, manifest: null, out string picked))
+                {
+                    UpsertMap(maps, info.Name, picked);
+                    mapsChanged = true;
+                }
+            }
+            else if (DrawValueParam(info, parameters))
+            {
+                paramsChanged = true;
+            }
+
+            ImGui.PopID();
+        }
+
+        if (mapsChanged)
+        {
+            scene.TrySetSelectedMaps(maps);
+        }
+
+        if (paramsChanged)
+        {
+            scene.TrySetSelectedParams(parameters);
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
+        }
+    }
+
+    private static bool DrawValueParam(EffectParamInfo info, List<EffectParamBinding> parameters)
+    {
+        float[] values = CurrentValues(parameters, info);
+        bool changed = false;
+        switch (info.Kind)
+        {
+            case EffectParamKind.Bool:
+                bool flag = values[0] > 0.5f;
+                if (ImGui.Checkbox(info.Name, ref flag))
+                {
+                    values[0] = flag ? 1f : 0f;
+                    changed = true;
+                }
+
+                break;
+            case EffectParamKind.Float:
+                if (ImGui.DragFloat(info.Name, ref values[0], 0.01f))
+                {
+                    changed = true;
+                }
+
+                break;
+            case EffectParamKind.Vector2:
+                Vector2 xy = new(values[0], values[1]);
+                if (ImGui.DragFloat2(info.Name, ref xy, 0.01f))
+                {
+                    values[0] = xy.X;
+                    values[1] = xy.Y;
+                    changed = true;
+                }
+
+                break;
+            case EffectParamKind.Vector3:
+                Vector3 xyz = new(values[0], values[1], values[2]);
+                if (info.Name.Contains("Color", StringComparison.OrdinalIgnoreCase)
+                    ? ImGui.ColorEdit3(info.Name, ref xyz, ImGuiColorEditFlags.Float | ImGuiColorEditFlags.HDR)
+                    : ImGui.DragFloat3(info.Name, ref xyz, 0.01f))
+                {
+                    values[0] = xyz.X;
+                    values[1] = xyz.Y;
+                    values[2] = xyz.Z;
+                    changed = true;
+                }
+
+                break;
+            case EffectParamKind.Vector4:
+                Vector4 xyzw = new(values[0], values[1], values[2], values[3]);
+                if (info.Name.Contains("Color", StringComparison.OrdinalIgnoreCase)
+                    ? ImGui.ColorEdit4(info.Name, ref xyzw, ImGuiColorEditFlags.Float | ImGuiColorEditFlags.HDR)
+                    : ImGui.DragFloat4(info.Name, ref xyzw, 0.01f))
+                {
+                    values[0] = xyzw.X;
+                    values[1] = xyzw.Y;
+                    values[2] = xyzw.Z;
+                    values[3] = xyzw.W;
+                    changed = true;
+                }
+
+                break;
+        }
+
+        if (changed)
+        {
+            UpsertParam(parameters, info.Name, values);
+        }
+
+        return changed;
+    }
+
+    private static float[] CurrentValues(List<EffectParamBinding> parameters, EffectParamInfo info)
+    {
+        int count = info.Kind switch
+        {
+            EffectParamKind.Vector2 => 2,
+            EffectParamKind.Vector3 => 3,
+            EffectParamKind.Vector4 => 4,
+            _ => 1
+        };
+        float[] values = new float[count];
+        float[] source = info.Defaults.Length >= count ? info.Defaults : [];
+        for (int i = 0; i < count && i < source.Length; i++)
+        {
+            values[i] = source[i];
+        }
+
+        EffectParamBinding? binding = parameters.Find(parameter =>
+            string.Equals(parameter.Name, info.Name, StringComparison.OrdinalIgnoreCase));
+        if (binding is not null)
+        {
+            for (int i = 0; i < count && i < binding.Value.Length; i++)
+            {
+                values[i] = binding.Value[i];
+            }
+        }
+
+        return values;
+    }
+
+    private static string FindMap(List<EffectMapBinding> maps, string name)
+    {
+        for (int i = 0; i < maps.Count; i++)
+        {
+            if (string.Equals(maps[i].Parameter, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return maps[i].Asset;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static void UpsertMap(List<EffectMapBinding> maps, string name, string asset)
+    {
+        for (int i = 0; i < maps.Count; i++)
+        {
+            if (string.Equals(maps[i].Parameter, name, StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrWhiteSpace(asset))
+                {
+                    maps.RemoveAt(i);
+                }
+                else
+                {
+                    maps[i] = new EffectMapBinding { Parameter = name, Asset = asset };
+                }
+
+                return;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(asset))
+        {
+            maps.Add(new EffectMapBinding { Parameter = name, Asset = asset });
+        }
+    }
+
+    private static void UpsertParam(List<EffectParamBinding> parameters, string name, float[] values)
+    {
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            if (string.Equals(parameters[i].Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                parameters[i] = new EffectParamBinding { Name = name, Value = [.. values] };
+                return;
+            }
+        }
+
+        parameters.Add(new EffectParamBinding { Name = name, Value = [.. values] });
+    }
+
+    private static void DrawMaps(
+        EditorSceneState scene,
+        SceneObject selected,
+        string? assetRoot,
+        ProjectProfile? profile)
     {
         List<EffectMapBinding> maps = selected.Render.Maps is { Count: > 0 }
             ? [.. selected.Render.Maps]
             : [];
+        List<string> textureIds = AssetBrowser.ListIds(assetRoot, profile, AssetKind.Sprite);
         ImGui.TextUnformatted("Maps");
         int remove = -1;
         for (int i = 0; i < maps.Count; i++)
@@ -437,7 +740,12 @@ internal static class PropertyPanel
             bool changed = ImGui.InputText("##param", ref parameter, 64);
             ImGui.SameLine();
             ImGui.SetNextItemWidth(110f);
-            changed = ImGui.InputText("##asset", ref asset, 128) || changed;
+            if (DrawIdCombo("##asset", asset, textureIds, manifest: null, out string picked))
+            {
+                asset = picked;
+                changed = true;
+            }
+
             ImGui.SameLine();
             if (ImGui.Button("X"))
             {

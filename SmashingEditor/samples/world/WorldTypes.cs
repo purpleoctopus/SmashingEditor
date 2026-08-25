@@ -44,6 +44,12 @@ public sealed class WorldEffectMap
     public string Asset { get; init; } = string.Empty;
 }
 
+public sealed class WorldEffectParam
+{
+    public required string Name { get; init; }
+    public float[] Value { get; init; } = [];
+}
+
 public sealed class WorldObject
 {
     public required string Id { get; init; }
@@ -60,6 +66,7 @@ public sealed class WorldObject
     public WorldTextureFilter Filter { get; init; }
     public string Effect { get; init; } = string.Empty;
     public WorldEffectMap[] Maps { get; init; } = [];
+    public WorldEffectParam[] Params { get; init; } = [];
     public Vector3 Target { get; init; }
     public float FovDegrees { get; init; } = 45f;
     public bool Main { get; init; }

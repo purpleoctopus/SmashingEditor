@@ -28,4 +28,8 @@ public sealed class RenderData
     /// <summary>Extra textures bound by effect parameter name. Omitted when empty.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<EffectMapBinding>? Maps { get; set; }
+
+    /// <summary>Scalar and vector effect overrides. Omitted when empty. Textures stay in <see cref="Maps"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<EffectParamBinding>? Params { get; set; }
 }

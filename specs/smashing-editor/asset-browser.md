@@ -9,10 +9,10 @@ The panel is a view of the project profile's `assetRoot` (created empty on **Fil
 | Shown | Not shown |
 |---|---|
 | Directories and files **inside** `assetRoot` (no synthetic root row) | Files above the root, or `..` |
-| Names the author created or imported | Dotfiles (`.*`) |
+| Names the author created or imported | Dotfiles (`.*`), `bin/`, `obj/`, `*.mgcb` (pipeline output and the content project) |
 | Immediate refresh after import / create / rename / delete / move | Live `FileSystemWatcher` (optional later) |
 
-Selecting a file does **not** assign `Asset` on the scene object in this epic; the Inspector **Asset** field remains an authoring path. Drag-into-viewport is [E13](./epics/13-authoring-speed.md).
+Selecting a file does **not** assign `Asset` on the scene object in this epic; the Inspector **Asset** and **Effect** fields are dropdowns of classified files under `assetRoot`. Drag-into-viewport is [E13](./epics/13-authoring-speed.md).
 
 ## Docking
 

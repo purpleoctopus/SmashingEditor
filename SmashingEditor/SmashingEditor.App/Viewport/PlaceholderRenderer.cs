@@ -10,7 +10,7 @@ namespace SmashingEditor.App;
 /// </summary>
 internal sealed class PlaceholderRenderer : IDisposable
 {
-    private static readonly Color MeshColor = new(214, 122, 64);
+    private static readonly Color MeshColor = Color.White;
     private static readonly Color SpriteColor = new(72, 168, 196);
     private static readonly Color SelectionColor = new(250, 220, 80);
     private static readonly Color MissingColor = new(220, 64, 96);
@@ -166,7 +166,7 @@ internal sealed class PlaceholderRenderer : IDisposable
             graphicsDevice.SamplerStates[0] = SamplerFor(_sprites[i].Render.Filter);
             PreviewSlot slot = preview?.Invoke(_sprites[i]) ?? PreviewSlot.Unassigned;
             CustomPreview custom = customPreview?.Invoke(_sprites[i]) ?? CustomPreview.None;
-            DrawSprite(graphicsDevice, _sprites[i], slot, custom, cameraPosition, view, projection, pixelsPerUnit);
+            DrawSprite(graphicsDevice, _sprites[i], slot, custom, cameraPosition, view, projection, pixelsPerUnit, objects, renderLights);
         }
 
         graphicsDevice.BlendState = BlendState.Opaque;
@@ -365,7 +365,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         IndexBuffer indices = mesh?.Indices ?? (obj.Shape == MeshShape.Sphere ? _sphereIndices : _cubeIndices);
         int primitives = mesh?.PrimitiveCount ?? (obj.Shape == MeshShape.Sphere ? _spherePrimitives : 12);
 
-        if (TryDrawCustom(graphicsDevice, custom, world, view, projection, diffuse, texture, vertices, indices, primitives))
+        if (TryDrawCustom(graphicsDevice, custom, world, view, projection, diffuse, texture, vertices, indices, primitives, objects, cameraPosition, renderLights))
         {
             return;
         }
@@ -421,7 +421,9 @@ internal sealed class PlaceholderRenderer : IDisposable
         Vector3 cameraPosition,
         Matrix view,
         Matrix projection,
-        float pixelsPerUnit)
+        float pixelsPerUnit,
+        IReadOnlyList<SceneObject> objects,
+        bool renderLights)
     {
         Vector3 scale = ObjectTransform.VisualScale(
             obj,
@@ -433,7 +435,7 @@ internal sealed class PlaceholderRenderer : IDisposable
 
         Texture2D? texture = slot.Status == PreviewStatus.Ready ? slot.Texture : null;
         Vector3 diffuse = texture is not null ? Vector3.One : PlaceholderTint(slot, SpriteColor).ToVector3();
-        if (TryDrawCustom(graphicsDevice, custom, world, view, projection, diffuse, texture, _quadVertices, _quadIndices, 2))
+        if (TryDrawCustom(graphicsDevice, custom, world, view, projection, diffuse, texture, _quadVertices, _quadIndices, 2, objects, cameraPosition, renderLights))
         {
             _litEffect.LightingEnabled = true;
             return;
@@ -635,7 +637,10 @@ internal sealed class PlaceholderRenderer : IDisposable
         Texture2D? texture,
         VertexBuffer vertices,
         IndexBuffer indices,
-        int primitiveCount)
+        int primitiveCount,
+        IReadOnlyList<SceneObject> objects,
+        Vector3 eyePosition,
+        bool lightingEnabled)
     {
         if (custom.Effect is null)
         {
@@ -644,12 +649,24 @@ internal sealed class PlaceholderRenderer : IDisposable
 
         try
         {
-            SceneLighting.ApplyCustom(custom.Effect, world, view, projection, diffuse, texture, custom.Maps);
+            SceneLighting.ApplyCustom(
+                custom.Effect,
+                world,
+                view,
+                projection,
+                diffuse,
+                texture,
+                custom.Maps,
+                custom.Params,
+                objects,
+                eyePosition,
+                lightingEnabled);
             DrawIndexed(graphicsDevice, custom.Effect, vertices, indices, primitiveCount);
             return true;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            custom.OnGpuError?.Invoke(exception.Message);
             return false;
         }
     }

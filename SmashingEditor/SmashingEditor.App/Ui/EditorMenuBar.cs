@@ -1156,11 +1156,14 @@ internal sealed class EditorMenuBar
 
     public void DrawDialogBlocker()
     {
-        if (!DialogOpen)
+        if (DialogOpen)
         {
-            return;
+            DrawFullScreenBlocker("Complete the dialog");
         }
+    }
 
+    public void DrawFullScreenBlocker(string message)
+    {
         ImGuiIOPtr io = ImGui.GetIO();
         ImGui.SetNextWindowPos(Vector2.Zero);
         ImGui.SetNextWindowSize(io.DisplaySize);
@@ -1168,7 +1171,7 @@ internal sealed class EditorMenuBar
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
         ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.04f, 0.04f, 0.07f, 0.72f));
         ImGui.Begin(
-            "##native-dialog-block",
+            "##full-screen-block",
             ImGuiWindowFlags.NoTitleBar
             | ImGuiWindowFlags.NoResize
             | ImGuiWindowFlags.NoMove
@@ -1177,7 +1180,6 @@ internal sealed class EditorMenuBar
             | ImGuiWindowFlags.NoCollapse
             | ImGuiWindowFlags.NoSavedSettings
             | ImGuiWindowFlags.NoNav);
-        const string message = "Complete the dialog";
         Vector2 text = ImGui.CalcTextSize(message);
         ImGui.SetCursorPos(new Vector2((io.DisplaySize.X - text.X) * 0.5f, Height + 28f));
         ImGui.TextUnformatted(message);

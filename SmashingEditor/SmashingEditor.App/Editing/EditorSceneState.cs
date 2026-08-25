@@ -434,6 +434,14 @@ public sealed class EditorSceneState
         return ForEachSelected(obj => obj.Render.Maps = copy, "inspector-maps");
     }
 
+    public bool TrySetSelectedParams(List<EffectParamBinding>? parameters)
+    {
+        List<EffectParamBinding>? copy = parameters is { Count: > 0 }
+            ? [.. parameters.Select(parameter => new EffectParamBinding { Name = parameter.Name, Value = [.. parameter.Value] })]
+            : null;
+        return ForEachSelected(obj => obj.Render.Params = copy, "inspector-params");
+    }
+
     public bool TrySetSelectedRotation(Vector3Data rotation, string? coalesceKey = null)
     {
         return ForEachSelected(obj => obj.Transform.Rotation = rotation, coalesceKey);

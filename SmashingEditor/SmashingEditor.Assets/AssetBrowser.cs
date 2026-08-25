@@ -24,6 +24,55 @@ public static class AssetBrowser
         return true;
     }
 
+    /// <summary>
+    /// Asset-root ids for files of <paramref name="kind"/> (extension stripped). Companion
+    /// <c>.bin</c> buffers and other unclassified files are omitted.
+    /// </summary>
+    public static List<string> ListIds(string? assetRoot, ProjectProfile? profile, AssetKind kind)
+    {
+        List<string> ids = [];
+        if (!TryList(assetRoot, out AssetBrowserNode? root, out _) || root is null)
+        {
+            return ids;
+        }
+
+        CollectIds(root, profile, kind, ids);
+        ids.Sort(StringComparer.OrdinalIgnoreCase);
+        return ids;
+    }
+
+    private static void CollectIds(
+        AssetBrowserNode node,
+        ProjectProfile? profile,
+        AssetKind kind,
+        List<string> ids)
+    {
+        foreach (AssetBrowserNode child in node.Children)
+        {
+            if (child.IsDirectory)
+            {
+                CollectIds(child, profile, kind, ids);
+                continue;
+            }
+
+            if (AssetClassifier.Classify(child.RelativePath, profile) != kind)
+            {
+                continue;
+            }
+
+            string id = ToAssetName(child.RelativePath, isDirectory: false);
+            if (id.Length == 0)
+            {
+                continue;
+            }
+
+            if (!ids.Exists(existing => string.Equals(existing, id, StringComparison.OrdinalIgnoreCase)))
+            {
+                ids.Add(id);
+            }
+        }
+    }
+
     public static bool TryCreateFolder(
         string assetRoot,
         string? parentRelative,
@@ -539,8 +588,21 @@ public static class AssetBrowser
         };
     }
 
-    private static bool ShouldSkip(string name) =>
-        name.Length == 0 || name[0] == '.';
+    private static bool ShouldSkip(string name)
+    {
+        if (name.Length == 0 || name[0] == '.')
+        {
+            return true;
+        }
+
+        if (name.Equals("bin", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("obj", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return name.EndsWith(".mgcb", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool PathsEqual(string left, string right) =>
         string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase);

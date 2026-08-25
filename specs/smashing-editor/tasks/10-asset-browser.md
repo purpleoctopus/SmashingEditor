@@ -35,7 +35,7 @@ First-run layout: Inspector is an undocked ImGui window (current size/position i
 
 **Story:** E10-US1 · **Depends on:** E10-T01, E8-T03 · **Size:** M
 
-New `AssetsPanel` (App only). First-run: docked to the **bottom**. Tree of directories then files; skip `.*`. Missing profile: one line of explanation. Use `AssetPathSafety` so listed paths stay inside the root. **View → Assets** toggles visibility.
+New `AssetsPanel` (App only). First-run: docked to the **bottom**. Tree of directories then files; skip `.*`, `bin/`, `obj/`, and `*.mgcb`. Missing profile: one line of explanation. Use `AssetPathSafety` so listed paths stay inside the root. **View → Assets** toggles visibility.
 
 **Done when**
 - [x] Sample `samples/world/assets` shows `decals/` and `props/` and their files.

@@ -16,6 +16,7 @@ public sealed class WorldFileLayout
     public const string DefaultLightTypeName = "WorldLight";
     public const string DefaultLightKindEnumName = "WorldLightKind";
     public const string DefaultEffectMapTypeName = "WorldEffectMap";
+    public const string DefaultEffectParamTypeName = "WorldEffectParam";
     public const string SettingsMemberName = "Settings";
     public const string ObjectsMemberName = "Objects";
 
@@ -38,6 +39,8 @@ public sealed class WorldFileLayout
     public string LightKindEnumName { get; init; } = DefaultLightKindEnumName;
 
     public string EffectMapTypeName { get; init; } = DefaultEffectMapTypeName;
+
+    public string EffectParamTypeName { get; init; } = DefaultEffectParamTypeName;
 
     public required string ClassName { get; set; }
 

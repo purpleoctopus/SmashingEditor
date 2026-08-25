@@ -114,13 +114,23 @@ internal static class SceneLighting
         Matrix projection,
         Vector3 diffuse,
         Texture2D? texture,
-        IReadOnlyList<(string Parameter, Texture2D Texture)> maps)
+        IReadOnlyList<(string Parameter, Texture2D Texture)> maps,
+        IReadOnlyList<EffectParamBinding>? parameters,
+        IReadOnlyList<SceneObject> objects,
+        Vector3 eyePosition,
+        bool lightingEnabled)
     {
         effect.Parameters["World"]?.SetValue(world);
         effect.Parameters["View"]?.SetValue(view);
         effect.Parameters["Projection"]?.SetValue(projection);
-        Matrix inverseTranspose = Matrix.Transpose(Matrix.Invert(world));
-        effect.Parameters["WorldInverseTranspose"]?.SetValue(inverseTranspose);
+        effect.Parameters["WorldViewProjection"]?.SetValue(world * view * projection);
+        Matrix inverse = Matrix.Invert(world);
+        if (float.IsNaN(inverse.M11) || float.IsInfinity(inverse.M11))
+        {
+            inverse = Matrix.Identity;
+        }
+
+        effect.Parameters["WorldInverseTranspose"]?.SetValue(Matrix.Transpose(inverse));
         effect.Parameters["DiffuseColor"]?.SetValue(diffuse);
         bool textured = texture is not null;
         SetFloatOrBool(effect, "TextureEnabled", textured);
@@ -139,14 +149,120 @@ internal static class SceneLighting
             }
 
             effect.Parameters[parameter]?.SetValue(map);
-            if (string.Equals(parameter, "MaskTexture", StringComparison.Ordinal))
+            if (parameter.Contains("Mask", StringComparison.OrdinalIgnoreCase))
             {
                 mask = true;
             }
         }
 
         SetFloatOrBool(effect, "MaskEnabled", mask);
+        BindLights(effect, objects, eyePosition, lightingEnabled);
         effect.Parameters["Alpha"]?.SetValue(1f);
+        ApplyParams(effect, parameters);
+    }
+
+    public static void BindLights(
+        Effect effect,
+        IReadOnlyList<SceneObject> objects,
+        Vector3 eyePosition,
+        bool lightingEnabled)
+    {
+        if (effect.Parameters["LightCount"] is null && effect.Parameters["AmbientColor"] is null)
+        {
+            return;
+        }
+
+        effect.Parameters["EyePosition"]?.SetValue(eyePosition);
+        effect.Parameters["CameraPosition"]?.SetValue(eyePosition);
+        if (!lightingEnabled)
+        {
+            effect.Parameters["LightCount"]?.SetValue(0f);
+            effect.Parameters["AmbientColor"]?.SetValue(Vector3.One);
+            ClearLightSlots(effect);
+            return;
+        }
+
+        if (!HasAuthoredLights(objects))
+        {
+            effect.Parameters["LightCount"]?.SetValue(1f);
+            effect.Parameters["AmbientColor"]?.SetValue(new Vector3(0.28f));
+            BindLightSlot(effect, 0, 0f, Vector3.One, Vector3.Zero, DefaultKeyLightDirection, 0f, 1f, 0f);
+            ClearLightSlots(effect, from: 1);
+            return;
+        }
+
+        effect.Parameters["AmbientColor"]?.SetValue(new Vector3(0.22f, 0.22f, 0.24f));
+        int used = 0;
+        for (int i = 0; i < objects.Count && used < MaxSlots; i++)
+        {
+            SceneObject obj = objects[i];
+            if (!IsPreviewCandidate(obj, objects) || !TryPackLight(obj, objects, out float type, out Vector3 color, out Vector3 position, out Vector3 direction, out float range, out float inner, out float outer))
+            {
+                continue;
+            }
+
+            BindLightSlot(effect, used, type, color, position, direction, range, inner, outer);
+            used++;
+        }
+
+        effect.Parameters["LightCount"]?.SetValue((float)used);
+        ClearLightSlots(effect, from: used);
+    }
+
+    public static void ApplyParams(Effect effect, IReadOnlyList<EffectParamBinding>? parameters)
+    {
+        if (parameters is null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            EffectParamBinding binding = parameters[i];
+            if (string.IsNullOrWhiteSpace(binding.Name) || binding.Value.Length == 0)
+            {
+                continue;
+            }
+
+            EffectParameter? parameter = effect.Parameters[binding.Name];
+            if (parameter is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                SetParam(parameter, binding.Value);
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
+    private static void SetParam(EffectParameter parameter, float[] values)
+    {
+        if (parameter.ParameterType == EffectParameterType.Bool)
+        {
+            parameter.SetValue(values[0] > 0.5f);
+            return;
+        }
+
+        switch (values.Length)
+        {
+            case 1:
+                parameter.SetValue(values[0]);
+                break;
+            case 2:
+                parameter.SetValue(new Vector2(values[0], values[1]));
+                break;
+            case 3:
+                parameter.SetValue(new Vector3(values[0], values[1], values[2]));
+                break;
+            default:
+                parameter.SetValue(new Vector4(values[0], values[1], values[2], values.Length > 3 ? values[3] : 1f));
+                break;
+        }
     }
 
     private static bool TryBind(
@@ -227,6 +343,82 @@ internal static class SceneLighting
         slot.SpecularColor = color * 0.25f;
         slot.Direction = direction;
         return true;
+    }
+
+    private static bool TryPackLight(
+        SceneObject obj,
+        IReadOnlyList<SceneObject> objects,
+        out float type,
+        out Vector3 color,
+        out Vector3 position,
+        out Vector3 direction,
+        out float range,
+        out float inner,
+        out float outer)
+    {
+        type = -1f;
+        color = Vector3.Zero;
+        position = Vector3.Zero;
+        direction = Vector3.Zero;
+        range = 0f;
+        inner = 1f;
+        outer = 0f;
+        LightData data = obj.Light ?? new LightData();
+        color = ToXna(data.Color) * MathF.Max(data.Intensity, 0f);
+        switch (data.Kind)
+        {
+            case SceneLightKind.Directional:
+                type = 0f;
+                direction = ObjectTransform.WorldLightTravel(obj, objects);
+                return true;
+            case SceneLightKind.Point:
+                type = 1f;
+                position = ObjectTransform.WorldTranslation(obj, objects);
+                range = data.Range;
+                return true;
+            case SceneLightKind.Spot:
+                type = 2f;
+                position = ObjectTransform.WorldTranslation(obj, objects);
+                direction = ObjectTransform.WorldLightTravel(obj, objects);
+                range = data.Range;
+                inner = MathF.Cos(MathHelper.ToRadians(MathF.Max(data.InnerConeDegrees, 0.1f)));
+                outer = MathF.Cos(MathHelper.ToRadians(MathF.Max(data.OuterConeDegrees, data.InnerConeDegrees + 0.1f)));
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static void BindLightSlot(
+        Effect effect,
+        int index,
+        float type,
+        Vector3 color,
+        Vector3 position,
+        Vector3 direction,
+        float range,
+        float inner,
+        float outer)
+    {
+        string n = index.ToString();
+        effect.Parameters["LightType" + n]?.SetValue(type);
+        effect.Parameters["LightColor" + n]?.SetValue(color);
+        effect.Parameters["LightPosition" + n]?.SetValue(position);
+        effect.Parameters["LightDirection" + n]?.SetValue(direction);
+        effect.Parameters["LightRange" + n]?.SetValue(range);
+        effect.Parameters["LightInner" + n]?.SetValue(inner);
+        effect.Parameters["LightOuter" + n]?.SetValue(outer);
+        effect.Parameters["LightA" + n]?.SetValue(new Vector4(color, type));
+        effect.Parameters["LightB" + n]?.SetValue(new Vector4(position, range));
+        effect.Parameters["LightC" + n]?.SetValue(new Vector4(direction, inner));
+    }
+
+    private static void ClearLightSlots(Effect effect, int from = 0)
+    {
+        for (int i = from; i < MaxSlots; i++)
+        {
+            BindLightSlot(effect, i, -1f, Vector3.Zero, Vector3.Zero, Vector3.Zero, 0f, 1f, 0f);
+        }
     }
 
     private static bool IsPreviewCandidate(SceneObject obj, IReadOnlyList<SceneObject> objects)

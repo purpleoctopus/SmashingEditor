@@ -100,7 +100,15 @@ public sealed class EditorGame : Game
         base.Initialize();
     }
 
-    private void OnFileDrop(object? sender, FileDropEventArgs e) => _menu.RequestImportDrop(e.Files);
+    private void OnFileDrop(object? sender, FileDropEventArgs e)
+    {
+        if (_effects.IsCompiling)
+        {
+            return;
+        }
+
+        _menu.RequestImportDrop(e.Files);
+    }
 
     protected override void LoadContent()
     {
@@ -165,11 +173,11 @@ public sealed class EditorGame : Game
         KeyboardState keyboard = Keyboard.GetState();
         MouseState mouse = Mouse.GetState();
         _menu.PollDialog();
-        bool dialogOpen = _menu.DialogOpen;
-        bool imguiKeys = _imgui.WantCaptureKeyboard || dialogOpen;
-        bool imguiMouse = _imgui.WantCaptureMouse || dialogOpen;
+        bool blocked = _menu.DialogOpen || _effects.IsCompiling;
+        bool imguiKeys = _imgui.WantCaptureKeyboard || blocked;
+        bool imguiMouse = _imgui.WantCaptureMouse || blocked;
 
-        if (IsActive && !dialogOpen)
+        if (IsActive && !blocked)
         {
             if (!imguiMouse)
             {
@@ -190,7 +198,13 @@ public sealed class EditorGame : Game
 
     protected override void Draw(GameTime gameTime)
     {
+        int effectBeforeDraw = _effects.Messages.Count;
         DrawViewport();
+        if (_effects.Messages.Count > effectBeforeDraw)
+        {
+            _status.Message = _effects.Messages[^1];
+        }
+
         if (_screenshotPath is null)
         {
             DrawImGui(gameTime);
@@ -302,7 +316,7 @@ public sealed class EditorGame : Game
             _assets.Invalidate);
         EditorDockSpace.Draw(_applyDefaultDockLayout);
         bool inspector = _settings.ShowInspector;
-        PropertyPanel.Draw(_scene, _manifest, ref inspector);
+        PropertyPanel.Draw(_scene, _manifest, _effects, ref inspector);
         _settings.ShowInspector = inspector;
         bool assets = _settings.ShowAssets;
         _assets.Draw(_scene, _status, ref assets);
@@ -316,6 +330,10 @@ public sealed class EditorGame : Game
         TryPlaceAssetDrop();
         DrawBoxSelect();
         _menu.DrawDialogBlocker();
+        if (!_menu.DialogOpen && _effects.IsCompiling)
+        {
+            _menu.DrawFullScreenBlocker("Compiling shaders...");
+        }
         _imgui.AfterLayout();
     }
 
@@ -946,7 +964,7 @@ public sealed class EditorGame : Game
 
     private void TryPlaceAssetDrop()
     {
-        if (_assets.ViewportDropFile is not string relative)
+        if (_effects.IsCompiling || _assets.ViewportDropFile is not string relative)
         {
             return;
         }
@@ -1165,8 +1183,16 @@ public sealed class EditorGame : Game
         }
 
         int effectBefore = _effects.Messages.Count;
-        _effects.Bind(_preview.Resolver, GraphicsDevice);
+        _effects.Bind(_preview.Resolver, GraphicsDevice, _preview.Profile);
+        _effects.Prepare(_scene.Objects);
         if (_effects.Messages.Count > effectBefore)
+        {
+            _status.Message = _effects.Messages[^1];
+        }
+
+        int gpuBefore = _effects.Messages.Count;
+        _effects.UploadReady(_scene.Objects);
+        if (_effects.Messages.Count > gpuBefore)
         {
             _status.Message = _effects.Messages[^1];
         }
