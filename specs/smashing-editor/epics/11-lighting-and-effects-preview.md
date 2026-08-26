@@ -96,10 +96,10 @@ Feasible because the **editor is JIT** and already owns the draw path. Core and 
 
 - [x] Visible meshes (and sprites) render into a shadow map per preview light.
 - [x] Receivers sample that map; an occluder along the light darkens what is behind it.
-- [x] Directional maps follow sun rotation and ignore gizmo position. Spot/point project from the light origin (point is one frustum toward the scene, not a cubemap).
+- [x] Directional maps follow sun rotation and ignore gizmo position. Spot/point project from the light origin (point is one frustum toward the scene, not a cubemap — omnidirectional maps are [E14](./14-point-light-cubemap-shadows.md)).
 - [x] The ground stays a grid (no planar floor blob). Missing `Lighting.xnb` falls back to `BasicEffect` without crashing.
 - Remaining preview acne / GL compiler traps are recorded as [ISS-E11-01](../issues/e11-shadow-map-preview.md) (not blocking E11 done).
 
 ## Definition of done (epic)
 
-A world can be lit with more than one light type in the viewport, occluders darken receivers through shadow maps, and a mesh can preview with a custom effect and extra maps resolved by path. `BasicEffect` remains the fallback. The editor still references no game assembly, compiles nothing in the game, and never lets a failed effect corrupt a save. Blender materials, animation, and cascaded shadows stay out of scope.
+A world can be lit with more than one light type in the viewport, occluders darken receivers through shadow maps, and a mesh can preview with a custom effect and extra maps resolved by path. `BasicEffect` remains the fallback. The editor still references no game assembly, compiles nothing in the game, and never lets a failed effect corrupt a save. Blender materials, animation, cascaded shadows, and cubemap point lights stay out of scope ([E14](./14-point-light-cubemap-shadows.md) is cubemap).

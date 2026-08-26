@@ -30,11 +30,11 @@ Types in scope: **directional, point, spot** (colour, intensity, range, inner/ou
 
 The viewport renders a depth map from each preview light (same three-light cap as the `BasicEffect` pack) and samples it when drawing meshes (2×2 PCF, slope and normal bias). A cube behind another cube along the sun is dark. The ground stays a grid — there is no fake floor blob. **Settings → Shadow resolution** (1024 / 2048 / 4096 / 8192) and **Shadow strength** (0–1) apply to those maps, Unity Quality / Light shadow analogs.
 
-**Known limits (accepted):** grazing faces can still acne; a point light is one frustum, not a cubemap; several “correct” HLSL changes make meshes vanish or empty the map on DesktopGL. Diagnosis, references, and a do-not-retry list: [issues/e11-shadow-map-preview.md](./issues/e11-shadow-map-preview.md).
+**Known limits (accepted):** grazing faces can still acne; a point light is one frustum, not a cubemap ([E14](./epics/14-point-light-cubemap-shadows.md) is the next epic); several “correct” HLSL changes make meshes vanish or empty the map on DesktopGL. Diagnosis, references, and a do-not-retry list: [issues/e11-shadow-map-preview.md](./issues/e11-shadow-map-preview.md).
 
 - **Directional:** the map is an orthographic fit around the scene along the sun **direction**. Moving the gizmo does not change the map; rotation does.
 - **Spot:** perspective from the light origin, field of view from the outer cone, far plane = range.
-- **Point:** one perspective map from the origin, aimed at **closed casters** in range (not a cubemap). A long floor does not aim the map. FOV is fitted to those casters (or down under the lamp if none) and capped. Gizmo rotation does not aim the map.
+- **Point:** one perspective map from the origin, aimed at **closed casters** in range (not a cubemap — [E14](./epics/14-point-light-cubemap-shadows.md)). A long floor does not aim the map. FOV is fitted to those casters (or down under the lamp if none) and capped. Gizmo rotation does not aim the map.
 - No authored lights → one map from the default key-light direction.
 - Hidden lights skip. A missing `Lighting.xnb` (or a GPU that cannot allocate the maps) keeps `BasicEffect` with no shadows. Failure never blanks the frame or dirties the world.
 
@@ -73,7 +73,8 @@ Same as E8: every failure is a placeholder or `BasicEffect`, reported once, neve
 - Animation, skinning, morph targets (still [backlog](./backlog.md)).
 - Authoring HLSL inside the editor.
 - Matching Cycles/EEVEE.
-- Cascaded shadow maps, cubemap point-light shadows, or lightmaps (E11 is a single 2D map per preview light).
+- Cubemap point-light shadows — [E14](./epics/14-point-light-cubemap-shadows.md) (E11 keeps one 2D frustum).
+- Cascaded shadow maps or lightmaps (E11 is a single 2D map per preview light).
 - In-editor play mode or physics.
 - Loading `SuperSmasher.Client` or any consumer assembly.
 - Compiling `.fx` on Linux without Wine.

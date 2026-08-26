@@ -19,6 +19,7 @@ Implementation-level breakdown of every epic and user story in [../epics/](../ep
 | E11 — Lighting & effects preview | [11-lighting-and-effects-preview.md](./11-lighting-and-effects-preview.md) | 7 | Complete (animation deferred) |
 | E12 — AOT publishing & verification | [12-aot-publishing.md](./12-aot-publishing.md) | 9 | Complete |
 | E13 — Authoring speed | [13-authoring-speed.md](./13-authoring-speed.md) | 6 | Complete |
+| E14 — Point-light cubemap shadows | [14-point-light-cubemap-shadows.md](./14-point-light-cubemap-shadows.md) | 6 | Planned (after E11) |
 | Consumer — SuperSmasher.Client | [consumers-supersmasher.md](./consumers-supersmasher.md) | 17 | Reworked: world project, no editor reference |
 
 ## Task ID scheme

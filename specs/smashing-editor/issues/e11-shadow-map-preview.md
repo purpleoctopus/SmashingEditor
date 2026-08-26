@@ -31,7 +31,7 @@ Planar “blob” shadows on `groundY` and a fake ground quad were rejected: the
 | Cube behind an occluder still bright until you hide other lights | Each light has its own map. Lamp/spot fill in what the sun occludes unless those maps also cover that direction. Point lights only shadow **inside one frustum**. |
 | Face the lamp sits on self-shadows | Thin slabs / sprites still write both sides (`CullNone`). Closed cubes write **back faces** only; the lit front should not acne. |
 
-This is preview quality, not cascaded / cubemap / contact-hardening shadows.
+This is preview quality, not cascaded / contact-hardening shadows. Cubemap point lights are [E14](../epics/14-point-light-cubemap-shadows.md), not an ISS-E11-01 code tweak.
 
 ## References (what we compared)
 
@@ -84,7 +84,7 @@ These were tried. They either blank meshes, empty the map, or eat contact shadow
 7. **Restart the process** after changing `Lighting.xnb`. Reloading the world is not enough.
 8. **Do not compile `Lighting.fx` through `Content.mgcb` in CI.**
 
-A later quality pass that is still in-profile: more PCF taps (watch ps_3_0 sample count), tighter directional near/far, texel-snapped directional maps. Out of profile (backlog): cubemap point lights, cascaded directional maps, hardware comparison samplers, SM4+.
+A later quality pass that is still in-profile for E11: more PCF taps (watch ps_3_0 sample count), tighter directional near/far, texel-snapped directional maps. Cubemap point lights are [E14](../epics/14-point-light-cubemap-shadows.md). Still backlog: cascaded directional maps, hardware comparison samplers, SM4+.
 
 ## Files to touch for a real fix
 
