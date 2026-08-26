@@ -512,77 +512,229 @@ internal static class EditorSessionSelfTest
         check(SceneShadows.ClampResolution(512) == 1024, "legacy 512 maps to the new Low step");
         check(SceneShadows.Resolutions[^1] == 8192, "Very High is 8192");
 
-        BoundingBox slab = new(new Vector3(-2f, 0f, -4f), new Vector3(2f, 1f, 2f));
-        BoundingSphere slabSphere = BoundingSphere.CreateFromBoundingBox(slab);
         Vector3 slabLamp = new(0f, 2f, 1.5f);
-        Vector3 alongLook = ShadowProjection.PickPointLook(slabLamp, Vector3.Down, slabSphere, slab);
-        check(Near(alongLook, Vector3.Down), "point look aims down at the ground under the lamp");
         check(
-            ShadowProjection.TryPoint(slabLamp, 12f, slabSphere, slab, Vector3.Down, out Matrix slabView, out Matrix slabProj)
-            && InShadowClip(slabView, slabProj, new Vector3(0f, 0f, 1.5f))
-            && PerspectiveFov(slabProj) <= MathHelper.ToRadians(ShadowProjection.PointMapFovDegrees + 0.01f),
-            "a downward point map covers the floor under the lamp and caps FOV at 90");
+            ShadowProjection.TryPointFace(slabLamp, 12f, ShadowProjection.PointFaceNegY, out Matrix downView, out Matrix downProj)
+            && InShadowClip(downView, downProj, new Vector3(0f, 0f, 1.5f))
+            && InShadowClip(downView, downProj, new Vector3(0.6f, 0f, 1.5f))
+            && PerspectiveFov(downProj) <= MathHelper.ToRadians(ShadowProjection.PointFaceFovDegrees + 0.01f),
+            "the -Y cubemap face covers the floor under an overhead lamp");
 
         BoundingBox saved = new(new Vector3(-1.042f, 1.970f, -3.256f), new Vector3(3.056f, 3.607f, 2.601f));
-        BoundingSphere savedSphere = BoundingSphere.CreateFromBoundingBox(saved);
         Vector3 savedLamp = new(1.059f, 4.020f, 2.448f);
         Vector3 underLamp = new(savedLamp.X, saved.Min.Y, savedLamp.Z);
         Vector3 nudgedLamp = savedLamp + new Vector3(0f, 0f, 0.02f);
         check(
-            ShadowProjection.TryPoint(savedLamp, 12f, savedSphere, saved, Vector3.Down, out Matrix savedView, out Matrix savedProj)
+            ShadowProjection.TryPointFace(savedLamp, 12f, ShadowProjection.PointFaceNegY, out Matrix savedView, out Matrix savedProj)
             && InShadowClip(savedView, savedProj, underLamp),
-            "the saved EmptyWorld lamp covers the floor under the lamp");
+            "the saved EmptyWorld lamp's down face covers the floor under the lamp");
         check(
-            ShadowProjection.TryPoint(nudgedLamp, 12f, savedSphere, saved, Vector3.Down, out Matrix nudgedView, out Matrix nudgedProj)
+            ShadowProjection.TryPointFace(nudgedLamp, 12f, ShadowProjection.PointFaceNegY, out Matrix nudgedView, out Matrix nudgedProj)
             && InShadowClip(nudgedView, nudgedProj, new Vector3(nudgedLamp.X, saved.Min.Y, nudgedLamp.Z)),
             "moving that lamp 0.02 still covers the floor under the lamp");
+        SceneObject spunLamp = SceneObject.CreateLight("spun", SceneLightKind.Point, new Vector3Data(0f, 2f, 1.5f));
+        spunLamp.Light!.Range = 12f;
+        spunLamp.Transform.Rotation = new Vector3Data(40f, 90f, 10f);
+        SceneObject unspunLamp = SceneObject.CreateLight("unspun", SceneLightKind.Point, new Vector3Data(0f, 2f, 1.5f));
+        unspunLamp.Light!.Range = 12f;
         check(
-            Vector3.Dot(
-                ShadowProjection.PickPointLook(savedLamp, Vector3.Down, savedSphere, saved),
-                ShadowProjection.PickPointLook(nudgedLamp, Vector3.Down, savedSphere, saved)) > 0.999f,
-            "point look does not flip when the lamp moves 0.02");
-        BoundingBox hallway = new(new Vector3(-150f, 0f, -2f), new Vector3(150f, 1f, 2f));
-        BoundingBox hallwayFocus = ShadowProjection.ClampToRange(hallway, new Vector3(0f, 2f, 0f), 12f);
-        check(hallwayFocus.Max.X - hallwayFocus.Min.X < 28f, "point map fits range, not a 300-unit floor");
-        check(
-            Near(
-                ShadowProjection.PickPointLook(slabLamp, Vector3.Down, slabSphere, slab),
-                ShadowProjection.PickPointLook(slabLamp, Vector3.Up, slabSphere, slab)),
-            "point look ignores gizmo rotation");
+            ShadowProjection.TryFromLight(spunLamp, scene, out ShadowCamera spunCam)
+            && ShadowProjection.TryFromLight(unspunLamp, scene, out ShadowCamera unspunCam)
+            && MathF.Abs(ShadowProjection.ClipDepth(Vector3.Zero, spunCam.ViewProjection)
+                - ShadowProjection.ClipDepth(Vector3.Zero, unspunCam.ViewProjection)) < 1e-4f,
+            "point cubemap faces ignore gizmo rotation");
 
-        BoundingSphere hallwaySphere = BoundingSphere.CreateFromBoundingBox(hallway);
         Vector3 raisedLamp = new(0f, 8f, 0f);
         Vector3 cubeOnFloor = new(0f, 0.5f, 0f);
         check(
-            ShadowProjection.TryPoint(raisedLamp, 12f, hallwaySphere, hallway, Vector3.Down, out Matrix raisedView, out Matrix raisedProj)
-            && InShadowClip(raisedView, raisedProj, cubeOnFloor),
-            "raising a point lamp over a long floor still covers the cube");
+            ShadowProjection.TryPointFace(raisedLamp, 12f, ShadowProjection.PointFaceNegY, out Matrix raisedView, out Matrix raisedProj)
+            && InShadowClip(raisedView, raisedProj, cubeOnFloor)
+            && InShadowClip(raisedView, raisedProj, new Vector3(1f, 0f, 0f)),
+            "raising a point lamp still covers the cube and floor on the down face");
 
-        BoundingBox cube = new(new Vector3(-0.5f, 0f, -0.5f), new Vector3(0.5f, 1f, 0.5f));
-        BoundingBox floor = new(new Vector3(-20f, 0f, -2f), new Vector3(20f, 0.2f, 2f));
-        BoundingSphere floorSphere = BoundingSphere.CreateFromBoundingBox(floor);
         Vector3 sideLamp = new(-2f, 0.4f, 0f);
         Vector3 cubeCenter = new(0f, 0.5f, 0f);
         Vector3 floorBehind = new(2.5f, 0.05f, 0f);
-        Vector3 lookAtCube = ShadowProjection.PickPointLook(sideLamp, Vector3.Down, floorSphere, floor, cube);
         check(
-            Vector3.Dot(lookAtCube, Vector3.Normalize(cubeCenter - sideLamp)) > 0.9f,
-            "a lamp beside a cube aims the map at the cube, not down at the floor");
+            ShadowProjection.PointFaceFromDirection(cubeCenter - sideLamp) == ShadowProjection.PointFacePosX,
+            "a lamp west of a cube samples the +X face");
         check(
-            ShadowProjection.TryPoint(sideLamp, 12f, floorSphere, floor, cube, Vector3.Down, out Matrix sideView, out Matrix sideProj)
+            ShadowProjection.TryPointFace(sideLamp, 12f, ShadowProjection.PointFacePosX, out Matrix sideView, out Matrix sideProj)
             && InShadowClip(sideView, sideProj, cubeCenter)
             && InShadowClip(sideView, sideProj, floorBehind),
-            "a lamp beside a cube covers the cube and the floor behind it");
+            "the +X cubemap face covers the cube and the floor behind it");
         Vector3 fartherLamp = new(-6f, 1.2f, 0f);
         check(
-            ShadowProjection.TryPoint(fartherLamp, 12f, floorSphere, floor, cube, Vector3.Down, out Matrix farView, out Matrix farProj)
+            ShadowProjection.TryPointFace(fartherLamp, 12f, ShadowProjection.PointFacePosX, out Matrix farView, out Matrix farProj)
             && InShadowClip(farView, farProj, cubeCenter)
             && InShadowClip(farView, farProj, new Vector3(4f, 0.05f, 0f)),
-            "moving the lamp farther from the cube still covers a longer umbra");
+            "moving the lamp farther from the cube still covers a longer umbra on +X");
+
+        Vector3 lampA = new(0f, 2f, 0f);
+        Vector3 lampB = new(8f, 2f, 0f);
+        check(
+            ShadowProjection.TryPointFace(lampA, 12f, ShadowProjection.PointFaceNegY, out Matrix lookA, out _)
+            && ShadowProjection.TryPointFace(lampB, 12f, ShadowProjection.PointFaceNegY, out Matrix lookB, out _)
+            && Vector3.Distance(lookA.Translation, lookB.Translation) > 1f,
+            "each point light's cubemap is from its own origin, not a shared caster AABB");
+        ShadowProjection.CubeFaceRect(4096, ShadowProjection.PointFaceNegY, out int faceX, out int faceY, out int faceSize);
+        check(faceSize == 1024 && faceX == 3072 && faceY == 0, "six faces pack into a 4×2 atlas at mapSize/4");
+        check(SceneShadows.ClosedCasterInset(1024) > SceneShadows.ClosedCasterInset(4096), "point faces inset for the atlas cell, not the full map");
+        Vector3 savedTop = new(1.238593f, 5.133394f, 87.41737f);
+        Vector3 savedPointLamp = new(1.15374f, 12.43457f, 87.40891f);
+        check(
+            ShadowProjection.TryPointFace(savedPointLamp, 30f, ShadowProjection.PointFaceNegY, out Matrix discView, out Matrix discProj)
+            && InShadowClip(discView, discProj, savedTop),
+            "EmptyWorld cube top stays in the -Y face at the saved lamp height");
+        Vector3 probe = new(1f, -2f, 0.5f);
+        check(
+            ShadowProjection.TryPointFace(slabLamp, 12f, ShadowProjection.PointFaceNegY, out Matrix hlslView, out Matrix hlslProj)
+            && MathF.Abs(
+                ShadowProjection.ClipDepth(probe, hlslView * hlslProj)
+                - ShadowProjection.ClipDepth(probe, PointFaceViewProjectionHlsl(slabLamp, 12f, ShadowProjection.PointFaceNegY))) < 1e-5f,
+            "HLSL look-at × 90° projection matches CreateLookAt for the down face");
+
+        bool facesMatch = true;
+        Vector3[] faceProbes =
+        [
+            new(3f, 0.4f, 0.2f),
+            new(-3f, 0.4f, -0.2f),
+            new(0.2f, 3f, 0.4f),
+            new(0.2f, -3f, 0.4f),
+            new(0.2f, 0.4f, 3f),
+            new(-0.2f, 0.4f, -3f)
+        ];
+        for (int face = 0; face < ShadowProjection.CubeFaceCount; face++)
+        {
+            Vector3 world = slabLamp + faceProbes[face];
+            if (!ShadowProjection.TryPointFace(slabLamp, 12f, face, out Matrix faceView, out Matrix faceProj)
+                || !ShadowProjection.TryPointFaceUvDepth(world - slabLamp, face, 12f, out Vector2 local, out float depth))
+            {
+                facesMatch = false;
+                break;
+            }
+
+            Vector4 clip = Vector4.Transform(new Vector4(world, 1f), faceView * faceProj);
+            float ndcX = clip.X / clip.W;
+            float ndcY = clip.Y / clip.W;
+            float clipDepth = clip.Z / clip.W;
+            float expectU = ndcX * 0.5f + 0.5f;
+            float expectV = 1f - (ndcY * 0.5f + 0.5f);
+            if (MathF.Abs(local.X - expectU) > 1e-5f
+                || MathF.Abs(local.Y - expectV) > 1e-5f
+                || MathF.Abs(depth - clipDepth) > 1e-5f)
+            {
+                facesMatch = false;
+                break;
+            }
+        }
+
+        check(facesMatch, "scalar cubemap UV and depth match CreateLookAt on all six faces");
+
+        Vector3 savedSideLamp = new(-0.1103162f, 4.191536f, 49.26256f);
+        Vector3 savedCube = new(1.238593f, 3.597129f, 49.11085f);
+        Vector3 savedFloorBehind = new(6f, 2.514f, 49.11085f);
+        check(
+            ShadowProjection.PointFaceFromDirection(savedFloorBehind - savedSideLamp) == ShadowProjection.PointFacePosX,
+            "saved side lamp samples the floor behind the cube on +X, not -Y");
+        check(
+            ShadowProjection.TryPointFace(savedSideLamp, 30f, ShadowProjection.PointFacePosX, out Matrix savedSideView, out Matrix savedSideProj)
+            && InShadowClip(savedSideView, savedSideProj, savedCube)
+            && InShadowClip(savedSideView, savedSideProj, savedFloorBehind)
+            && ShadowProjection.TryPointFaceUvDepth(savedFloorBehind - savedSideLamp, ShadowProjection.PointFacePosX, 30f, out _, out float savedDepth)
+            && MathF.Abs(savedDepth - ShadowProjection.ClipDepth(savedFloorBehind, savedSideView * savedSideProj)) < 1e-5f,
+            "saved side lamp +X face covers the cube and the long floor umbra");
+
+        Vector3 farLamp = new(0.03331405f, 6.922969f, 56.3144f);
+        Vector3 cubeTowardLamp = new(1.238593f, 3.038164f, 49.61085f);
+        Vector3 floorAtContact = new(1.238593f, 2.514f, 48.61085f);
+        check(
+            ShadowProjection.PointFaceFromDirection(floorAtContact - farLamp) == ShadowProjection.PointFaceNegZ,
+            "a distant side lamp hits the floor contact on -Z");
+        ShadowProjection.TryPointFace(farLamp, 30f, ShadowProjection.PointFaceNegZ, out Matrix contactView, out Matrix contactProj);
+        float cubeClip = ShadowProjection.ClipDepth(cubeTowardLamp, contactView * contactProj);
+        float floorClip = ShadowProjection.ClipDepth(floorAtContact, contactView * contactProj);
+        float ndcDelta = MathF.Abs(floorClip - cubeClip);
+        float linearDelta = MathF.Abs(
+            ShadowProjection.LinearFromClipDepth(floorClip, 30f)
+            - ShadowProjection.LinearFromClipDepth(cubeClip, 30f));
+        check(ndcDelta < 0.006f, "clip z/w at 8 units is already packed near 1");
+        check(linearDelta > 0.8f, "look-axis distance still separates the cube from floor contact");
+        check(
+            0.001f + 8f / 2048f > ndcDelta,
+            "High-res NDC texel bias is larger than that packed delta (would drop the umbra)");
+        check(
+            MathF.Abs(ShadowProjection.LinearFromClipDepth(cubeClip, 30f) - (farLamp.Z - cubeTowardLamp.Z)) < 0.05f,
+            "linear invert of stored z/w recovers look-axis distance to the cube");
+
+        Vector3 closeLamp = new(1.278849f, 4.169838f, 49.21774f);
+        Vector3 closeCube = new(1.238593f, 2.538164f, 49.11085f);
+        check(
+            ShadowProjection.TryPointFace(closeLamp, 30f, ShadowProjection.PointFaceNegY, out _, out _),
+            "saved close overhead lamp builds a -Y face");
+        Matrix closeWorld = Matrix.CreateTranslation(closeCube);
+        check(
+            DepthFacing(new Vector3(0f, 1f, 0f), Vector3.Up, closeWorld, closeLamp) > 0f,
+            "cube top faces the close overhead lamp (keep in the depth map)");
+        check(
+            DepthFacing(new Vector3(0.5f, 0.5f, 0f), Vector3.Right, closeWorld, closeLamp) < 0f,
+            "cube sides face away from a centered overhead lamp (discard; they stamp corner teeth)");
+        Matrix wallWorld = Matrix.Identity;
+        check(
+            DepthFacing(new Vector3(-0.5f, 0.5f, 0f), Vector3.Left, wallWorld, sideLamp) > 0f,
+            "a lamp west of a cube keeps the -X wall in the depth map");
+        check(
+            DepthFacing(new Vector3(0.5f, 0.5f, 0f), Vector3.Right, wallWorld, sideLamp) < 0f,
+            "that lamp still discards the far +X wall");
+    }
+
+    private static Matrix PointFaceViewProjectionHlsl(Vector3 eye, float range, int face)
+    {
+        ShadowProjection.PointFaceLook(face, out Vector3 look, out Vector3 up);
+        Vector3 zaxis = Vector3.Normalize(-look);
+        Vector3 xaxis = Vector3.Normalize(Vector3.Cross(up, zaxis));
+        Vector3 yaxis = Vector3.Cross(zaxis, xaxis);
+        Matrix view = new()
+        {
+            M11 = xaxis.X,
+            M12 = yaxis.X,
+            M13 = zaxis.X,
+            M14 = 0f,
+            M21 = xaxis.Y,
+            M22 = yaxis.Y,
+            M23 = zaxis.Y,
+            M24 = 0f,
+            M31 = xaxis.Z,
+            M32 = yaxis.Z,
+            M33 = zaxis.Z,
+            M34 = 0f,
+            M41 = -Vector3.Dot(xaxis, eye),
+            M42 = -Vector3.Dot(yaxis, eye),
+            M43 = -Vector3.Dot(zaxis, eye),
+            M44 = 1f
+        };
+        float n = ShadowProjection.PointFaceNear;
+        float f = MathF.Max(range, n + 1f);
+        Matrix proj = new()
+        {
+            M11 = 1f,
+            M22 = 1f,
+            M33 = f / (n - f),
+            M34 = -1f,
+            M43 = n * f / (n - f)
+        };
+        return view * proj;
     }
 
     private static float PerspectiveFov(Matrix projection) =>
         2f * MathF.Atan(1f / projection.M22);
+
+    private static float DepthFacing(Vector3 position, Vector3 normal, Matrix world, Vector3 lightPosition)
+    {
+        Vector3 worldPos = Vector3.Transform(position, world);
+        Vector3 worldNormal = Vector3.TransformNormal(normal, world);
+        return Vector3.Dot(worldNormal, lightPosition - worldPos);
+    }
 
     private static bool InShadowClip(Matrix view, Matrix projection, Vector3 world)
     {

@@ -318,8 +318,8 @@ public static class WorldCodeSelfTest
                 "new project writes WorldShadows.cs");
             Check(
                 File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs"))
-                    .Contains("BindReceivers", StringComparison.Ordinal),
-                "runtime helpers include WorldShadows.BindReceivers");
+                    .Contains("TryPointFaceViewProjection", StringComparison.Ordinal),
+                "runtime helpers include WorldShadows.TryPointFaceViewProjection");
             Check(
                 File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldCamera.cs"))
                     .Contains("TrySwitch", StringComparison.Ordinal),

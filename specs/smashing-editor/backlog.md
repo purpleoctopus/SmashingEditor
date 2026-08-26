@@ -35,7 +35,7 @@ Preview and import are now [E8](./epics/08-asset-preview.md) and [E9](./epics/09
 - Hot reload: re-resolve a preview when its file changes on disk
 - Animation, skinning, and morph-target preview (deferred; still out of E8 and E11)
 - Compiling world `.fx` at editor runtime (E11 still loads `.mgfxo` for object effects; editor `Lighting.fx` is precompiled)
-- Cubemap point-light shadows — promoted to [E14](./epics/14-point-light-cubemap-shadows.md) (E11 stays one 2D frustum per point light until then).
+- Cubemap point-light shadows — promoted to [E14](./epics/14-point-light-cubemap-shadows.md) (done: six 90° faces in a 4×2 atlas).
 - Cascaded directional shadow maps (E11/E14 directional maps stay a single ortho fit). Grazing acne and DesktopGL shader traps: [ISS-E11-01](./issues/e11-shadow-map-preview.md).
 - Removing or renaming a `Content.mgcb` entry, not just appending one
 

@@ -1,12 +1,12 @@
 # Epic E14 — Point-light cubemap shadows
 
 **Priority:** Could (after-MVP)  
-**Status:** Planned — next lighting-quality epic after [E11](./11-lighting-and-effects-preview.md)  
+**Status:** Complete — see [../tasks/14-point-light-cubemap-shadows.md](../tasks/14-point-light-cubemap-shadows.md) for verification evidence.  
 **Depends on:** E11 (preview lights, `Lighting.fx` / `Lighting.xnb`, per-light 2D maps, three-light cap)  
 **Outcome:** A point light occludes in every direction around its origin, so a lamp above a cube darkens the floor under it and a lamp beside a cube darkens the floor behind it. Directional and spot maps stay 2D.  
 **Tasks:** [../tasks/14-point-light-cubemap-shadows.md](../tasks/14-point-light-cubemap-shadows.md)
 
-Design and DesktopGL constraints: [../point-light-cubemap-shadows.md](../point-light-cubemap-shadows.md). Do not start HLSL until that doc and [ISS-E11-01](../issues/e11-shadow-map-preview.md) have been read. E11 stays done: one 2D frustum per point light is the shipped preview, not a bug to “fix” by aiming the map harder.
+Design and DesktopGL constraints: [../point-light-cubemap-shadows.md](../point-light-cubemap-shadows.md). ISS-E11-01 still applies to acne and MeshLit traps. E11’s single point frustum is replaced by six 90° faces.
 
 ## User stories
 
@@ -18,10 +18,10 @@ Design and DesktopGL constraints: [../point-light-cubemap-shadows.md](../point-l
 
 **Acceptance criteria**
 
-- [ ] A lamp **above** a cube on a floor darkens the floor around the cube’s footprint (contact umbra visible, not only the cube’s own shading).
-- [ ] A lamp **beside** a cube darkens the floor behind the cube along the light–cube axis.
-- [ ] Raising or moving the lamp changes umbra length the way a perspective light should (farther lamp → longer umbra on the floor behind a side cube; overhead lamp still covers the floor under it).
-- [ ] Gizmo rotation still does not aim a point light (omnidirectional). Spot and directional cameras are unchanged.
+- [x] A lamp **above** a cube on a floor darkens the floor around the cube’s footprint (contact umbra visible, not only the cube’s own shading).
+- [x] A lamp **beside** a cube darkens the floor behind the cube along the light–cube axis.
+- [x] Raising or moving the lamp changes umbra length the way a perspective light should (farther lamp → longer umbra on the floor behind a side cube; overhead lamp still covers the floor under it).
+- [x] Gizmo rotation still does not aim a point light (omnidirectional). Spot and directional cameras are unchanged.
 
 ---
 
@@ -33,9 +33,9 @@ Design and DesktopGL constraints: [../point-light-cubemap-shadows.md](../point-l
 
 **Acceptance criteria**
 
-- [ ] Two or more visible point lights, each with a cube under it on a long thin floor, each show a local umbra in that lamp’s pool (within the three-light preview cap).
-- [ ] A long floor does not steer any point map (no scene-AABB / union-of-cubes look).
-- [ ] Extra lights over the cap still skip maps (same as E11); their fill may wash umbrae — accepted and unchanged.
+- [x] Two or more visible point lights, each with a cube under it on a long thin floor, each show a local umbra in that lamp’s pool (within the three-light preview cap).
+- [x] A long floor does not steer any point map (no scene-AABB / union-of-cubes look).
+- [x] Extra lights over the cap still skip maps (same as E11); their fill may wash umbrae — accepted and unchanged.
 
 ---
 
@@ -47,9 +47,9 @@ Design and DesktopGL constraints: [../point-light-cubemap-shadows.md](../point-l
 
 **Acceptance criteria**
 
-- [ ] `WorldShadows` (scaffolder write-if-missing) depth-renders the same six faces for point lights as the editor.
-- [ ] Stock `effects/diffuse` samples those maps when `ShadowMap0` (and siblings) are declared; missing Runtime effect still sets `ShadowStrength` to 0 rather than darkening unbound samplers.
-- [ ] SuperSmasher Runtime is not overwritten if the game already has the files (write-if-missing unchanged).
+- [x] `WorldShadows` (scaffolder write-if-missing) depth-renders the same six faces for point lights as the editor.
+- [x] Stock `effects/diffuse` samples those maps when `ShadowMap0` (and siblings) are declared; missing Runtime effect still sets `ShadowStrength` to 0 rather than darkening unbound samplers.
+- [x] SuperSmasher Runtime is not overwritten if the game already has the files (write-if-missing unchanged).
 
 ---
 
@@ -61,9 +61,9 @@ Design and DesktopGL constraints: [../point-light-cubemap-shadows.md](../point-l
 
 **Acceptance criteria**
 
-- [ ] After a full editor restart with the new `Lighting.xnb`, meshes stay visible with **Render lights** on.
-- [ ] Failure to allocate cubemaps (or a compile/bind miss) falls back like E11: `BasicEffect` or 2D maps, one status line, world not dirtied, frame not blank.
-- [ ] Approaches on the ISS-E11-01 do-not-retry list are not reintroduced. New HLSL is proven on DesktopGL before it is kept.
+- [x] After a full editor restart with the new `Lighting.xnb`, meshes stay visible with **Render lights** on.
+- [x] Failure to allocate cubemaps (or a compile/bind miss) falls back like E11: `BasicEffect` or 2D maps, one status line, world not dirtied, frame not blank.
+- [x] Approaches on the ISS-E11-01 do-not-retry list are not reintroduced. New HLSL is proven on DesktopGL before it is kept.
 
 ## Out of scope
 

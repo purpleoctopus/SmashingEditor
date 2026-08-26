@@ -129,6 +129,113 @@ float SampleShadow(
     return lerp(1.0, lit * 0.25, saturate(ShadowStrength));
 }
 
+float SamplePointShadow(
+    sampler2D shadowSampler,
+    float3 lightPos,
+    float range,
+    float3 worldPos,
+    float ndotl,
+    float3 toLight)
+{
+    // Do not reconstruct CreateLookAt as a float4x4 here. Uniform matrices are
+    // transposed on upload; a PS-built matrix is not. -Y's 3x3 equals its
+    // transpose so overhead umbrae still lined up; +X/+Z did not, and a side
+    // lamp only showed the -Y stamp under the cube. Axes match PointFaceLook.
+    float toLightDist = length(worldPos - lightPos);
+    float push = ShadowNormalBias * saturate(toLightDist / 25.0);
+    float3 samplePos = worldPos - toLight * push;
+    float3 d = samplePos - lightPos;
+    float ax = abs(d.x);
+    float ay = abs(d.y);
+    float az = abs(d.z);
+    float col = 0;
+    float row = 0;
+    float dist;
+    float vx;
+    float vy;
+    if (ax >= ay && ax >= az)
+    {
+        if (d.x < 0)
+        {
+            col = 1;
+            dist = -d.x;
+            vx = -d.z;
+            vy = d.y;
+        }
+        else
+        {
+            dist = d.x;
+            vx = d.z;
+            vy = d.y;
+        }
+    }
+    else if (ay >= az)
+    {
+        if (d.y >= 0)
+        {
+            col = 2;
+            dist = d.y;
+            vx = d.x;
+            vy = d.z;
+        }
+        else
+        {
+            col = 3;
+            dist = -d.y;
+            vx = -d.x;
+            vy = d.z;
+        }
+    }
+    else
+    {
+        row = 1;
+        if (d.z >= 0)
+        {
+            dist = d.z;
+            vx = -d.x;
+            vy = d.y;
+        }
+        else
+        {
+            col = 1;
+            dist = -d.z;
+            vx = d.x;
+            vy = d.y;
+        }
+    }
+
+    float n = 0.2;
+    if (dist <= n)
+    {
+        return 1;
+    }
+
+    float f = max(range, n + 1.0);
+    float2 local = float2(vx / dist * 0.5 + 0.5, 1.0 - (vy / dist * 0.5 + 0.5));
+    if (local.x < 0 || local.x > 1 || local.y < 0 || local.y > 1 || dist >= f)
+    {
+        return 1;
+    }
+
+    float2 faceMin = float2(col, row) * 0.25;
+    float2 uv = faceMin + local * 0.25;
+    // Store stays clip z/w. Compare look-axis distance: with far=range, z/w is
+    // already ~0.98 at 8 units, so NDC texel bias ate contact (peter-panning)
+    // and dropped the umbra at High while Very High still showed it.
+    float worldBias = 0.02 + 0.03 * (1.0 - ndotl);
+    worldBias += 8.0 * dist * ShadowTexelSize;
+
+    float texel = ShadowTexelSize;
+    float2 uvMax = faceMin + 0.25 - texel;
+    float nf = n * f;
+    float span = f - n;
+    // 2x2 PCF on a square umbra grows both edges past each 90° corner (crosses
+    // at Low/Medium). Point maps stay 1 tap; stair-steps are accepted.
+    float stored = tex2Dlod(shadowSampler, float4(clamp(uv, faceMin, uvMax), 0, 0)).r;
+    float lit = dist - worldBias > nf / max(f - stored * span, n) ? 0.0 : 1.0;
+    return lerp(1.0, lit, saturate(ShadowStrength));
+}
+
 float3 LightContribution(
     float3 worldPos,
     float3 normal,
@@ -173,7 +280,9 @@ float3 LightContribution(
     float ndotl = saturate(dot(normal, toLight));
     float spec = saturate(dot(normal, toLight + viewDir));
     spec *= spec * saturate(SpecularPower);
-    float shadow = SampleShadow(shadowSampler, lightViewProjection, worldPos, ndotl, toLight);
+    float shadow = packA.w > 0.5 && packA.w < 1.5
+        ? SamplePointShadow(shadowSampler, packB.xyz, packB.w, worldPos, ndotl, toLight)
+        : SampleShadow(shadowSampler, lightViewProjection, worldPos, ndotl, toLight);
     return packA.xyz * atten * (ndotl + SpecularColor * spec) * shadow;
 }
 

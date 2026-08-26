@@ -1064,14 +1064,21 @@ namespace __NS__.Runtime;
 
 /// <summary>
 /// Per-light depth maps sampled by stock <c>effects/diffuse</c>. Same compare as the editor
-/// preview (2×2 PCF, Y-flip, slope/normal bias). Missing <see cref="DepthEffectAsset"/> leaves
-/// custom effects fully lit (<c>ShadowStrength = 0</c>).
+/// preview (2×2 PCF, Y-flip, slope/normal bias). Point lights store six 90° faces in a 4×2
+/// atlas. Missing <see cref="DepthEffectAsset"/> leaves custom effects fully lit
+/// (<c>ShadowStrength = 0</c>).
 /// </summary>
 public sealed class WorldShadows : IDisposable
 {
     public const string DepthEffectAsset = "effects/shadow_depth";
 
     public const int MapSize = 2048;
+
+    public const int CubeFaceCount = 6;
+
+    public const int CubeAtlasColumns = 4;
+
+    public const float PointFaceNear = 0.2f;
 
     public const int MaxLights = WorldLighting.MaxSlots;
 
@@ -1084,6 +1091,7 @@ public sealed class WorldShadows : IDisposable
     private readonly RasterizerState _meshDepthRaster;
     private bool _mapsOk;
     private int _count;
+    private int _insetMapSize = MapSize;
 
     public WorldShadows(GraphicsDevice device, Effect? depth)
     {
@@ -1108,7 +1116,7 @@ public sealed class WorldShadows : IDisposable
 
     public RasterizerState MeshDepthRaster => _meshDepthRaster;
 
-    public float ClosedCasterInset => 16f / MapSize;
+    public float ClosedCasterInset => 16f / _insetMapSize;
 
     public RasterizerState CasterRaster(WorldObjectKind kind, Matrix world, bool closedModel)
     {
@@ -1190,8 +1198,46 @@ public sealed class WorldShadows : IDisposable
     public void BeginMap(int light)
     {
         _device.SetRenderTarget(_maps[light]);
-        _device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.White, 1f, 0);
         _device.Viewport = new Viewport(0, 0, MapSize, MapSize);
+        _device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.White, 1f, 0);
+        _insetMapSize = MapSize;
+    }
+
+    public void BeginMapFace(int face)
+    {
+        CubeFaceRect(MapSize, face, out int x, out int y, out int size);
+        _device.Viewport = new Viewport(x, y, size, size);
+        _insetMapSize = CubeFaceSize(MapSize);
+    }
+
+    public bool IsPoint(int light) => light >= 0 && light < _count && _cameras[light].IsPoint;
+
+    public bool HasOrigin(int light) =>
+        light >= 0 && light < _count && _cameras[light].Kind != WorldLightKind.Directional;
+
+    public Vector3 LightOrigin(int light) => _cameras[light].Position;
+
+    public bool TryPointFaceViewProjection(int light, int face, out Matrix viewProjection)
+    {
+        viewProjection = Matrix.Identity;
+        if (!IsLit(light)
+            || !TryPointFace(_cameras[light].Position, _cameras[light].Range, face, out Matrix view, out Matrix projection))
+        {
+            return false;
+        }
+
+        viewProjection = view * projection;
+        return true;
+    }
+
+    public static int CubeFaceSize(int mapSize) => Math.Max(mapSize / CubeAtlasColumns, 1);
+
+    public static void CubeFaceRect(int mapSize, int face, out int x, out int y, out int size)
+    {
+        int index = Math.Clamp(face, 0, CubeFaceCount - 1);
+        size = CubeFaceSize(mapSize);
+        x = (index % CubeAtlasColumns) * size;
+        y = (index / CubeAtlasColumns) * size;
     }
 
     public bool IsLit(int light) => light >= 0 && light < _count && _valid[light];
@@ -1420,6 +1466,7 @@ public sealed class WorldShadows : IDisposable
     private static bool TryFromPacked(PackedLight light, BoundingSphere scene, BoundingBox sceneBox, BoundingBox casters, out WorldShadowCamera camera)
     {
         camera = default;
+        _ = casters;
         Matrix view;
         Matrix projection;
         switch (light.Kind)
@@ -1433,7 +1480,7 @@ public sealed class WorldShadows : IDisposable
                 break;
             case WorldLightKind.Point:
                 if (!float.IsFinite(light.Range) || light.Range <= 0f
-                    || !TryPoint(light.Position, light.Range, scene, sceneBox, casters, light.Direction, out view, out projection))
+                    || !TryPointFace(light.Position, light.Range, 3, out view, out projection))
                 {
                     return false;
                 }
@@ -1451,7 +1498,7 @@ public sealed class WorldShadows : IDisposable
                 return false;
         }
 
-        camera = new WorldShadowCamera(view, projection);
+        camera = new WorldShadowCamera(view, projection, light.Kind, light.Position, light.Range);
         return true;
     }
 
@@ -1475,34 +1522,40 @@ public sealed class WorldShadows : IDisposable
         return true;
     }
 
-    private static bool TryPoint(
+    private static bool TryPointFace(
         Vector3 position,
         float range,
-        BoundingSphere scene,
-        BoundingBox sceneBox,
-        BoundingBox casters,
-        Vector3 travel,
+        int face,
         out Matrix view,
         out Matrix projection)
     {
         view = Matrix.Identity;
         projection = Matrix.Identity;
-        if (!IsFinite(position))
+        if (!IsFinite(position) || !float.IsFinite(range) || range <= 0f)
         {
             return false;
         }
 
-        BoundingBox focus = ClampToRange(sceneBox, position, range);
-        BoundingBox casterFocus = ClampToRange(casters, position, range);
-        Vector3 look = PickPointLook(position, travel, scene, focus, casterFocus);
-        Vector3 up = MathF.Abs(Vector3.Dot(look, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
+        PointFaceLook(face, out Vector3 look, out Vector3 up);
         view = Matrix.CreateLookAt(position, position + look, up);
-        BoundingBox fovBox = HasVolume(casterFocus) ? casterFocus : focus;
-        float cap = HasVolume(casterFocus) ? 120f : 90f;
-        float fov = Math.Min(PerspectiveFov(position, look, scene, fovBox), MathHelper.ToRadians(cap));
-        PerspectiveClipPlanes(position, look, range, scene, view, focus, out float near, out float far);
-        projection = Matrix.CreatePerspectiveFieldOfView(fov, 1f, near, far);
+        float near = PointFaceNear;
+        float far = MathF.Max(range, near + 1f);
+        projection = Matrix.CreatePerspectiveFieldOfView(MathHelper.PiOver2, 1f, near, far);
         return true;
+    }
+
+    private static void PointFaceLook(int face, out Vector3 look, out Vector3 up)
+    {
+        look = Math.Clamp(face, 0, CubeFaceCount - 1) switch
+        {
+            1 => Vector3.Left,
+            2 => Vector3.Up,
+            3 => Vector3.Down,
+            4 => Vector3.Backward,
+            5 => Vector3.Forward,
+            _ => Vector3.Right
+        };
+        up = MathF.Abs(Vector3.Dot(look, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
     }
 
     private static bool TrySpot(
@@ -1619,117 +1672,6 @@ public sealed class WorldShadows : IDisposable
         }
     }
 
-    private static Vector3 PickPointLook(
-        Vector3 position,
-        Vector3 travel,
-        BoundingSphere scene,
-        BoundingBox sceneBox,
-        BoundingBox casters)
-    {
-        _ = travel;
-        _ = scene;
-        if (HasVolume(casters))
-        {
-            Vector3 center = (casters.Min + casters.Max) * 0.5f;
-            Vector3 toCaster = center - position;
-            if (toCaster.LengthSquared() > 1e-6f)
-            {
-                toCaster.Normalize();
-                return toCaster;
-            }
-        }
-
-        if (!HasVolume(sceneBox))
-        {
-            return Vector3.Down;
-        }
-
-        float groundY = sceneBox.Min.Y;
-        Vector3 target = new(position.X, groundY, position.Z);
-        Vector3 to = target - position;
-        if (to.LengthSquared() < 1e-6f || position.Y <= groundY + 0.05f)
-        {
-            return Vector3.Down;
-        }
-
-        to.Normalize();
-        return to;
-    }
-
-    private static BoundingBox ClampToRange(BoundingBox scene, Vector3 origin, float range)
-    {
-        if (!HasVolume(scene) || !float.IsFinite(range) || range <= 0f)
-        {
-            return scene;
-        }
-
-        Vector3 extent = new(range);
-        Vector3 min = Vector3.Max(scene.Min, origin - extent);
-        Vector3 max = Vector3.Min(scene.Max, origin + extent);
-        if (min.X <= max.X && min.Y <= max.Y && min.Z <= max.Z)
-        {
-            return new BoundingBox(min, max);
-        }
-
-        Vector3 closest = Vector3.Clamp(origin, scene.Min, scene.Max);
-        Vector3 pad = new(0.5f);
-        return new BoundingBox(closest - pad, closest + pad);
-    }
-
-    private static float PerspectiveFov(
-        Vector3 position,
-        Vector3 look,
-        BoundingSphere scene,
-        BoundingBox sceneBox)
-    {
-        if (look.LengthSquared() < 1e-8f)
-        {
-            look = Vector3.Down;
-        }
-        else
-        {
-            look.Normalize();
-        }
-
-        float minCos = 1f;
-        bool any = false;
-        if (HasVolume(sceneBox))
-        {
-            Vector3[] corners = sceneBox.GetCorners();
-            for (int i = 0; i < corners.Length; i++)
-            {
-                Vector3 to = corners[i] - position;
-                float lenSq = to.LengthSquared();
-                if (lenSq < 1e-8f)
-                {
-                    continue;
-                }
-
-                to *= 1f / MathF.Sqrt(lenSq);
-                float facing = Vector3.Dot(to, look);
-                if (facing <= 0f)
-                {
-                    continue;
-                }
-
-                minCos = MathF.Min(minCos, facing);
-                any = true;
-            }
-        }
-
-        if (!any)
-        {
-            float dist = Vector3.Distance(position, scene.Center);
-            return Math.Clamp(
-                2f * MathF.Atan((scene.Radius + 0.5f) / MathF.Max(dist, 0.1f)),
-                MathHelper.ToRadians(1f),
-                MathHelper.ToRadians(170f));
-        }
-
-        float angle = MathF.Acos(Math.Clamp(minCos, -1f, 1f));
-        return Math.Clamp(angle * 2.1f, MathHelper.ToRadians(1f), MathHelper.ToRadians(170f));
-    }
-
     private static float DistanceToAabb(Vector3 point, BoundingBox box)
     {
         Vector3 clamped = Vector3.Clamp(point, box.Min, box.Max);
@@ -1745,15 +1687,26 @@ public sealed class WorldShadows : IDisposable
 
 public readonly struct WorldShadowCamera
 {
-    public WorldShadowCamera(Matrix view, Matrix projection)
+    public WorldShadowCamera(Matrix view, Matrix projection, WorldLightKind kind, Vector3 position, float range)
     {
         View = view;
         Projection = projection;
+        Kind = kind;
+        Position = position;
+        Range = range;
     }
 
     public Matrix View { get; }
 
     public Matrix Projection { get; }
+
+    public WorldLightKind Kind { get; }
+
+    public Vector3 Position { get; }
+
+    public float Range { get; }
+
+    public bool IsPoint => Kind == WorldLightKind.Point;
 
     public Matrix ViewProjection => View * Projection;
 }
@@ -1903,6 +1856,27 @@ public sealed class WorldRenderer : IDisposable
                 continue;
             }
 
+            depth.Parameters["LightPosition"]?.SetValue(_shadows.LightOrigin(light));
+            depth.Parameters["LightType"]?.SetValue(_shadows.HasOrigin(light) ? 1f : 0f);
+            if (_shadows.IsPoint(light))
+            {
+                for (int face = 0; face < WorldShadows.CubeFaceCount; face++)
+                {
+                    if (!_shadows.TryPointFaceViewProjection(light, face, out Matrix faceVp))
+                    {
+                        continue;
+                    }
+
+                    _shadows.BeginMapFace(face);
+                    for (int i = 0; i < spawns.Length; i++)
+                    {
+                        DrawCaster(spawns[i], objects, cameraPosition, depth, faceVp);
+                    }
+                }
+
+                continue;
+            }
+
             Matrix lightViewProjection = _shadows.LightViewProjection(light);
             for (int i = 0; i < spawns.Length; i++)
             {
@@ -1933,7 +1907,7 @@ public sealed class WorldRenderer : IDisposable
             Point? pixels = texture is null ? null : new Point(texture.Width, texture.Height);
             Vector3 visual = WorldMath.SpriteVisualScale(obj, pixels);
             Matrix world = WorldMath.SpriteWorld(obj, objects, visual, cameraPosition);
-            DrawDepth(depth, world * lightViewProjection, _primitives.QuadVertices, _primitives.QuadIndices, _primitives.QuadPrimitives, inset: 0f);
+            DrawDepth(depth, world, lightViewProjection, _primitives.QuadVertices, _primitives.QuadIndices, _primitives.QuadPrimitives, inset: 0f);
             return;
         }
 
@@ -1951,6 +1925,8 @@ public sealed class WorldRenderer : IDisposable
                 {
                     _device.SetVertexBuffer(part.VertexBuffer);
                     _device.Indices = part.IndexBuffer;
+                    depth.Parameters["World"]?.SetValue(meshWorld);
+                    depth.Parameters["WorldInverseTranspose"]?.SetValue(WorldInverseTranspose(meshWorld));
                     depth.Parameters["LightWorldViewProjection"]?.SetValue(meshWorld * lightViewProjection);
                     depth.Parameters["CasterInset"]?.SetValue(inset);
                     DrawPart(depth, part);
@@ -1964,15 +1940,19 @@ public sealed class WorldRenderer : IDisposable
         VertexBuffer vertices = sphere ? _primitives.SphereVertices : _primitives.CubeVertices;
         IndexBuffer indices = sphere ? _primitives.SphereIndices : _primitives.CubeIndices;
         int primitives = sphere ? _primitives.SpherePrimitives : _primitives.CubePrimitives;
-        DrawDepth(depth, spawn.World * lightViewProjection, vertices, indices, primitives, inset);
+        DrawDepth(depth, spawn.World, lightViewProjection, vertices, indices, primitives, inset);
     }
 
-    private void DrawDepth(Effect depth, Matrix lightWorldViewProjection, VertexBuffer vertices, IndexBuffer indices, int primitiveCount, float inset)
+    private void DrawDepth(Effect depth, Matrix world, Matrix lightViewProjection, VertexBuffer vertices, IndexBuffer indices, int primitiveCount, float inset)
     {
-        depth.Parameters["LightWorldViewProjection"]?.SetValue(lightWorldViewProjection);
+        depth.Parameters["World"]?.SetValue(world);
+        depth.Parameters["WorldInverseTranspose"]?.SetValue(WorldInverseTranspose(world));
+        depth.Parameters["LightWorldViewProjection"]?.SetValue(world * lightViewProjection);
         depth.Parameters["CasterInset"]?.SetValue(inset);
         DrawIndexedEffect(depth, vertices, indices, primitiveCount);
     }
+
+    private static Matrix WorldInverseTranspose(Matrix world) => Matrix.Transpose(Matrix.Invert(world));
 
     private void DrawMesh(WorldObject obj, WorldSpawn spawn, PackedLight[] lights, Matrix view, Matrix projection, Vector3 cameraPosition)
     {

@@ -271,49 +271,49 @@ internal sealed class PlaceholderRenderer : IDisposable
         for (int light = 0; light < lightCount; light++)
         {
             graphicsDevice.SetRenderTarget(_shadows.Map(light));
-            graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.White, 1f, 0);
             graphicsDevice.Viewport = new Viewport(0, 0, _shadows.MapSize, _shadows.MapSize);
-
-            for (int i = 0; i < objects.Count; i++)
+            graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.White, 1f, 0);
+            ShadowCamera camera = _shadowCameras[light];
+            if (camera.IsPoint)
             {
-                SceneObject obj = objects[i];
-                if (!obj.Render.Visible || obj.Kind is SceneObjectKind.Camera or SceneObjectKind.Light)
+                int faceSize = ShadowProjection.CubeFaceSize(_shadows.MapSize);
+                float closedInset = SceneShadows.ClosedCasterInset(faceSize);
+                for (int face = 0; face < ShadowProjection.CubeFaceCount; face++)
                 {
-                    continue;
+                    if (!ShadowProjection.TryPointFace(camera.Position, camera.Range, face, out Matrix faceView, out Matrix faceProj))
+                    {
+                        continue;
+                    }
+
+                    graphicsDevice.Viewport = _shadows.CubeFaceViewport(face);
+                    DrawShadowCasters(
+                        graphicsDevice,
+                        effect,
+                        objects,
+                        cameraPosition,
+                        preview,
+                        pixelsPerUnit,
+                        faceView * faceProj,
+                        closedInset,
+                        camera.Position,
+                        camera.Type);
                 }
 
-                PreviewSlot slot = preview?.Invoke(obj) ?? PreviewSlot.Unassigned;
-                Vector3 scale = obj.Kind == SceneObjectKind.Sprite
-                    ? ObjectTransform.VisualScale(
-                        obj,
-                        slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
-                        pixelsPerUnit)
-                    : ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale);
-                BoundingBox worldBounds = ObjectTransform.WorldBounds(
-                    obj,
-                    cameraPosition,
-                    scale,
-                    slot.LocalBounds,
-                    objects);
-                // Thin floors front-cull so the receiving face is not in its own map.
-                // Closed cubes write both faces: a top-down map otherwise stores the farther
-                // bottom, which shrinks in perspective and leaves a lit ring at contact.
-                graphicsDevice.RasterizerState = _shadows.CasterRaster(obj.Kind, worldBounds);
-                bool closed = obj.Kind != SceneObjectKind.Sprite && !ShadowProjection.IsThinCaster(worldBounds);
-                effect.Parameters["CasterInset"]?.SetValue(closed ? _shadows.ClosedCasterInset() : 0f);
-                ResolveCaster(
-                    obj,
-                    slot,
-                    cameraPosition,
-                    pixelsPerUnit,
-                    out Matrix world,
-                    out VertexBuffer vertices,
-                    out IndexBuffer indices,
-                    out int primitives);
-                effect.Parameters["World"]?.SetValue(world);
-                effect.Parameters["LightWorldViewProjection"]?.SetValue(world * _shadowCameras[light].ViewProjection);
-                DrawIndexed(graphicsDevice, effect, vertices, indices, primitives);
+                continue;
             }
+
+            graphicsDevice.Viewport = new Viewport(0, 0, _shadows.MapSize, _shadows.MapSize);
+            DrawShadowCasters(
+                graphicsDevice,
+                effect,
+                objects,
+                cameraPosition,
+                preview,
+                pixelsPerUnit,
+                camera.ViewProjection,
+                _shadows.ClosedCasterInset(),
+                camera.Position,
+                camera.Type);
         }
 
         if (previousTargets.Length == 0)
@@ -331,6 +331,65 @@ internal sealed class PlaceholderRenderer : IDisposable
         graphicsDevice.SamplerStates[2] = SamplerState.PointClamp;
         graphicsDevice.SamplerStates[3] = SamplerState.PointClamp;
     }
+
+    private void DrawShadowCasters(
+        GraphicsDevice graphicsDevice,
+        Effect effect,
+        IReadOnlyList<SceneObject> objects,
+        Vector3 cameraPosition,
+        Func<SceneObject, PreviewSlot>? preview,
+        float pixelsPerUnit,
+        Matrix lightViewProjection,
+        float closedInset,
+        Vector3 lightPosition,
+        float lightType)
+    {
+        effect.Parameters["LightPosition0"]?.SetValue(lightPosition);
+        effect.Parameters["LightType0"]?.SetValue(lightType);
+        for (int i = 0; i < objects.Count; i++)
+        {
+            SceneObject obj = objects[i];
+            if (!obj.Render.Visible || obj.Kind is SceneObjectKind.Camera or SceneObjectKind.Light)
+            {
+                continue;
+            }
+
+            PreviewSlot slot = preview?.Invoke(obj) ?? PreviewSlot.Unassigned;
+            Vector3 scale = obj.Kind == SceneObjectKind.Sprite
+                ? ObjectTransform.VisualScale(
+                    obj,
+                    slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
+                    pixelsPerUnit)
+                : ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale);
+            BoundingBox worldBounds = ObjectTransform.WorldBounds(
+                obj,
+                cameraPosition,
+                scale,
+                slot.LocalBounds,
+                objects);
+            // Thin floors front-cull so the receiving face is not in its own map.
+            // Closed cubes write both faces: a top-down map otherwise stores the farther
+            // bottom, which shrinks in perspective and leaves a lit ring at contact.
+            graphicsDevice.RasterizerState = _shadows.CasterRaster(obj.Kind, worldBounds);
+            bool closed = obj.Kind != SceneObjectKind.Sprite && !ShadowProjection.IsThinCaster(worldBounds);
+            effect.Parameters["CasterInset"]?.SetValue(closed ? closedInset : 0f);
+            ResolveCaster(
+                obj,
+                slot,
+                cameraPosition,
+                pixelsPerUnit,
+                out Matrix world,
+                out VertexBuffer vertices,
+                out IndexBuffer indices,
+                out int primitives);
+            effect.Parameters["World"]?.SetValue(world);
+            effect.Parameters["WorldInverseTranspose"]?.SetValue(WorldInverseTranspose(world));
+            effect.Parameters["LightWorldViewProjection"]?.SetValue(world * lightViewProjection);
+            DrawIndexed(graphicsDevice, effect, vertices, indices, primitives);
+        }
+    }
+
+    private static Matrix WorldInverseTranspose(Matrix world) => Matrix.Transpose(Matrix.Invert(world));
 
     private void ResolveCaster(
         SceneObject obj,

@@ -65,6 +65,12 @@ internal sealed class SceneShadows : IDisposable
         return _meshDepthRaster;
     }
 
+    public Viewport CubeFaceViewport(int face)
+    {
+        ShadowProjection.CubeFaceRect(_mapSize, face, out int x, out int y, out int size);
+        return new Viewport(x, y, size, size);
+    }
+
     public RenderTarget2D Map(int index) => _maps[index]!;
 
     public static int ClampResolution(int size)

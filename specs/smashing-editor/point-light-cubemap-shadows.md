@@ -18,14 +18,22 @@ Unity’s point shadows are a **cubemap**: six 90° faces from the origin (±X, 
 
 - **Point** lights: six 90° depth faces from the light origin, far plane = range. Sample by direction `worldPos - lightPos` (cubemap or equivalent face select). Gizmo rotation still ignored.
 - **Directional** and **spot**: unchanged 2D maps (sun fitted to the scene; spot cone from origin).
-- No new world fields. **Settings → Shadow resolution / strength** still apply. Six faces cost more VRAM and draw time than one map: the implementation may use a **per-face** size smaller than the 2D setting (decision in E14-T01). The three-light cap stays.
+- No new world fields. **Settings → Shadow resolution / strength** still apply. Six faces pack into the existing square map (`mapSize / 4` per face, 4×2 atlas) so three lights at Very High do not allocate extra RTs. The three-light cap stays.
 - Casters, bias, PCF, thin-vs-closed cull, Y-flip, and `Lighting.xnb` via Wine stay the E11 rules unless T01 records a cubemap-specific exception.
 
 ## DesktopGL
 
 `Lighting.fx` is `ps_3_0` / `vs_3_0`. `MeshLit` already interpolates `Normal`, `TexCoord`, `WorldPos` and samples three `sampler2D` maps. ISS-E11-01: extra interpolators, `ddx`, a second VP in DepthPS, and linear-depth packing **blank meshes** or **empty the map**.
 
-Cubemap sampling must use that existing `WorldPos` (or an equivalent that already compiles) to pick a face and compare. Do not add a world-space depth interpolator “because textbooks store distance.” T01 exists to prove `TextureCube` vs six `Texture2D` faces vs `texCUBElod` on this compiler **before** rewriting the depth pass.
+Cubemap sampling must use that existing `WorldPos` (or an equivalent that already compiles) to pick a face and compare. Do not add a world-space depth interpolator “because textbooks store distance.”
+
+## E14-T01 decision (DesktopGL)
+
+**Keep three `sampler2D` maps.** Each point light writes six 90° faces into that same square RT as a **4×2 atlas** (two cells unused). Face size is `mapSize / 4` (1024 at the 4096 default, 2048 at Very High 8192). VRAM and the allocate-failure path stay identical to E11.
+
+**Do not use `TextureCube` / `texCUBElod` / extra `samplerCUBE`.** MeshLit already samples three `Texture2D`s; `effects/diffuse` is packed to `ps_uniforms_vec4[32]`. A second sampler type plus cube lod is the class of change that blanked meshes in ISS-E11-01. Depth store stays clip `z/w` per face (`ShadowDepth` unchanged). Sampling maps `worldPos - lightPos` onto the matching face’s axes (same as `CreateLookAt`, no in-shader `float4x4` — see ISS-E11-01) and `tex2Dlod`s the atlas cell. Y-flip stays.
+
+Gizmo rotation does not aim faces. Far plane is range. Scene AABB / union of casters does not steer any face.
 
 Depth per face still follows the working store: `ShadowDepth` writes `z/w` from `clip.zw` in a TEXCOORD, one `LightWorldViewProjection` per draw. Six draws (or six RT slices), not a geometry-shader replicate.
 
