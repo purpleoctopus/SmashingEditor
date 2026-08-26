@@ -791,6 +791,24 @@ internal static class EditorSessionSelfTest
         check(!scene.TryRenameObject("lamp_01", "lamp 01"), "rename refuses whitespace");
         check(!scene.TryRenameObject("lamp_01", ""), "rename refuses an empty id");
 
+        SceneObject leftoverSpot = scene.PlaceLight(SceneLightKind.Spot, new Vector3Data(1f, 2f, 1f));
+        leftoverSpot.Light!.InnerConeDegrees = 11f;
+        leftoverSpot.Light.OuterConeDegrees = 44f;
+        leftoverSpot.Light.Range = 30f;
+        scene.Select(leftoverSpot.Id);
+        check(
+            scene.TrySetSelectedLightKind(SceneLightKind.Point)
+            && leftoverSpot.Light.Kind == SceneLightKind.Point
+            && leftoverSpot.Light.InnerConeDegrees == 20f
+            && leftoverSpot.Light.OuterConeDegrees == 30f
+            && leftoverSpot.Light.Range == 30f,
+            "switching a spot to a point drops unused cones");
+        check(
+            scene.TrySetSelectedLightKind(SceneLightKind.Directional)
+            && leftoverSpot.Light.Range == 10f,
+            "switching to directional drops unused range");
+        scene.RemoveSelected();
+
         string assets = Path.Combine(projectDir, "assets");
         string glb = Path.Combine(assets, "props", "banner.glb");
         Directory.CreateDirectory(Path.GetDirectoryName(glb)!);

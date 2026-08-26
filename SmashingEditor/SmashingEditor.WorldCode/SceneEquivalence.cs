@@ -88,11 +88,21 @@ public static class SceneEquivalence
                 || left.Render.Filter != right.Render.Filter
                 || !string.Equals(left.Render.Effect, right.Render.Effect, StringComparison.Ordinal)
                 || !MapsEqual(left.Render.Maps, right.Render.Maps)
-                || !ParamsEqual(left.Render.Params, right.Render.Params)
-                || !ObjectCamerasEqual(left.Camera, right.Camera)
-                || !ObjectLightsEqual(left.Light, right.Light))
+                || !ParamsEqual(left.Render.Params, right.Render.Params))
             {
                 mismatch = $"'{left.Id}' render mismatch";
+                return false;
+            }
+
+            if (!ObjectCamerasEqual(left.Camera, right.Camera))
+            {
+                mismatch = $"'{left.Id}' camera mismatch";
+                return false;
+            }
+
+            if (!ObjectLightsEqual(left.Light, right.Light))
+            {
+                mismatch = $"'{left.Id}' light mismatch";
                 return false;
             }
 
@@ -186,12 +196,23 @@ public static class SceneEquivalence
             return false;
         }
 
-        return a.Kind == b.Kind
-               && VectorsEqual(a.Color, b.Color)
-               && MathF.Abs(a.Intensity - b.Intensity) <= 1e-4f
-               && MathF.Abs(a.Range - b.Range) <= 1e-4f
-               && MathF.Abs(a.InnerConeDegrees - b.InnerConeDegrees) <= 1e-4f
-               && MathF.Abs(a.OuterConeDegrees - b.OuterConeDegrees) <= 1e-4f;
+        if (a.Kind != b.Kind
+            || !VectorsEqual(a.Color, b.Color)
+            || MathF.Abs(a.Intensity - b.Intensity) > 1e-4f)
+        {
+            return false;
+        }
+
+        // Writer omits range on directional and cones on non-spots. Comparing those leftovers
+        // against reader defaults fails save verification after Spot → Point (or Point → sun).
+        if (a.Kind != SceneLightKind.Directional && MathF.Abs(a.Range - b.Range) > 1e-4f)
+        {
+            return false;
+        }
+
+        return a.Kind != SceneLightKind.Spot
+               || (MathF.Abs(a.InnerConeDegrees - b.InnerConeDegrees) <= 1e-4f
+                   && MathF.Abs(a.OuterConeDegrees - b.OuterConeDegrees) <= 1e-4f);
     }
 
     private static bool MapsEqual(List<EffectMapBinding>? a, List<EffectMapBinding>? b)

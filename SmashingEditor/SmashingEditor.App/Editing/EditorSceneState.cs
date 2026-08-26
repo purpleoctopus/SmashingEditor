@@ -870,6 +870,17 @@ public sealed class EditorSceneState
 
             obj.Light ??= new LightData();
             obj.Light.Kind = kind;
+            LightData defaults = new();
+            if (kind == SceneLightKind.Directional)
+            {
+                obj.Light.Range = defaults.Range;
+            }
+
+            if (kind != SceneLightKind.Spot)
+            {
+                obj.Light.InnerConeDegrees = defaults.InnerConeDegrees;
+                obj.Light.OuterConeDegrees = defaults.OuterConeDegrees;
+            }
         });
     }
 

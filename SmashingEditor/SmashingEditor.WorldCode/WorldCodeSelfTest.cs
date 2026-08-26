@@ -194,6 +194,33 @@ public static class WorldCodeSelfTest
         crate.Render.Maps = null;
         crate.Render.Params = null;
 
+        SceneObject lamp = read.Scene.Objects[4];
+        float lampInner = lamp.Light!.InnerConeDegrees;
+        float lampOuter = lamp.Light.OuterConeDegrees;
+        lamp.Light.InnerConeDegrees = 11f;
+        lamp.Light.OuterConeDegrees = 44f;
+        string pointCones = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        WorldReadResult pointConesRead = WorldCodeReader.Read(pointCones, sampleWorldPath);
+        Check(
+            SceneEquivalence.AreEquivalent(read.Scene, pointConesRead.Scene, out string pointConesMismatch),
+            string.IsNullOrEmpty(pointConesMismatch)
+                ? "point light save ignores unused spot cones"
+                : pointConesMismatch);
+        lamp.Light.InnerConeDegrees = lampInner;
+        lamp.Light.OuterConeDegrees = lampOuter;
+
+        SceneObject sun = read.Scene.Objects[3];
+        float sunRange = sun.Light!.Range;
+        sun.Light.Range = 30f;
+        string directionalRange = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        WorldReadResult directionalRangeRead = WorldCodeReader.Read(directionalRange, sampleWorldPath);
+        Check(
+            SceneEquivalence.AreEquivalent(read.Scene, directionalRangeRead.Scene, out string directionalRangeMismatch),
+            string.IsNullOrEmpty(directionalRangeMismatch)
+                ? "directional save ignores unused range"
+                : directionalRangeMismatch);
+        sun.Light.Range = sunRange;
+
         crate.Parent = "main";
         string withParent = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
         Check(withParent.Contains("Parent = \"main\"", StringComparison.Ordinal), "parent id written");
