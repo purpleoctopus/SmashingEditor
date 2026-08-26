@@ -164,7 +164,7 @@ internal sealed class ImGuiRenderer : IDisposable
 
         ImGuiIOPtr io = ImGui.GetIO();
         MouseState mouse = Mouse.GetState();
-        KeyboardState keyboard = Keyboard.GetState();
+        KeyboardState keyboard = EditorKeyboard.GetState();
 
         io.AddMousePosEvent(mouse.X, mouse.Y);
         io.AddMouseButtonEvent(0, mouse.LeftButton == ButtonState.Pressed);

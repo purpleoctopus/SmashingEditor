@@ -170,7 +170,7 @@ public sealed class EditorGame : Game
 
     protected override void Update(GameTime gameTime)
     {
-        KeyboardState keyboard = Keyboard.GetState();
+        KeyboardState keyboard = EditorKeyboard.GetState();
         MouseState mouse = Mouse.GetState();
         _menu.PollDialog();
         bool blocked = _menu.DialogOpen || _effects.IsCompiling;
@@ -560,7 +560,7 @@ public sealed class EditorGame : Game
 
             if (_gizmo.Hovered == GizmoAxis.None)
             {
-                UpdateClickSelect(mouse);
+                UpdateClickSelect(mouse, keyboard);
             }
         }
     }
@@ -835,10 +835,10 @@ public sealed class EditorGame : Game
         return new Vector3Data(x, y, z);
     }
 
-    private void UpdateClickSelect(MouseState mouse)
+    private void UpdateClickSelect(MouseState mouse, KeyboardState keyboard)
     {
-        bool shift = Keyboard.GetState().IsKeyDown(Keys.LeftShift) || Keyboard.GetState().IsKeyDown(Keys.RightShift);
-        bool ctrl = Keyboard.GetState().IsKeyDown(Keys.LeftControl) || Keyboard.GetState().IsKeyDown(Keys.RightControl);
+        bool shift = keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
+        bool ctrl = keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl);
 
         if (_boxSelecting)
         {

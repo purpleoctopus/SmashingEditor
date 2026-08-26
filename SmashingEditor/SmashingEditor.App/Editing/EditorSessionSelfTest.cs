@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 using SmashingEditor.Assets;
 using SmashingEditor.Core.Scenes;
 using SmashingEditor.WorldCode;
@@ -211,6 +212,7 @@ internal static class EditorSessionSelfTest
 
             TestSelectionBounds(Check);
             TestShadowProjection(Check);
+            TestEditorKeyboard(Check);
             TestAssetRetarget(scene, projectDir, worldPath, arenaPath, Check);
             TestWorldRenameDelete(scene, projectDir, worldPath, arenaPath, Check);
             TestAuthoringSpeed(scene, projectDir, Check);
@@ -232,7 +234,7 @@ internal static class EditorSessionSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import, asset retarget, world rename/delete, authoring speed, euler round-trip, parenting, shadow projection.");
+            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import, asset retarget, world rename/delete, authoring speed, euler round-trip, parenting, shadow projection, keyboard scancodes.");
             return 0;
         }
 
@@ -554,6 +556,16 @@ internal static class EditorSessionSelfTest
         float y = clip.Y / clip.W;
         float z = clip.Z / clip.W;
         return x is >= -1.05f and <= 1.05f && y is >= -1.05f and <= 1.05f && z is >= -0.05f and <= 1.05f;
+    }
+
+    private static void TestEditorKeyboard(Action<bool, string> check)
+    {
+        check(EditorKeyboard.KeyFromScancode(4) == Keys.A, "SDL scancode A is Keys.A");
+        check(EditorKeyboard.KeyFromScancode(22) == Keys.S, "SDL scancode S is Keys.S");
+        check(EditorKeyboard.KeyFromScancode(26) == Keys.W, "SDL scancode W is Keys.W");
+        check(EditorKeyboard.KeyFromScancode(47) == Keys.OemOpenBrackets, "SDL left bracket is OemOpenBrackets");
+        check(EditorKeyboard.KeyFromScancode(224) == Keys.LeftControl, "SDL LCTRL is LeftControl");
+        check(EditorKeyboard.KeyFromScancode(0) == Keys.None, "unknown scancode is None");
     }
 
     private static bool Near(Vector3 left, Vector3 right, float epsilon = 1e-4f) =>
