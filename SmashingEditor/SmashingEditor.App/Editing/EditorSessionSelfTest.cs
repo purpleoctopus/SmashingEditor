@@ -515,35 +515,74 @@ internal static class EditorSessionSelfTest
         BoundingBox slab = new(new Vector3(-2f, 0f, -4f), new Vector3(2f, 1f, 2f));
         BoundingSphere slabSphere = BoundingSphere.CreateFromBoundingBox(slab);
         Vector3 slabLamp = new(0f, 2f, 1.5f);
-        Vector3 farSlab = new(0f, 0f, -4f);
         Vector3 alongLook = ShadowProjection.PickPointLook(slabLamp, Vector3.Down, slabSphere, slab);
-        Vector3 alongCenter = Vector3.Normalize(slabSphere.Center - slabLamp);
-        check(Vector3.Dot(alongLook, alongCenter) > 0.4f, "point look tilts toward the scene so cube sides get shadow-map texels");
-        check(Vector3.Dot(alongLook, Vector3.Down) > 0.4f, "point look still has a downward component");
+        check(Near(alongLook, Vector3.Down), "point look aims down at the ground under the lamp");
         check(
             ShadowProjection.TryPoint(slabLamp, 12f, slabSphere, slab, Vector3.Down, out Matrix slabView, out Matrix slabProj)
-            && InShadowClip(slabView, slabProj, farSlab),
-            "a downward point map still covers the far end of a floor slab");
+            && InShadowClip(slabView, slabProj, new Vector3(0f, 0f, 1.5f))
+            && PerspectiveFov(slabProj) <= MathHelper.ToRadians(ShadowProjection.PointMapFovDegrees + 0.01f),
+            "a downward point map covers the floor under the lamp and caps FOV at 90");
 
         BoundingBox saved = new(new Vector3(-1.042f, 1.970f, -3.256f), new Vector3(3.056f, 3.607f, 2.601f));
         BoundingSphere savedSphere = BoundingSphere.CreateFromBoundingBox(saved);
         Vector3 savedLamp = new(1.059f, 4.020f, 2.448f);
-        Vector3 farFloor = new(-1.042f, 1.970f, -3.256f);
+        Vector3 underLamp = new(savedLamp.X, saved.Min.Y, savedLamp.Z);
         Vector3 nudgedLamp = savedLamp + new Vector3(0f, 0f, 0.02f);
         check(
             ShadowProjection.TryPoint(savedLamp, 12f, savedSphere, saved, Vector3.Down, out Matrix savedView, out Matrix savedProj)
-            && InShadowClip(savedView, savedProj, farFloor),
-            "the saved EmptyWorld lamp covers the far floor corner");
+            && InShadowClip(savedView, savedProj, underLamp),
+            "the saved EmptyWorld lamp covers the floor under the lamp");
         check(
             ShadowProjection.TryPoint(nudgedLamp, 12f, savedSphere, saved, Vector3.Down, out Matrix nudgedView, out Matrix nudgedProj)
-            && InShadowClip(nudgedView, nudgedProj, farFloor),
-            "moving that lamp 0.02 still covers the far floor (no clipped-umbra snap)");
+            && InShadowClip(nudgedView, nudgedProj, new Vector3(nudgedLamp.X, saved.Min.Y, nudgedLamp.Z)),
+            "moving that lamp 0.02 still covers the floor under the lamp");
         check(
             Vector3.Dot(
                 ShadowProjection.PickPointLook(savedLamp, Vector3.Down, savedSphere, saved),
                 ShadowProjection.PickPointLook(nudgedLamp, Vector3.Down, savedSphere, saved)) > 0.999f,
             "point look does not flip when the lamp moves 0.02");
+        BoundingBox hallway = new(new Vector3(-150f, 0f, -2f), new Vector3(150f, 1f, 2f));
+        BoundingBox hallwayFocus = ShadowProjection.ClampToRange(hallway, new Vector3(0f, 2f, 0f), 12f);
+        check(hallwayFocus.Max.X - hallwayFocus.Min.X < 28f, "point map fits range, not a 300-unit floor");
+        check(
+            Near(
+                ShadowProjection.PickPointLook(slabLamp, Vector3.Down, slabSphere, slab),
+                ShadowProjection.PickPointLook(slabLamp, Vector3.Up, slabSphere, slab)),
+            "point look ignores gizmo rotation");
+
+        BoundingSphere hallwaySphere = BoundingSphere.CreateFromBoundingBox(hallway);
+        Vector3 raisedLamp = new(0f, 8f, 0f);
+        Vector3 cubeOnFloor = new(0f, 0.5f, 0f);
+        check(
+            ShadowProjection.TryPoint(raisedLamp, 12f, hallwaySphere, hallway, Vector3.Down, out Matrix raisedView, out Matrix raisedProj)
+            && InShadowClip(raisedView, raisedProj, cubeOnFloor),
+            "raising a point lamp over a long floor still covers the cube");
+
+        BoundingBox cube = new(new Vector3(-0.5f, 0f, -0.5f), new Vector3(0.5f, 1f, 0.5f));
+        BoundingBox floor = new(new Vector3(-20f, 0f, -2f), new Vector3(20f, 0.2f, 2f));
+        BoundingSphere floorSphere = BoundingSphere.CreateFromBoundingBox(floor);
+        Vector3 sideLamp = new(-2f, 0.4f, 0f);
+        Vector3 cubeCenter = new(0f, 0.5f, 0f);
+        Vector3 floorBehind = new(2.5f, 0.05f, 0f);
+        Vector3 lookAtCube = ShadowProjection.PickPointLook(sideLamp, Vector3.Down, floorSphere, floor, cube);
+        check(
+            Vector3.Dot(lookAtCube, Vector3.Normalize(cubeCenter - sideLamp)) > 0.9f,
+            "a lamp beside a cube aims the map at the cube, not down at the floor");
+        check(
+            ShadowProjection.TryPoint(sideLamp, 12f, floorSphere, floor, cube, Vector3.Down, out Matrix sideView, out Matrix sideProj)
+            && InShadowClip(sideView, sideProj, cubeCenter)
+            && InShadowClip(sideView, sideProj, floorBehind),
+            "a lamp beside a cube covers the cube and the floor behind it");
+        Vector3 fartherLamp = new(-6f, 1.2f, 0f);
+        check(
+            ShadowProjection.TryPoint(fartherLamp, 12f, floorSphere, floor, cube, Vector3.Down, out Matrix farView, out Matrix farProj)
+            && InShadowClip(farView, farProj, cubeCenter)
+            && InShadowClip(farView, farProj, new Vector3(4f, 0.05f, 0f)),
+            "moving the lamp farther from the cube still covers a longer umbra");
     }
+
+    private static float PerspectiveFov(Matrix projection) =>
+        2f * MathF.Atan(1f / projection.M22);
 
     private static bool InShadowClip(Matrix view, Matrix projection, Vector3 world)
     {

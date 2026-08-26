@@ -34,7 +34,7 @@ The viewport renders a depth map from each preview light (same three-light cap a
 
 - **Directional:** the map is an orthographic fit around the scene along the sun **direction**. Moving the gizmo does not change the map; rotation does.
 - **Spot:** perspective from the light origin, field of view from the outer cone, far plane = range.
-- **Point:** one perspective map from the origin toward the scene (not a cubemap). Occluders in that frustum darken receivers; faces the lamp sits on are not a full cubemap.
+- **Point:** one perspective map from the origin, aimed at **closed casters** in range (not a cubemap). A long floor does not aim the map. FOV is fitted to those casters (or down under the lamp if none) and capped. Gizmo rotation does not aim the map.
 - No authored lights → one map from the default key-light direction.
 - Hidden lights skip. A missing `Lighting.xnb` (or a GPU that cannot allocate the maps) keeps `BasicEffect` with no shadows. Failure never blanks the frame or dirties the world.
 

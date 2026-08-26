@@ -15,7 +15,7 @@
 - Bias in the kept shader: min `0.001`, slope `0.01 * (1 - N·L)` plus `10 * texelSize * (1 - N·L)` so Low/Medium maps get more acne protection. Receiver offset is **along the light ray, away from the light** (`worldPos - toLight * 0.04`). Centered **2×2 PCF**. C# `BindReceivers` overwrites the .fx defaults. Changing `SampleShadow` / `DepthVS` requires a **Lighting.xnb rebuild** and a full editor restart.
 - **Directional:** ortho fitted to scene bounds along travel. Gizmo **position ignored**.
 - **Spot:** perspective from origin, FOV = `2 * outerCone`. Near/far fitted from the scene **AABB in light view** (a large floor's bounding sphere would leave near at 0.2 and flatten distant cubes). Near floor `0.2`.
-- **Point:** one perspective map from origin (not a cubemap). Look is a **continuous blend** of authored travel (identity is down) and the scene centre — never a corner vote. Looking straight down at a long floor forces ~170° FOV, cube sides are edge-on, and the floor's back face fills the map (ripples on the cube that vanish if you hide the floor; only Very High was clean). The blend keeps the floor in a moderate FOV and gives cube sides area in the map. Fit FOV to in-front AABB corners (clamp 1–170°).
+- **Point:** one perspective map from origin (not a cubemap). Look is the **closed casters in range** (cubes), so a lamp beside a cube stores a side silhouette and the umbra on the floor behind it. A long floor is only a receiver — aiming at its AABB shears the umbra. With no closed casters the map looks **down** under the lamp, FOV capped at 90°. Caster-aimed FOV is fitted to the cube then capped at 120°. Gizmo rotation is ignored.
 - Casters: visible meshes and sprites. Cameras/lights skip. Custom-effect meshes still **cast**; they **receive** when the effect declares `ShadowMap0` (stock `diffuse.fx` does).
 - Grid is **lines only**, drawn **after** the shadow RT switch (DesktopGL discards the backbuffer).
 - Missing `Lighting.xnb` → `BasicEffect`; never crash / never dirty the world. Recompile: `SmashingEditor/scripts/compile-editor-effects.sh` (Wine). **Do not** add `Lighting.fx` to `Content.mgcb` (CI has no Wine). Reload the effect with a **full editor restart** (`Content.Load` once).
@@ -70,6 +70,8 @@ These were tried. They either blank meshes, empty the map, or eat contact shadow
 | Linear distance `length(world - light) / range` in both passes | Right for close point lights; needed extra depth interpolators / branches that broke `MeshLit`. |
 | Extra `float4x4 LightViewProjection` beside `LightViewProjection0` | fxc packs them as one array. Depth PS stores garbage / world-Z; whole faces self-shadow at any lamp distance. |
 | DepthPS `WorldPos × ShadowViewProjection` (or any second VP) | DepthPS compiles to `ps_uniforms_vec4[2]`; stored depth is not the light camera. Large face triangles, independent of lamp. |
+| Aim the point map at the scene AABB centre, or let a floor push FOV to 170° | Umbra sits at the far/oblique edge of the map → trapezoid on the floor; cube starved of texels. Do not aim at the floor. |
+| Always look the point map straight down | A lamp beside a cube stores a top-down stamp; the umbra behind the cube is missing or short. Aim at **closed casters** in range; look down only when there are none. |
 
 ## What actually works (constraints for a future fix)
 

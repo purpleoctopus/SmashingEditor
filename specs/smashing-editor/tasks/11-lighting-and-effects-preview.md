@@ -90,7 +90,7 @@ Bind mask (and similar) textures from `assetRoot` using a documented parameter c
 
 **Story:** E11-US6 · **Depends on:** E11-T02 · **Size:** L
 
-Depth pass from each preview light into a 2D map; mesh pass samples it (`Lighting.fx` / `Lighting.xnb`, compiled with Wine). Directional maps fit the scene along the sun direction. Spot/point use the light origin (point looks toward the scene, not a cubemap). No planar ground blob. Fallback is `BasicEffect` if the effect or maps fail. Remaining artifacts: [ISS-E11-01](../issues/e11-shadow-map-preview.md).
+Depth pass from each preview light into a 2D map; mesh pass samples it (`Lighting.fx` / `Lighting.xnb`, compiled with Wine). Directional maps fit the scene along the sun direction. Spot uses the light origin and cone. Point aims at closed casters in range (FOV capped; not a cubemap). No planar ground blob. Fallback is `BasicEffect` if the effect or maps fail. Remaining artifacts: [ISS-E11-01](../issues/e11-shadow-map-preview.md).
 
 **Done when**
 - [x] A cube behind another cube along a light is darker than the occluder.

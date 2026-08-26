@@ -1154,7 +1154,7 @@ public sealed class WorldShadows : IDisposable
     {
         Array.Clear(_valid);
         _count = 0;
-        if (!TrySceneBounds(spawns, objects, assets, cameraPosition, out BoundingSphere scene, out BoundingBox sceneBox))
+        if (!TrySceneBounds(spawns, objects, assets, cameraPosition, out BoundingSphere scene, out BoundingBox sceneBox, out BoundingBox casters))
         {
             return 0;
         }
@@ -1176,7 +1176,7 @@ public sealed class WorldShadows : IDisposable
         int used = Math.Min(slots.Length, MaxLights);
         for (int i = 0; i < used; i++)
         {
-            if (TryFromPacked(slots[i], scene, sceneBox, out WorldShadowCamera camera))
+            if (TryFromPacked(slots[i], scene, sceneBox, casters, out WorldShadowCamera camera))
             {
                 _cameras[i] = camera;
                 _valid[i] = true;
@@ -1291,11 +1291,15 @@ public sealed class WorldShadows : IDisposable
         WorldAssets assets,
         Vector3 cameraPosition,
         out BoundingSphere bounds,
-        out BoundingBox box)
+        out BoundingBox box,
+        out BoundingBox casters)
     {
         Vector3 min = new(float.PositiveInfinity);
         Vector3 max = new(float.NegativeInfinity);
+        Vector3 casterMin = new(float.PositiveInfinity);
+        Vector3 casterMax = new(float.NegativeInfinity);
         bool any = false;
+        bool anyCaster = false;
         for (int i = 0; i < spawns.Length; i++)
         {
             WorldObject obj = spawns[i].Source;
@@ -1304,6 +1308,8 @@ public sealed class WorldShadows : IDisposable
                 continue;
             }
 
+            Vector3 objectMin = new(float.PositiveInfinity);
+            Vector3 objectMax = new(float.NegativeInfinity);
             if (obj.Kind == WorldObjectKind.Sprite)
             {
                 Texture2D? texture = string.IsNullOrWhiteSpace(obj.Asset) ? null : assets.Texture(obj.Asset);
@@ -1311,37 +1317,57 @@ public sealed class WorldShadows : IDisposable
                 Vector3 visual = WorldMath.SpriteVisualScale(obj, pixels);
                 Matrix world = WorldMath.SpriteWorld(obj, objects, visual, cameraPosition);
                 ExpandQuad(world, ref min, ref max);
+                ExpandQuad(world, ref objectMin, ref objectMax);
                 any = true;
-                continue;
             }
-
-            Model? model = string.IsNullOrWhiteSpace(obj.Asset) ? null : assets.Model(obj.Asset);
-            if (model is not null)
+            else
             {
-                Matrix[] bones = new Matrix[model.Bones.Count];
-                model.CopyAbsoluteBoneTransformsTo(bones);
-                foreach (ModelMesh mesh in model.Meshes)
+                Model? model = string.IsNullOrWhiteSpace(obj.Asset) ? null : assets.Model(obj.Asset);
+                if (model is not null)
                 {
-                    BoundingSphere sphere = mesh.BoundingSphere.Transform(bones[mesh.ParentBone.Index] * spawns[i].World);
-                    ExpandSphere(sphere, ref min, ref max);
+                    Matrix[] bones = new Matrix[model.Bones.Count];
+                    model.CopyAbsoluteBoneTransformsTo(bones);
+                    foreach (ModelMesh mesh in model.Meshes)
+                    {
+                        BoundingSphere sphere = mesh.BoundingSphere.Transform(bones[mesh.ParentBone.Index] * spawns[i].World);
+                        ExpandSphere(sphere, ref min, ref max);
+                        ExpandSphere(sphere, ref objectMin, ref objectMax);
+                        any = true;
+                    }
+                }
+                else
+                {
+                    ExpandBox(spawns[i].World, ref min, ref max);
+                    ExpandBox(spawns[i].World, ref objectMin, ref objectMax);
                     any = true;
                 }
-
-                continue;
             }
 
-            ExpandBox(spawns[i].World, ref min, ref max);
-            any = true;
+            if (objectMax.X >= objectMin.X)
+            {
+                BoundingBox objectBox = new(objectMin, objectMax);
+                Vector3 size = objectBox.Max - objectBox.Min;
+                float thin = MathF.Min(size.X, MathF.Min(size.Y, size.Z));
+                float wide = MathF.Max(size.X, MathF.Max(size.Y, size.Z));
+                if (!(wide > 1e-5f && thin < wide * 0.25f))
+                {
+                    casterMin = Vector3.Min(casterMin, objectMin);
+                    casterMax = Vector3.Max(casterMax, objectMax);
+                    anyCaster = true;
+                }
+            }
         }
 
         if (!any)
         {
             bounds = default;
             box = default;
+            casters = default;
             return false;
         }
 
         box = new BoundingBox(min, max);
+        casters = anyCaster ? new BoundingBox(casterMin, casterMax) : default;
         bounds = BoundingSphere.CreateFromBoundingBox(box);
         bounds.Radius = MathF.Max(bounds.Radius, 1f);
         return true;
@@ -1391,7 +1417,7 @@ public sealed class WorldShadows : IDisposable
         max = Vector3.Max(max, point);
     }
 
-    private static bool TryFromPacked(PackedLight light, BoundingSphere scene, BoundingBox sceneBox, out WorldShadowCamera camera)
+    private static bool TryFromPacked(PackedLight light, BoundingSphere scene, BoundingBox sceneBox, BoundingBox casters, out WorldShadowCamera camera)
     {
         camera = default;
         Matrix view;
@@ -1407,7 +1433,7 @@ public sealed class WorldShadows : IDisposable
                 break;
             case WorldLightKind.Point:
                 if (!float.IsFinite(light.Range) || light.Range <= 0f
-                    || !TryPoint(light.Position, light.Range, scene, sceneBox, light.Direction, out view, out projection))
+                    || !TryPoint(light.Position, light.Range, scene, sceneBox, casters, light.Direction, out view, out projection))
                 {
                     return false;
                 }
@@ -1454,6 +1480,7 @@ public sealed class WorldShadows : IDisposable
         float range,
         BoundingSphere scene,
         BoundingBox sceneBox,
+        BoundingBox casters,
         Vector3 travel,
         out Matrix view,
         out Matrix projection)
@@ -1465,11 +1492,15 @@ public sealed class WorldShadows : IDisposable
             return false;
         }
 
-        Vector3 look = PickPointLook(position, travel, scene, sceneBox);
+        BoundingBox focus = ClampToRange(sceneBox, position, range);
+        BoundingBox casterFocus = ClampToRange(casters, position, range);
+        Vector3 look = PickPointLook(position, travel, scene, focus, casterFocus);
         Vector3 up = MathF.Abs(Vector3.Dot(look, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
         view = Matrix.CreateLookAt(position, position + look, up);
-        float fov = PerspectiveFov(position, look, scene, sceneBox);
-        PerspectiveClipPlanes(position, look, range, scene, view, sceneBox, out float near, out float far);
+        BoundingBox fovBox = HasVolume(casterFocus) ? casterFocus : focus;
+        float cap = HasVolume(casterFocus) ? 120f : 90f;
+        float fov = Math.Min(PerspectiveFov(position, look, scene, fovBox), MathHelper.ToRadians(cap));
+        PerspectiveClipPlanes(position, look, range, scene, view, focus, out float near, out float far);
         projection = Matrix.CreatePerspectiveFieldOfView(fov, 1f, near, far);
         return true;
     }
@@ -1592,25 +1623,57 @@ public sealed class WorldShadows : IDisposable
         Vector3 position,
         Vector3 travel,
         BoundingSphere scene,
-        BoundingBox sceneBox)
+        BoundingBox sceneBox,
+        BoundingBox casters)
     {
-        Vector3 aim = travel.LengthSquared() < 1e-8f ? Vector3.Down : Vector3.Normalize(travel);
-        _ = sceneBox;
-        Vector3 toCenter = scene.Center - position;
-        if (toCenter.LengthSquared() < 1e-6f)
+        _ = travel;
+        _ = scene;
+        if (HasVolume(casters))
         {
-            return aim;
+            Vector3 center = (casters.Min + casters.Max) * 0.5f;
+            Vector3 toCaster = center - position;
+            if (toCaster.LengthSquared() > 1e-6f)
+            {
+                toCaster.Normalize();
+                return toCaster;
+            }
         }
 
-        toCenter.Normalize();
-        Vector3 blended = aim + toCenter;
-        if (blended.LengthSquared() < 1e-8f)
+        if (!HasVolume(sceneBox))
         {
-            return aim;
+            return Vector3.Down;
         }
 
-        blended.Normalize();
-        return blended;
+        float groundY = sceneBox.Min.Y;
+        Vector3 target = new(position.X, groundY, position.Z);
+        Vector3 to = target - position;
+        if (to.LengthSquared() < 1e-6f || position.Y <= groundY + 0.05f)
+        {
+            return Vector3.Down;
+        }
+
+        to.Normalize();
+        return to;
+    }
+
+    private static BoundingBox ClampToRange(BoundingBox scene, Vector3 origin, float range)
+    {
+        if (!HasVolume(scene) || !float.IsFinite(range) || range <= 0f)
+        {
+            return scene;
+        }
+
+        Vector3 extent = new(range);
+        Vector3 min = Vector3.Max(scene.Min, origin - extent);
+        Vector3 max = Vector3.Min(scene.Max, origin + extent);
+        if (min.X <= max.X && min.Y <= max.Y && min.Z <= max.Z)
+        {
+            return new BoundingBox(min, max);
+        }
+
+        Vector3 closest = Vector3.Clamp(origin, scene.Min, scene.Max);
+        Vector3 pad = new(0.5f);
+        return new BoundingBox(closest - pad, closest + pad);
     }
 
     private static float PerspectiveFov(

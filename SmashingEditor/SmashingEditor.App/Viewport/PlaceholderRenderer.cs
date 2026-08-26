@@ -213,7 +213,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         Func<SceneObject, PreviewSlot>? preview,
         float pixelsPerUnit)
     {
-        if (!ShadowProjection.TrySceneBounds(objects, cameraPosition, preview, pixelsPerUnit, out BoundingSphere scene, out BoundingBox sceneBox))
+        if (!ShadowProjection.TrySceneBounds(objects, cameraPosition, preview, pixelsPerUnit, out BoundingSphere scene, out BoundingBox sceneBox, out BoundingBox casters))
         {
             return 0;
         }
@@ -224,7 +224,7 @@ internal sealed class PlaceholderRenderer : IDisposable
             int used = 0;
             for (int i = 0; i < collected; i++)
             {
-                if (ShadowProjection.TryFromLight(_previewLights[i], scene, out ShadowCamera camera, objects, sceneBox))
+                if (ShadowProjection.TryFromLight(_previewLights[i], scene, out ShadowCamera camera, objects, sceneBox, casters))
                 {
                     _shadowCameras[used] = camera;
                     used++;

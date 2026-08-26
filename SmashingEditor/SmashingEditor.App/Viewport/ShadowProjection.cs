@@ -14,6 +14,15 @@ internal static class ShadowProjection
     public const float Spot = 2f;
     public const float Unused = -1f;
 
+    /// <summary>
+    /// One cubemap face is 90°. A downward floor map uses that cap so a long slab cannot
+    /// open to 170°. A map aimed at a closed caster may go to 120° so a lamp beside a cube
+    /// still sees the whole occluder.
+    /// </summary>
+    public const float PointMapFovDegrees = 90f;
+
+    public const float PointCasterFovDegrees = 120f;
+
     public static bool TrySceneBounds(
         IReadOnlyList<SceneObject> objects,
         Vector3 cameraPosition,
@@ -30,11 +39,24 @@ internal static class ShadowProjection
         Func<SceneObject, PreviewSlot>? preview,
         float pixelsPerUnit,
         out BoundingSphere bounds,
-        out BoundingBox box)
+        out BoundingBox box) =>
+        TrySceneBounds(objects, cameraPosition, preview, pixelsPerUnit, out bounds, out box, out _);
+
+    public static bool TrySceneBounds(
+        IReadOnlyList<SceneObject> objects,
+        Vector3 cameraPosition,
+        Func<SceneObject, PreviewSlot>? preview,
+        float pixelsPerUnit,
+        out BoundingSphere bounds,
+        out BoundingBox box,
+        out BoundingBox casters)
     {
         Vector3 min = new(float.PositiveInfinity);
         Vector3 max = new(float.NegativeInfinity);
+        Vector3 casterMin = new(float.PositiveInfinity);
+        Vector3 casterMax = new(float.NegativeInfinity);
         bool any = false;
+        bool anyCaster = false;
         for (int i = 0; i < objects.Count; i++)
         {
             SceneObject obj = objects[i];
@@ -54,16 +76,24 @@ internal static class ShadowProjection
             min = Vector3.Min(min, world.Min);
             max = Vector3.Max(max, world.Max);
             any = true;
+            if (!IsThinCaster(world))
+            {
+                casterMin = Vector3.Min(casterMin, world.Min);
+                casterMax = Vector3.Max(casterMax, world.Max);
+                anyCaster = true;
+            }
         }
 
         if (!any)
         {
             bounds = default;
             box = default;
+            casters = default;
             return false;
         }
 
         box = new BoundingBox(min, max);
+        casters = anyCaster ? new BoundingBox(casterMin, casterMax) : default;
         bounds = BoundingSphere.CreateFromBoundingBox(box);
         bounds.Radius = MathF.Max(bounds.Radius, 1f);
         return true;
@@ -94,7 +124,8 @@ internal static class ShadowProjection
         BoundingSphere scene,
         out ShadowCamera camera,
         IReadOnlyList<SceneObject>? objects = null,
-        BoundingBox sceneBox = default)
+        BoundingBox sceneBox = default,
+        BoundingBox casters = default)
     {
         camera = default;
         if (!SceneLights.IsLight(light) || !light.Render.Visible)
@@ -138,7 +169,7 @@ internal static class ShadowProjection
                     return false;
                 }
 
-                if (!TryPoint(position, range, scene, sceneBox, travel, out view, out projection))
+                if (!TryPoint(position, range, scene, sceneBox, casters, travel, out view, out projection))
                 {
                     return false;
                 }
@@ -174,7 +205,7 @@ internal static class ShadowProjection
         BoundingSphere scene,
         out Matrix view,
         out Matrix projection) =>
-        TryPoint(position, range, scene, default, Vector3.Down, out view, out projection);
+        TryPoint(position, range, scene, default, default, Vector3.Down, out view, out projection);
 
     public static bool TryPoint(
         Vector3 position,
@@ -183,15 +214,30 @@ internal static class ShadowProjection
         BoundingBox sceneBox,
         Vector3 travel,
         out Matrix view,
+        out Matrix projection) =>
+        TryPoint(position, range, scene, sceneBox, default, travel, out view, out projection);
+
+    public static bool TryPoint(
+        Vector3 position,
+        float range,
+        BoundingSphere scene,
+        BoundingBox sceneBox,
+        BoundingBox casters,
+        Vector3 travel,
+        out Matrix view,
         out Matrix projection)
     {
         view = Matrix.Identity;
         projection = Matrix.Identity;
-        Vector3 look = PickPointLook(position, travel, scene, sceneBox);
+        BoundingBox focus = ClampToRange(sceneBox, position, range);
+        BoundingBox casterFocus = ClampToRange(casters, position, range);
+        Vector3 look = PickPointLook(position, travel, scene, focus, casterFocus);
         Vector3 up = MathF.Abs(Vector3.Dot(look, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
         view = Matrix.CreateLookAt(position, position + look, up);
-        float fov = PerspectiveFov(position, look, scene, sceneBox);
-        PerspectiveClipPlanes(position, look, range, scene, view, sceneBox, out float near, out float far);
+        BoundingBox fovBox = HasVolume(casterFocus) ? casterFocus : focus;
+        float cap = HasVolume(casterFocus) ? PointCasterFovDegrees : PointMapFovDegrees;
+        float fov = Math.Min(PerspectiveFov(position, look, scene, fovBox), MathHelper.ToRadians(cap));
+        PerspectiveClipPlanes(position, look, range, scene, view, focus, out float near, out float far);
         projection = Matrix.CreatePerspectiveFieldOfView(fov, 1f, near, far);
         return true;
     }
@@ -336,34 +382,72 @@ internal static class ShadowProjection
     }
 
     /// <summary>
-    /// Blend authored travel (identity is down) with the scene centre. Looking straight
-    /// down at a long floor forces ~170° FOV, cube sides are edge-on, and the floor's
-    /// back face fills the map — ripples on the cube that vanish if you hide the floor.
-    /// The blend is continuous (no corner vote), so a 0.01 move cannot snap the umbra.
+    /// Point lights are omnidirectional. The single map looks at <paramref name="casters"/>
+    /// (closed cubes in range) so a lamp beside a cube stores a side silhouette and the umbra
+    /// on the floor behind it. A long floor is a thin receiver — aiming at its AABB shears the
+    /// umbra into a trapezoid, so with no closed casters the map looks down under the lamp.
+    /// Gizmo rotation is ignored.
     /// </summary>
     public static Vector3 PickPointLook(
         Vector3 position,
         Vector3 travel,
         BoundingSphere scene,
-        BoundingBox sceneBox)
+        BoundingBox sceneBox,
+        BoundingBox casters = default)
     {
-        Vector3 aim = travel.LengthSquared() < 1e-8f ? Vector3.Down : Vector3.Normalize(travel);
-        _ = sceneBox;
-        Vector3 toCenter = scene.Center - position;
-        if (toCenter.LengthSquared() < 1e-6f)
+        _ = travel;
+        _ = scene;
+        BoundingBox aim = HasVolume(casters) ? casters : default;
+        if (HasVolume(aim))
         {
-            return aim;
+            Vector3 center = (aim.Min + aim.Max) * 0.5f;
+            Vector3 toCaster = center - position;
+            if (toCaster.LengthSquared() > 1e-6f)
+            {
+                toCaster.Normalize();
+                return toCaster;
+            }
         }
 
-        toCenter.Normalize();
-        Vector3 blended = aim + toCenter;
-        if (blended.LengthSquared() < 1e-8f)
+        if (!HasVolume(sceneBox))
         {
-            return aim;
+            return Vector3.Down;
         }
 
-        blended.Normalize();
-        return blended;
+        float groundY = sceneBox.Min.Y;
+        Vector3 target = new(position.X, groundY, position.Z);
+        Vector3 to = target - position;
+        if (to.LengthSquared() < 1e-6f || position.Y <= groundY + 0.05f)
+        {
+            return Vector3.Down;
+        }
+
+        to.Normalize();
+        return to;
+    }
+
+    /// <summary>
+    /// Clip the scene AABB to the lamp's range so a long floor does not force a huge FOV
+    /// or flatten depth. Used by the point map; spots keep their cone FOV.
+    /// </summary>
+    public static BoundingBox ClampToRange(BoundingBox scene, Vector3 origin, float range)
+    {
+        if (!HasVolume(scene) || !float.IsFinite(range) || range <= 0f)
+        {
+            return scene;
+        }
+
+        Vector3 extent = new(range);
+        Vector3 min = Vector3.Max(scene.Min, origin - extent);
+        Vector3 max = Vector3.Min(scene.Max, origin + extent);
+        if (min.X <= max.X && min.Y <= max.Y && min.Z <= max.Z)
+        {
+            return new BoundingBox(min, max);
+        }
+
+        Vector3 closest = Vector3.Clamp(origin, scene.Min, scene.Max);
+        Vector3 pad = new(0.5f);
+        return new BoundingBox(closest - pad, closest + pad);
     }
 
     private static float PerspectiveFov(
