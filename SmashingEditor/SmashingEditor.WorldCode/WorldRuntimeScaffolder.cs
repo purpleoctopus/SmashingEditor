@@ -1108,6 +1108,33 @@ public sealed class WorldShadows : IDisposable
 
     public RasterizerState MeshDepthRaster => _meshDepthRaster;
 
+    public float ClosedCasterInset => 16f / MapSize;
+
+    public RasterizerState CasterRaster(WorldObjectKind kind, Matrix world, bool closedModel)
+    {
+        if (kind == WorldObjectKind.Sprite || closedModel || !IsThinWorldCube(world))
+        {
+            return _depthRaster;
+        }
+
+        return _meshDepthRaster;
+    }
+
+    public float CasterInset(WorldObjectKind kind, Matrix world, bool closedModel)
+    {
+        if (kind == WorldObjectKind.Sprite)
+        {
+            return 0f;
+        }
+
+        if (closedModel || !IsThinWorldCube(world))
+        {
+            return ClosedCasterInset;
+        }
+
+        return 0f;
+    }
+
     public int LightCount => _count;
 
     public void Dispose()
@@ -1127,7 +1154,7 @@ public sealed class WorldShadows : IDisposable
     {
         Array.Clear(_valid);
         _count = 0;
-        if (!TrySceneBounds(spawns, objects, assets, cameraPosition, out BoundingSphere scene))
+        if (!TrySceneBounds(spawns, objects, assets, cameraPosition, out BoundingSphere scene, out BoundingBox sceneBox))
         {
             return 0;
         }
@@ -1149,7 +1176,7 @@ public sealed class WorldShadows : IDisposable
         int used = Math.Min(slots.Length, MaxLights);
         for (int i = 0; i < used; i++)
         {
-            if (TryFromPacked(slots[i], scene, out WorldShadowCamera camera))
+            if (TryFromPacked(slots[i], scene, sceneBox, out WorldShadowCamera camera))
             {
                 _cameras[i] = camera;
                 _valid[i] = true;
@@ -1193,9 +1220,9 @@ public sealed class WorldShadows : IDisposable
         }
 
         bool live = Available && _count > 0;
-        effect.Parameters["ShadowBias"]?.SetValue(0.005f);
-        effect.Parameters["ShadowSlopeBias"]?.SetValue(0.035f);
-        effect.Parameters["ShadowNormalBias"]?.SetValue(0.02f);
+        effect.Parameters["ShadowBias"]?.SetValue(0.001f);
+        effect.Parameters["ShadowSlopeBias"]?.SetValue(0.01f);
+        effect.Parameters["ShadowNormalBias"]?.SetValue(0.04f);
         effect.Parameters["ShadowTexelSize"]?.SetValue(1f / MapSize);
         effect.Parameters["ShadowStrength"]?.SetValue(live ? 1f : 0f);
         for (int i = 0; i < MaxLights; i++)
@@ -1263,7 +1290,8 @@ public sealed class WorldShadows : IDisposable
         IReadOnlyList<WorldObject> objects,
         WorldAssets assets,
         Vector3 cameraPosition,
-        out BoundingSphere bounds)
+        out BoundingSphere bounds,
+        out BoundingBox box)
     {
         Vector3 min = new(float.PositiveInfinity);
         Vector3 max = new(float.NegativeInfinity);
@@ -1309,12 +1337,25 @@ public sealed class WorldShadows : IDisposable
         if (!any)
         {
             bounds = default;
+            box = default;
             return false;
         }
 
-        bounds = BoundingSphere.CreateFromBoundingBox(new BoundingBox(min, max));
+        box = new BoundingBox(min, max);
+        bounds = BoundingSphere.CreateFromBoundingBox(box);
         bounds.Radius = MathF.Max(bounds.Radius, 1f);
         return true;
+    }
+
+    private static bool IsThinWorldCube(Matrix world)
+    {
+        Vector3 min = new(float.PositiveInfinity);
+        Vector3 max = new(float.NegativeInfinity);
+        ExpandBox(world, ref min, ref max);
+        Vector3 size = max - min;
+        float thin = MathF.Min(size.X, MathF.Min(size.Y, size.Z));
+        float wide = MathF.Max(size.X, MathF.Max(size.Y, size.Z));
+        return wide > 1e-5f && thin < wide * 0.25f;
     }
 
     private static void ExpandBox(Matrix world, ref Vector3 min, ref Vector3 max)
@@ -1350,7 +1391,7 @@ public sealed class WorldShadows : IDisposable
         max = Vector3.Max(max, point);
     }
 
-    private static bool TryFromPacked(PackedLight light, BoundingSphere scene, out WorldShadowCamera camera)
+    private static bool TryFromPacked(PackedLight light, BoundingSphere scene, BoundingBox sceneBox, out WorldShadowCamera camera)
     {
         camera = default;
         Matrix view;
@@ -1366,7 +1407,7 @@ public sealed class WorldShadows : IDisposable
                 break;
             case WorldLightKind.Point:
                 if (!float.IsFinite(light.Range) || light.Range <= 0f
-                    || !TryPoint(light.Position, light.Range, scene, out view, out projection))
+                    || !TryPoint(light.Position, light.Range, scene, sceneBox, light.Direction, out view, out projection))
                 {
                     return false;
                 }
@@ -1374,7 +1415,7 @@ public sealed class WorldShadows : IDisposable
                 break;
             case WorldLightKind.Spot:
                 if (!float.IsFinite(light.Range) || light.Range <= 0f
-                    || !TrySpot(light.Position, light.Direction, light.Range, light.OuterConeDegrees, out view, out projection))
+                    || !TrySpot(light.Position, light.Direction, light.Range, light.OuterConeDegrees, scene, sceneBox, out view, out projection))
                 {
                     return false;
                 }
@@ -1408,7 +1449,14 @@ public sealed class WorldShadows : IDisposable
         return true;
     }
 
-    private static bool TryPoint(Vector3 position, float range, BoundingSphere scene, out Matrix view, out Matrix projection)
+    private static bool TryPoint(
+        Vector3 position,
+        float range,
+        BoundingSphere scene,
+        BoundingBox sceneBox,
+        Vector3 travel,
+        out Matrix view,
+        out Matrix projection)
     {
         view = Matrix.Identity;
         projection = Matrix.Identity;
@@ -1417,23 +1465,11 @@ public sealed class WorldShadows : IDisposable
             return false;
         }
 
-        Vector3 look = scene.Center - position;
-        if (look.LengthSquared() < 1e-6f)
-        {
-            look = Vector3.Down;
-        }
-        else
-        {
-            look.Normalize();
-        }
-
+        Vector3 look = PickPointLook(position, travel, scene, sceneBox);
         Vector3 up = MathF.Abs(Vector3.Dot(look, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
         view = Matrix.CreateLookAt(position, position + look, up);
-        float dist = Vector3.Distance(position, scene.Center);
-        float fov = 2f * MathF.Atan((scene.Radius + 0.5f) / MathF.Max(dist, 0.1f));
-        fov = Math.Clamp(fov, MathHelper.ToRadians(90f), MathHelper.ToRadians(170f));
-        float near = 0.2f;
-        float far = MathF.Max(range, near + 1f);
+        float fov = PerspectiveFov(position, look, scene, sceneBox);
+        PerspectiveClipPlanes(position, look, range, scene, view, sceneBox, out float near, out float far);
         projection = Matrix.CreatePerspectiveFieldOfView(fov, 1f, near, far);
         return true;
     }
@@ -1443,6 +1479,8 @@ public sealed class WorldShadows : IDisposable
         Vector3 travel,
         float range,
         float outerConeDegrees,
+        BoundingSphere scene,
+        BoundingBox sceneBox,
         out Matrix view,
         out Matrix projection)
     {
@@ -1457,11 +1495,186 @@ public sealed class WorldShadows : IDisposable
         Vector3 up = MathF.Abs(Vector3.Dot(travel, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
         view = Matrix.CreateLookAt(position, position + travel, up);
         float fov = MathHelper.ToRadians(Math.Clamp(outerConeDegrees * 2f, 1f, 170f));
-        float near = 0.2f;
-        float far = MathF.Max(range, near + 1f);
+        PerspectiveClipPlanes(position, travel, range, scene, view, sceneBox, out float near, out float far);
         projection = Matrix.CreatePerspectiveFieldOfView(fov, 1f, near, far);
         return true;
     }
+
+    private static void PerspectiveClipPlanes(
+        Vector3 lightPosition,
+        Vector3 look,
+        float range,
+        BoundingSphere scene,
+        Matrix view,
+        BoundingBox sceneBox,
+        out float near,
+        out float far)
+    {
+        if (HasVolume(sceneBox))
+        {
+            ClipFromViewBox(view, sceneBox, range, lightPosition, out near, out far);
+            return;
+        }
+
+        if (look.LengthSquared() < 1e-8f)
+        {
+            look = Vector3.Forward;
+        }
+        else
+        {
+            look.Normalize();
+        }
+
+        float radius = MathF.Max(scene.Radius, 0.5f);
+        float along = Vector3.Dot(scene.Center - lightPosition, look);
+        const float slack = 0.5f;
+        near = 0.2f;
+        if (float.IsFinite(along))
+        {
+            near = MathF.Max(near, along - radius - slack);
+        }
+
+        far = MathF.Max(range, near + 1f);
+        float sceneFar = along + radius + slack;
+        if (float.IsFinite(sceneFar) && sceneFar > near + 1f)
+        {
+            far = MathF.Min(far, sceneFar);
+        }
+
+        if (!float.IsFinite(far) || far <= near)
+        {
+            far = near + 1f;
+        }
+    }
+
+    private static void ClipFromViewBox(
+        Matrix view,
+        BoundingBox box,
+        float range,
+        Vector3 lightPosition,
+        out float near,
+        out float far)
+    {
+        near = 0.2f;
+        far = MathF.Max(range, near + 1f);
+        float closest = DistanceToAabb(lightPosition, box);
+        if (closest > 0f)
+        {
+            near = MathF.Max(near, closest * 0.85f);
+        }
+
+        Vector3[] corners = box.GetCorners();
+        float maxDist = 0f;
+        for (int i = 0; i < corners.Length; i++)
+        {
+            Vector3 viewPos = Vector3.Transform(corners[i], view);
+            if (viewPos.Z >= 0f || !float.IsFinite(viewPos.Z))
+            {
+                continue;
+            }
+
+            maxDist = MathF.Max(maxDist, -viewPos.Z);
+        }
+
+        far = MathF.Max(range, near + 1f);
+        if (maxDist > near + 1f)
+        {
+            far = MathF.Min(far, maxDist + 0.5f);
+        }
+
+        if (!float.IsFinite(far) || far <= near)
+        {
+            far = near + 1f;
+        }
+    }
+
+    private static Vector3 PickPointLook(
+        Vector3 position,
+        Vector3 travel,
+        BoundingSphere scene,
+        BoundingBox sceneBox)
+    {
+        Vector3 aim = travel.LengthSquared() < 1e-8f ? Vector3.Down : Vector3.Normalize(travel);
+        _ = sceneBox;
+        Vector3 toCenter = scene.Center - position;
+        if (toCenter.LengthSquared() < 1e-6f)
+        {
+            return aim;
+        }
+
+        toCenter.Normalize();
+        Vector3 blended = aim + toCenter;
+        if (blended.LengthSquared() < 1e-8f)
+        {
+            return aim;
+        }
+
+        blended.Normalize();
+        return blended;
+    }
+
+    private static float PerspectiveFov(
+        Vector3 position,
+        Vector3 look,
+        BoundingSphere scene,
+        BoundingBox sceneBox)
+    {
+        if (look.LengthSquared() < 1e-8f)
+        {
+            look = Vector3.Down;
+        }
+        else
+        {
+            look.Normalize();
+        }
+
+        float minCos = 1f;
+        bool any = false;
+        if (HasVolume(sceneBox))
+        {
+            Vector3[] corners = sceneBox.GetCorners();
+            for (int i = 0; i < corners.Length; i++)
+            {
+                Vector3 to = corners[i] - position;
+                float lenSq = to.LengthSquared();
+                if (lenSq < 1e-8f)
+                {
+                    continue;
+                }
+
+                to *= 1f / MathF.Sqrt(lenSq);
+                float facing = Vector3.Dot(to, look);
+                if (facing <= 0f)
+                {
+                    continue;
+                }
+
+                minCos = MathF.Min(minCos, facing);
+                any = true;
+            }
+        }
+
+        if (!any)
+        {
+            float dist = Vector3.Distance(position, scene.Center);
+            return Math.Clamp(
+                2f * MathF.Atan((scene.Radius + 0.5f) / MathF.Max(dist, 0.1f)),
+                MathHelper.ToRadians(1f),
+                MathHelper.ToRadians(170f));
+        }
+
+        float angle = MathF.Acos(Math.Clamp(minCos, -1f, 1f));
+        return Math.Clamp(angle * 2.1f, MathHelper.ToRadians(1f), MathHelper.ToRadians(170f));
+    }
+
+    private static float DistanceToAabb(Vector3 point, BoundingBox box)
+    {
+        Vector3 clamped = Vector3.Clamp(point, box.Min, box.Max);
+        return Vector3.Distance(point, clamped);
+    }
+
+    private static bool HasVolume(BoundingBox box) =>
+        box.Max.X > box.Min.X || box.Max.Y > box.Min.Y || box.Max.Z > box.Min.Z;
 
     private static bool IsFinite(Vector3 value) =>
         float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
@@ -1650,21 +1863,20 @@ public sealed class WorldRenderer : IDisposable
             return;
         }
 
-        _device.RasterizerState = obj.Kind == WorldObjectKind.Sprite
-            ? _shadows.DepthRaster
-            : _shadows.MeshDepthRaster;
-
         if (obj.Kind == WorldObjectKind.Sprite)
         {
+            _device.RasterizerState = _shadows.DepthRaster;
             Texture2D? texture = string.IsNullOrWhiteSpace(obj.Asset) ? null : _assets.Texture(obj.Asset);
             Point? pixels = texture is null ? null : new Point(texture.Width, texture.Height);
             Vector3 visual = WorldMath.SpriteVisualScale(obj, pixels);
             Matrix world = WorldMath.SpriteWorld(obj, objects, visual, cameraPosition);
-            DrawDepth(depth, world * lightViewProjection, _primitives.QuadVertices, _primitives.QuadIndices, _primitives.QuadPrimitives);
+            DrawDepth(depth, world * lightViewProjection, _primitives.QuadVertices, _primitives.QuadIndices, _primitives.QuadPrimitives, inset: 0f);
             return;
         }
 
         Model? model = string.IsNullOrWhiteSpace(obj.Asset) ? null : _assets.Model(obj.Asset);
+        _device.RasterizerState = _shadows.CasterRaster(obj.Kind, spawn.World, model is not null);
+        float inset = _shadows.CasterInset(obj.Kind, spawn.World, model is not null);
         if (model is not null)
         {
             Matrix[] bones = new Matrix[model.Bones.Count];
@@ -1677,6 +1889,7 @@ public sealed class WorldRenderer : IDisposable
                     _device.SetVertexBuffer(part.VertexBuffer);
                     _device.Indices = part.IndexBuffer;
                     depth.Parameters["LightWorldViewProjection"]?.SetValue(meshWorld * lightViewProjection);
+                    depth.Parameters["CasterInset"]?.SetValue(inset);
                     DrawPart(depth, part);
                 }
             }
@@ -1688,12 +1901,13 @@ public sealed class WorldRenderer : IDisposable
         VertexBuffer vertices = sphere ? _primitives.SphereVertices : _primitives.CubeVertices;
         IndexBuffer indices = sphere ? _primitives.SphereIndices : _primitives.CubeIndices;
         int primitives = sphere ? _primitives.SpherePrimitives : _primitives.CubePrimitives;
-        DrawDepth(depth, spawn.World * lightViewProjection, vertices, indices, primitives);
+        DrawDepth(depth, spawn.World * lightViewProjection, vertices, indices, primitives, inset);
     }
 
-    private void DrawDepth(Effect depth, Matrix lightWorldViewProjection, VertexBuffer vertices, IndexBuffer indices, int primitiveCount)
+    private void DrawDepth(Effect depth, Matrix lightWorldViewProjection, VertexBuffer vertices, IndexBuffer indices, int primitiveCount, float inset)
     {
         depth.Parameters["LightWorldViewProjection"]?.SetValue(lightWorldViewProjection);
+        depth.Parameters["CasterInset"]?.SetValue(inset);
         DrawIndexedEffect(depth, vertices, indices, primitiveCount);
     }
 

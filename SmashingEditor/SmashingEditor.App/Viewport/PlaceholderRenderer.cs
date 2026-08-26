@@ -213,7 +213,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         Func<SceneObject, PreviewSlot>? preview,
         float pixelsPerUnit)
     {
-        if (!ShadowProjection.TrySceneBounds(objects, cameraPosition, preview, pixelsPerUnit, out BoundingSphere scene))
+        if (!ShadowProjection.TrySceneBounds(objects, cameraPosition, preview, pixelsPerUnit, out BoundingSphere scene, out BoundingBox sceneBox))
         {
             return 0;
         }
@@ -224,7 +224,7 @@ internal sealed class PlaceholderRenderer : IDisposable
             int used = 0;
             for (int i = 0; i < collected; i++)
             {
-                if (ShadowProjection.TryFromLight(_previewLights[i], scene, out ShadowCamera camera, objects))
+                if (ShadowProjection.TryFromLight(_previewLights[i], scene, out ShadowCamera camera, objects, sceneBox))
                 {
                     _shadowCameras[used] = camera;
                     used++;
@@ -282,13 +282,25 @@ internal sealed class PlaceholderRenderer : IDisposable
                     continue;
                 }
 
-                // Closed meshes: write back faces so a receiver does not compare against itself.
-                // Sprites are thin; front-cull would empty their contribution.
-                graphicsDevice.RasterizerState = obj.Kind == SceneObjectKind.Sprite
-                    ? _shadows.DepthRaster
-                    : _shadows.MeshDepthRaster;
-
                 PreviewSlot slot = preview?.Invoke(obj) ?? PreviewSlot.Unassigned;
+                Vector3 scale = obj.Kind == SceneObjectKind.Sprite
+                    ? ObjectTransform.VisualScale(
+                        obj,
+                        slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
+                        pixelsPerUnit)
+                    : ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale);
+                BoundingBox worldBounds = ObjectTransform.WorldBounds(
+                    obj,
+                    cameraPosition,
+                    scale,
+                    slot.LocalBounds,
+                    objects);
+                // Thin floors front-cull so the receiving face is not in its own map.
+                // Closed cubes write both faces: a top-down map otherwise stores the farther
+                // bottom, which shrinks in perspective and leaves a lit ring at contact.
+                graphicsDevice.RasterizerState = _shadows.CasterRaster(obj.Kind, worldBounds);
+                bool closed = obj.Kind != SceneObjectKind.Sprite && !ShadowProjection.IsThinCaster(worldBounds);
+                effect.Parameters["CasterInset"]?.SetValue(closed ? _shadows.ClosedCasterInset() : 0f);
                 ResolveCaster(
                     obj,
                     slot,

@@ -17,11 +17,12 @@ float3 DiffuseColor = float3(1, 1, 1);
 float3 AmbientColor = float3(0.16, 0.16, 0.18);
 float TextureEnabled = 0;
 float LightCount = 0;
-float ShadowBias = 0.005;
-float ShadowSlopeBias = 0.035;
-float ShadowNormalBias = 0.02;
+float ShadowBias = 0.001;
+float ShadowSlopeBias = 0.01;
+float ShadowNormalBias = 0.04;
 float ShadowTexelSize = 0.00048828125;
 float ShadowStrength = 1;
+float CasterInset = 0;
 
 float3 LightColor0;
 float3 LightColor1;
@@ -61,6 +62,7 @@ sampler ShadowMapSampler2 = sampler_state { Texture = <ShadowMap2>; MinFilter = 
 struct DepthVSInput
 {
     float4 Position : POSITION0;
+    float3 Normal : NORMAL0;
 };
 
 struct DepthVSOutput
@@ -87,7 +89,9 @@ struct LitVSOutput
 DepthVSOutput DepthVS(DepthVSInput input)
 {
     DepthVSOutput output;
-    float4 clip = mul(input.Position, LightWorldViewProjection);
+    float4 pos = input.Position;
+    pos.xyz -= input.Normal * CasterInset;
+    float4 clip = mul(pos, LightWorldViewProjection);
     output.Position = clip;
     output.ClipZW = clip.zw;
     return output;
@@ -113,11 +117,12 @@ float SampleShadow(
     sampler2D shadowSampler,
     float4x4 lightViewProjection,
     float3 worldPos,
-    float3 normal,
     float ndotl,
-    float type)
+    float3 toLight)
 {
-    float3 samplePos = worldPos + normal * (ShadowNormalBias * (1.0 - ndotl));
+    // Push the receiver away from the light (same ray, deeper). Outward normal
+    // offset lifted the floor into the 0.02 air gap under a sitting cube.
+    float3 samplePos = worldPos - toLight * ShadowNormalBias;
     float4 clip = mul(float4(samplePos, 1), lightViewProjection);
     if (clip.w <= 0)
     {
@@ -134,17 +139,16 @@ float SampleShadow(
     }
 
     float bias = max(ShadowSlopeBias * (1.0 - ndotl), ShadowBias);
-    if (type >= 0.5)
-    {
-        bias = max(bias, ShadowBias * 2);
-    }
+    bias += ShadowTexelSize * 10.0 * (1.0 - ndotl);
+    bias *= saturate(1.1 - current);
 
     float texel = ShadowTexelSize;
+    float2 o = float2(texel, texel) * 0.5;
     float lit = 0;
-    lit += current - bias > tex2Dlod(shadowSampler, float4(uv, 0, 0)).r ? 0.0 : 1.0;
-    lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(texel, 0), 0, 0)).r ? 0.0 : 1.0;
-    lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(0, texel), 0, 0)).r ? 0.0 : 1.0;
-    lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(texel, texel), 0, 0)).r ? 0.0 : 1.0;
+    lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(-o.x, -o.y), 0, 0)).r ? 0.0 : 1.0;
+    lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(o.x, -o.y), 0, 0)).r ? 0.0 : 1.0;
+    lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(-o.x, o.y), 0, 0)).r ? 0.0 : 1.0;
+    lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(o.x, o.y), 0, 0)).r ? 0.0 : 1.0;
     return lerp(1.0, lit * 0.25, saturate(ShadowStrength));
 }
 
@@ -192,7 +196,7 @@ float3 LightContribution(
     }
 
     float ndotl = saturate(dot(normal, toLight));
-    float shadow = SampleShadow(shadowSampler, lightViewProjection, worldPos, normal, ndotl, type);
+    float shadow = SampleShadow(shadowSampler, lightViewProjection, worldPos, ndotl, toLight);
     return color * ndotl * atten * shadow;
 }
 

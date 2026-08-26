@@ -482,6 +482,76 @@ internal static class EditorSessionSelfTest
         SceneObject lamp = SceneObject.CreateLight("lamp", SceneLightKind.Point, new Vector3Data(0f, 3f, 0f));
         lamp.Light!.Range = 12f;
         check(ShadowProjection.TryFromLight(lamp, scene, out _), "point light builds a perspective shadow camera from its origin");
+
+        ShadowProjection.PerspectiveClipPlanes(
+            new Vector3(0f, 0f, 10f),
+            Vector3.Forward,
+            20f,
+            scene,
+            out float clipNear,
+            out float clipFar);
+        check(clipNear > 1f, "a distant perspective light pulls near toward the scene");
+        check(clipFar > clipNear && clipFar <= 20f, "fitted far stays within range");
+
+        BoundingBox floorAndCube = new(new Vector3(-1f, 0f, -1f), new Vector3(1f, 1f, 1f));
+        Matrix lampView = Matrix.CreateLookAt(new Vector3(0f, 8f, 0f), Vector3.Zero, Vector3.Backward);
+        ShadowProjection.ClipFromViewBox(lampView, floorAndCube, 20f, new Vector3(0f, 8f, 0f), out float boxNear, out _);
+        check(boxNear > 4f, "AABB clip pulls near to the closest caster, not 0.2");
+
+        BoundingBox aroundLamp = new(new Vector3(-2f, 0f, -2f), new Vector3(2f, 5f, 2f));
+        Vector3 insideLamp = new(0f, 4f, 0f);
+        Matrix insideView = Matrix.CreateLookAt(insideLamp, insideLamp + Vector3.Down, Vector3.Backward);
+        ShadowProjection.ClipFromViewBox(insideView, aroundLamp, 12f, insideLamp, out float insideNear, out _);
+        check(insideNear < 0.5f, "near stays small when the lamp sits inside the scene AABB");
+        check(ShadowProjection.IsThinCaster(new BoundingBox(new Vector3(-2f, 2f, -3f), new Vector3(2f, 2.5f, 3f))), "a floor slab is a thin caster (front-cull)");
+        check(!ShadowProjection.IsThinCaster(new BoundingBox(new Vector3(-0.5f, 0f, -0.5f), new Vector3(0.5f, 1f, 0.5f))), "a unit cube is a closed caster (both faces)");
+        check(SceneShadows.ClosedCasterInset(512) > SceneShadows.ClosedCasterInset(2048), "low-res closed casters inset more to hide acne");
+
+        BoundingBox slab = new(new Vector3(-2f, 0f, -4f), new Vector3(2f, 1f, 2f));
+        BoundingSphere slabSphere = BoundingSphere.CreateFromBoundingBox(slab);
+        Vector3 slabLamp = new(0f, 2f, 1.5f);
+        Vector3 farSlab = new(0f, 0f, -4f);
+        Vector3 alongLook = ShadowProjection.PickPointLook(slabLamp, Vector3.Down, slabSphere, slab);
+        Vector3 alongCenter = Vector3.Normalize(slabSphere.Center - slabLamp);
+        check(Vector3.Dot(alongLook, alongCenter) > 0.4f, "point look tilts toward the scene so cube sides get shadow-map texels");
+        check(Vector3.Dot(alongLook, Vector3.Down) > 0.4f, "point look still has a downward component");
+        check(
+            ShadowProjection.TryPoint(slabLamp, 12f, slabSphere, slab, Vector3.Down, out Matrix slabView, out Matrix slabProj)
+            && InShadowClip(slabView, slabProj, farSlab),
+            "a downward point map still covers the far end of a floor slab");
+
+        BoundingBox saved = new(new Vector3(-1.042f, 1.970f, -3.256f), new Vector3(3.056f, 3.607f, 2.601f));
+        BoundingSphere savedSphere = BoundingSphere.CreateFromBoundingBox(saved);
+        Vector3 savedLamp = new(1.059f, 4.020f, 2.448f);
+        Vector3 farFloor = new(-1.042f, 1.970f, -3.256f);
+        Vector3 nudgedLamp = savedLamp + new Vector3(0f, 0f, 0.02f);
+        check(
+            ShadowProjection.TryPoint(savedLamp, 12f, savedSphere, saved, Vector3.Down, out Matrix savedView, out Matrix savedProj)
+            && InShadowClip(savedView, savedProj, farFloor),
+            "the saved EmptyWorld lamp covers the far floor corner");
+        check(
+            ShadowProjection.TryPoint(nudgedLamp, 12f, savedSphere, saved, Vector3.Down, out Matrix nudgedView, out Matrix nudgedProj)
+            && InShadowClip(nudgedView, nudgedProj, farFloor),
+            "moving that lamp 0.02 still covers the far floor (no clipped-umbra snap)");
+        check(
+            Vector3.Dot(
+                ShadowProjection.PickPointLook(savedLamp, Vector3.Down, savedSphere, saved),
+                ShadowProjection.PickPointLook(nudgedLamp, Vector3.Down, savedSphere, saved)) > 0.999f,
+            "point look does not flip when the lamp moves 0.02");
+    }
+
+    private static bool InShadowClip(Matrix view, Matrix projection, Vector3 world)
+    {
+        Vector4 clip = Vector4.Transform(new Vector4(world, 1f), view * projection);
+        if (!float.IsFinite(clip.W) || clip.W <= 1e-5f)
+        {
+            return false;
+        }
+
+        float x = clip.X / clip.W;
+        float y = clip.Y / clip.W;
+        float z = clip.Z / clip.W;
+        return x is >= -1.05f and <= 1.05f && y is >= -1.05f and <= 1.05f && z is >= -0.05f and <= 1.05f;
     }
 
     private static bool Near(Vector3 left, Vector3 right, float epsilon = 1e-4f) =>

@@ -21,6 +21,17 @@ internal static class ShadowProjection
         float pixelsPerUnit,
         out BoundingSphere bounds)
     {
+        return TrySceneBounds(objects, cameraPosition, preview, pixelsPerUnit, out bounds, out _);
+    }
+
+    public static bool TrySceneBounds(
+        IReadOnlyList<SceneObject> objects,
+        Vector3 cameraPosition,
+        Func<SceneObject, PreviewSlot>? preview,
+        float pixelsPerUnit,
+        out BoundingSphere bounds,
+        out BoundingBox box)
+    {
         Vector3 min = new(float.PositiveInfinity);
         Vector3 max = new(float.NegativeInfinity);
         bool any = false;
@@ -39,19 +50,21 @@ internal static class ShadowProjection
                     slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
                     pixelsPerUnit)
                 : ObjectTransform.VisualScale(obj, null, 1f, slot.PipelineScale);
-            BoundingBox box = ObjectTransform.WorldBounds(obj, cameraPosition, scale, slot.LocalBounds, objects);
-            min = Vector3.Min(min, box.Min);
-            max = Vector3.Max(max, box.Max);
+            BoundingBox world = ObjectTransform.WorldBounds(obj, cameraPosition, scale, slot.LocalBounds, objects);
+            min = Vector3.Min(min, world.Min);
+            max = Vector3.Max(max, world.Max);
             any = true;
         }
 
         if (!any)
         {
             bounds = default;
+            box = default;
             return false;
         }
 
-        bounds = BoundingSphere.CreateFromBoundingBox(new BoundingBox(min, max));
+        box = new BoundingBox(min, max);
+        bounds = BoundingSphere.CreateFromBoundingBox(box);
         bounds.Radius = MathF.Max(bounds.Radius, 1f);
         return true;
     }
@@ -80,7 +93,8 @@ internal static class ShadowProjection
         SceneObject light,
         BoundingSphere scene,
         out ShadowCamera camera,
-        IReadOnlyList<SceneObject>? objects = null)
+        IReadOnlyList<SceneObject>? objects = null,
+        BoundingBox sceneBox = default)
     {
         camera = default;
         if (!SceneLights.IsLight(light) || !light.Render.Visible)
@@ -124,7 +138,7 @@ internal static class ShadowProjection
                     return false;
                 }
 
-                if (!TryPoint(position, range, scene, out view, out projection))
+                if (!TryPoint(position, range, scene, sceneBox, travel, out view, out projection))
                 {
                     return false;
                 }
@@ -137,7 +151,7 @@ internal static class ShadowProjection
                     return false;
                 }
 
-                if (!TrySpot(position, travel, range, data.OuterConeDegrees, out view, out projection))
+                if (!TrySpot(position, travel, range, data.OuterConeDegrees, scene, sceneBox, out view, out projection))
                 {
                     return false;
                 }
@@ -154,28 +168,30 @@ internal static class ShadowProjection
         return true;
     }
 
-    public static bool TryPoint(Vector3 position, float range, BoundingSphere scene, out Matrix view, out Matrix projection)
+    public static bool TryPoint(
+        Vector3 position,
+        float range,
+        BoundingSphere scene,
+        out Matrix view,
+        out Matrix projection) =>
+        TryPoint(position, range, scene, default, Vector3.Down, out view, out projection);
+
+    public static bool TryPoint(
+        Vector3 position,
+        float range,
+        BoundingSphere scene,
+        BoundingBox sceneBox,
+        Vector3 travel,
+        out Matrix view,
+        out Matrix projection)
     {
         view = Matrix.Identity;
         projection = Matrix.Identity;
-        Vector3 target = scene.Center;
-        Vector3 look = target - position;
-        if (look.LengthSquared() < 1e-6f)
-        {
-            look = Vector3.Down;
-        }
-        else
-        {
-            look.Normalize();
-        }
-
+        Vector3 look = PickPointLook(position, travel, scene, sceneBox);
         Vector3 up = MathF.Abs(Vector3.Dot(look, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
         view = Matrix.CreateLookAt(position, position + look, up);
-        float dist = Vector3.Distance(position, scene.Center);
-        float fov = 2f * MathF.Atan((scene.Radius + 0.5f) / MathF.Max(dist, 0.1f));
-        fov = Math.Clamp(fov, MathHelper.ToRadians(90f), MathHelper.ToRadians(170f));
-        float near = 0.2f;
-        float far = MathF.Max(range, near + 1f);
+        float fov = PerspectiveFov(position, look, scene, sceneBox);
+        PerspectiveClipPlanes(position, look, range, scene, view, sceneBox, out float near, out float far);
         projection = Matrix.CreatePerspectiveFieldOfView(fov, 1f, near, far);
         return true;
     }
@@ -185,6 +201,18 @@ internal static class ShadowProjection
         Vector3 travel,
         float range,
         float outerConeDegrees,
+        BoundingSphere scene,
+        out Matrix view,
+        out Matrix projection) =>
+        TrySpot(position, travel, range, outerConeDegrees, scene, default, out view, out projection);
+
+    public static bool TrySpot(
+        Vector3 position,
+        Vector3 travel,
+        float range,
+        float outerConeDegrees,
+        BoundingSphere scene,
+        BoundingBox sceneBox,
         out Matrix view,
         out Matrix projection)
     {
@@ -199,11 +227,220 @@ internal static class ShadowProjection
         Vector3 up = MathF.Abs(Vector3.Dot(travel, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
         view = Matrix.CreateLookAt(position, position + travel, up);
         float fov = MathHelper.ToRadians(Math.Clamp(outerConeDegrees * 2f, 1f, 170f));
-        float near = 0.2f;
-        float far = MathF.Max(range, near + 1f);
+        PerspectiveClipPlanes(position, travel, range, scene, view, sceneBox, out float near, out float far);
         projection = Matrix.CreatePerspectiveFieldOfView(fov, 1f, near, far);
         return true;
     }
+
+    /// <summary>
+    /// Pull the clip range onto the scene so a distant spot/point does not flatten casters
+    /// into a few NDC units (constant bias then punches a hole through the back face).
+    /// Prefers the AABB in light view (a large floor's bounding sphere would keep near at 0.2).
+    /// Near never goes below 0.2 when the light sits inside the bounds.
+    /// </summary>
+    public static void PerspectiveClipPlanes(
+        Vector3 lightPosition,
+        Vector3 look,
+        float range,
+        BoundingSphere scene,
+        out float near,
+        out float far) =>
+        PerspectiveClipPlanes(lightPosition, look, range, scene, Matrix.Identity, default, out near, out far);
+
+    public static void PerspectiveClipPlanes(
+        Vector3 lightPosition,
+        Vector3 look,
+        float range,
+        BoundingSphere scene,
+        Matrix view,
+        BoundingBox sceneBox,
+        out float near,
+        out float far)
+    {
+        if (HasVolume(sceneBox))
+        {
+            ClipFromViewBox(view, sceneBox, range, lightPosition, out near, out far);
+            return;
+        }
+
+        if (look.LengthSquared() < 1e-8f)
+        {
+            look = Vector3.Forward;
+        }
+        else
+        {
+            look.Normalize();
+        }
+
+        float radius = MathF.Max(scene.Radius, 0.5f);
+        float along = Vector3.Dot(scene.Center - lightPosition, look);
+        const float slack = 0.5f;
+        near = 0.2f;
+        if (float.IsFinite(along))
+        {
+            near = MathF.Max(near, along - radius - slack);
+        }
+
+        far = MathF.Max(range, near + 1f);
+        float sceneFar = along + radius + slack;
+        if (float.IsFinite(sceneFar) && sceneFar > near + 1f)
+        {
+            far = MathF.Min(far, sceneFar);
+        }
+
+        if (!float.IsFinite(far) || far <= near)
+        {
+            far = near + 1f;
+        }
+    }
+
+    public static void ClipFromViewBox(
+        Matrix view,
+        BoundingBox box,
+        float range,
+        Vector3 lightPosition,
+        out float near,
+        out float far)
+    {
+        near = 0.2f;
+        far = MathF.Max(range, near + 1f);
+        float closest = DistanceToAabb(lightPosition, box);
+        if (closest > 0f)
+        {
+            near = MathF.Max(near, closest * 0.85f);
+        }
+
+        Vector3[] corners = box.GetCorners();
+        float maxDist = 0f;
+        for (int i = 0; i < corners.Length; i++)
+        {
+            Vector3 viewPos = Vector3.Transform(corners[i], view);
+            if (viewPos.Z >= 0f || !float.IsFinite(viewPos.Z))
+            {
+                continue;
+            }
+
+            maxDist = MathF.Max(maxDist, -viewPos.Z);
+        }
+
+        far = MathF.Max(range, near + 1f);
+        if (maxDist > near + 1f)
+        {
+            far = MathF.Min(far, maxDist + 0.5f);
+        }
+
+        if (!float.IsFinite(far) || far <= near)
+        {
+            far = near + 1f;
+        }
+    }
+
+    /// <summary>
+    /// Blend authored travel (identity is down) with the scene centre. Looking straight
+    /// down at a long floor forces ~170° FOV, cube sides are edge-on, and the floor's
+    /// back face fills the map — ripples on the cube that vanish if you hide the floor.
+    /// The blend is continuous (no corner vote), so a 0.01 move cannot snap the umbra.
+    /// </summary>
+    public static Vector3 PickPointLook(
+        Vector3 position,
+        Vector3 travel,
+        BoundingSphere scene,
+        BoundingBox sceneBox)
+    {
+        Vector3 aim = travel.LengthSquared() < 1e-8f ? Vector3.Down : Vector3.Normalize(travel);
+        _ = sceneBox;
+        Vector3 toCenter = scene.Center - position;
+        if (toCenter.LengthSquared() < 1e-6f)
+        {
+            return aim;
+        }
+
+        toCenter.Normalize();
+        Vector3 blended = aim + toCenter;
+        if (blended.LengthSquared() < 1e-8f)
+        {
+            return aim;
+        }
+
+        blended.Normalize();
+        return blended;
+    }
+
+    private static float PerspectiveFov(
+        Vector3 position,
+        Vector3 look,
+        BoundingSphere scene,
+        BoundingBox sceneBox)
+    {
+        if (look.LengthSquared() < 1e-8f)
+        {
+            look = Vector3.Down;
+        }
+        else
+        {
+            look.Normalize();
+        }
+
+        float minCos = 1f;
+        bool any = false;
+        if (HasVolume(sceneBox))
+        {
+            Vector3[] corners = sceneBox.GetCorners();
+            for (int i = 0; i < corners.Length; i++)
+            {
+                Vector3 to = corners[i] - position;
+                float lenSq = to.LengthSquared();
+                if (lenSq < 1e-8f)
+                {
+                    continue;
+                }
+
+                to *= 1f / MathF.Sqrt(lenSq);
+                float facing = Vector3.Dot(to, look);
+                if (facing <= 0f)
+                {
+                    continue;
+                }
+
+                minCos = MathF.Min(minCos, facing);
+                any = true;
+            }
+        }
+
+        if (!any)
+        {
+            float dist = Vector3.Distance(position, scene.Center);
+            return Math.Clamp(
+                2f * MathF.Atan((scene.Radius + 0.5f) / MathF.Max(dist, 0.1f)),
+                MathHelper.ToRadians(1f),
+                MathHelper.ToRadians(170f));
+        }
+
+        float angle = MathF.Acos(Math.Clamp(minCos, -1f, 1f));
+        return Math.Clamp(angle * 2.1f, MathHelper.ToRadians(1f), MathHelper.ToRadians(170f));
+    }
+
+    /// <summary>
+    /// Thin slabs front-cull on the depth pass so the receiving face is not in its own map.
+    /// Closed casters (cubes) write both faces: looking down, the nearer top is larger in
+    /// perspective than the bottom, which otherwise leaves a lit ring around a cube sitting on a floor.
+    /// </summary>
+    public static bool IsThinCaster(BoundingBox box)
+    {
+        Vector3 size = box.Max - box.Min;
+        float min = MathF.Min(size.X, MathF.Min(size.Y, size.Z));
+        float max = MathF.Max(size.X, MathF.Max(size.Y, size.Z));
+        return max > 1e-5f && min < max * 0.25f;
+    }
+
+    private static float DistanceToAabb(Vector3 point, BoundingBox box)
+    {
+        Vector3 clamped = Vector3.Clamp(point, box.Min, box.Max);
+        return Vector3.Distance(point, clamped);
+    }
+
+    private static bool HasVolume(BoundingBox box) =>
+        box.Max.X > box.Min.X || box.Max.Y > box.Min.Y || box.Max.Z > box.Min.Z;
 
     public static float ClipDepth(Vector3 point, Matrix viewProjection)
     {

@@ -11,11 +11,11 @@
 - Depth technique `ShadowDepth`: vertex shader writes clip to `POSITION` and copies **`clip.zw` into a TEXCOORD**; pixel shader stores `z/w`. **Do not** copy `POSITION.zw` after MGFX remap. **Do not** add `LightViewProjection` beside `LightViewProjection0`. **Do not** store per-pixel depth from a world-pos interpolator × extra VP.
 - Lit technique `MeshLit`: Lambert + attenuation + cone; each light samples **its own** map. `LitPS` always outputs **alpha 1**. Untextured meshes bind a 1×1 white albedo.
 - Compare (XNA / Felsir / MonoGame forum): UV `xy * 0.5 + 0.5`, then **`uv.y = 1 - uv.y`**. In shadow if `current - bias > stored`. Clip Z is already `[0, 1]` (MonoGame/DX matrices) — **do not** apply LearnOpenGL’s `z * 0.5 + 0.5`.
-- Depth raster: meshes **front-cull** (`CullCounterClockwiseFace`) so a receiver face is not in its own map; sprites stay **`CullMode.None`**. Color pass stays `CullClockwise` (placeholders/glTF are CCW).
-- Bias in the kept shader: min `0.005`, slope `0.035 * (1 - N·L)`, receiver normal offset `0.02 * (1 - N·L)` (zero when the face is head-on), extra min bias for point/spot, **2×2 PCF** (`tex2Dlod`, no `ddx`/`ddy`).
+- Depth raster: **thin** meshes (min AABB / max AABB < 0.25 — floors, cards) **front-cull** (`CullCounterClockwiseFace`) so the receiving face is not in its own map. **Closed** meshes (cubes) and sprites use **`CullMode.None`**: a top-down point map otherwise stores only the farther bottom, which shrinks in perspective and leaves a lit ring around a cube sitting on a slab. Closed casters also **inset along the normal** (`CasterInset = 16 / mapSize`) so those extra fronts do not self-shadow (horizontal ripples on cube sides at Low/Medium, gone if you hide the floor or raise resolution — the floor widens FOV and starves the cube of texels). Do not `CullClockwise` on the shadow RT. Color pass stays `CullClockwise`.
+- Bias in the kept shader: min `0.001`, slope `0.01 * (1 - N·L)` plus `10 * texelSize * (1 - N·L)` so Low/Medium maps get more acne protection. Receiver offset is **along the light ray, away from the light** (`worldPos - toLight * 0.04`). Centered **2×2 PCF**. C# `BindReceivers` overwrites the .fx defaults. Changing `SampleShadow` / `DepthVS` requires a **Lighting.xnb rebuild** and a full editor restart.
 - **Directional:** ortho fitted to scene bounds along travel. Gizmo **position ignored**.
-- **Spot:** perspective from origin, FOV = `2 * outerCone`, near `0.2`, far = range.
-- **Point:** one perspective map from origin **toward scene center** (not a cubemap), near `0.2`.
+- **Spot:** perspective from origin, FOV = `2 * outerCone`. Near/far fitted from the scene **AABB in light view** (a large floor's bounding sphere would leave near at 0.2 and flatten distant cubes). Near floor `0.2`.
+- **Point:** one perspective map from origin (not a cubemap). Look is a **continuous blend** of authored travel (identity is down) and the scene centre — never a corner vote. Looking straight down at a long floor forces ~170° FOV, cube sides are edge-on, and the floor's back face fills the map (ripples on the cube that vanish if you hide the floor; only Very High was clean). The blend keeps the floor in a moderate FOV and gives cube sides area in the map. Fit FOV to in-front AABB corners (clamp 1–170°).
 - Casters: visible meshes and sprites. Cameras/lights skip. Custom-effect meshes still **cast**; they **receive** when the effect declares `ShadowMap0` (stock `diffuse.fx` does).
 - Grid is **lines only**, drawn **after** the shadow RT switch (DesktopGL discards the backbuffer).
 - Missing `Lighting.xnb` → `BasicEffect`; never crash / never dirty the world. Recompile: `SmashingEditor/scripts/compile-editor-effects.sh` (Wine). **Do not** add `Lighting.fx` to `Content.mgcb` (CI has no Wine). Reload the effect with a **full editor restart** (`Content.Load` once).
@@ -77,7 +77,7 @@ These were tried. They either blank meshes, empty the map, or eat contact shadow
 2. **Keep `ShadowDepth` on `LightWorldViewProjection` only.** Per-pixel `z/w` is `clip.zw` in a TEXCOORD (the mul result, not `POSITION.zw`). Extra DepthPS matrices/`WorldPos` alias or pack into two vec4s.
 3. **Y-flip UV always** on DesktopGL when sampling these RTs.
 4. **`tex2Dlod`** for the map (ps_3_0 after a branch). Point filter, clamp.
-5. **Meshes front-cull on the depth pass** (write back faces). **Sprites `CullNone`**. Do not `CullClockwise` on the shadow RT (empties the map on DesktopGL).
+5. **Thin meshes front-cull on the depth pass** (write back faces). **Closed cubes and sprites `CullNone`**. Do not `CullClockwise` on the shadow RT (empties the map on DesktopGL).
 6. **Per-light shadow multiply**, not a single sun mask.
 7. **Restart the process** after changing `Lighting.xnb`. Reloading the world is not enough.
 8. **Do not compile `Lighting.fx` through `Content.mgcb` in CI.**

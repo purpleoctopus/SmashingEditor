@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SmashingEditor.Core.Scenes;
 
 namespace SmashingEditor.App;
 
@@ -49,6 +50,20 @@ internal sealed class SceneShadows : IDisposable
     public RasterizerState DepthRaster => _depthRaster;
 
     public RasterizerState MeshDepthRaster => _meshDepthRaster;
+
+    public static float ClosedCasterInset(int mapSize) => 16f / Math.Max(mapSize, 1);
+
+    public float ClosedCasterInset() => ClosedCasterInset(_mapSize);
+
+    public RasterizerState CasterRaster(SceneObjectKind kind, BoundingBox worldBounds)
+    {
+        if (kind == SceneObjectKind.Sprite || !ShadowProjection.IsThinCaster(worldBounds))
+        {
+            return _depthRaster;
+        }
+
+        return _meshDepthRaster;
+    }
 
     public RenderTarget2D Map(int index) => _maps[index]!;
 
@@ -127,9 +142,11 @@ internal sealed class SceneShadows : IDisposable
 
     private void BindReceiverUniforms(Effect effect, ReadOnlySpan<ShadowCamera> cameras, int count, float strength)
     {
-        effect.Parameters["ShadowBias"]?.SetValue(0.005f);
-        effect.Parameters["ShadowSlopeBias"]?.SetValue(0.035f);
-        effect.Parameters["ShadowNormalBias"]?.SetValue(0.02f);
+        // World-space push *away from the light* (see SampleShadow). 0.04 covers a cube
+        // sitting ~0.02 above a slab; outward *normal* offset was peter-panning instead.
+        effect.Parameters["ShadowBias"]?.SetValue(0.001f);
+        effect.Parameters["ShadowSlopeBias"]?.SetValue(0.01f);
+        effect.Parameters["ShadowNormalBias"]?.SetValue(0.04f);
         effect.Parameters["ShadowTexelSize"]?.SetValue(1f / Math.Max(_mapSize, 1));
         effect.Parameters["ShadowStrength"]?.SetValue(MathHelper.Clamp(strength, 0f, 1f));
         for (int i = 0; i < MaxLights; i++)

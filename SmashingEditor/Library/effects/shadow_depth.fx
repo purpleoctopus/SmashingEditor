@@ -9,11 +9,14 @@
 
 // Depth-only pass. Same LightWorldViewProjection as Lighting.fx.
 // Divide clip.zw in the pixel shader (TEXCOORD copy of the mul, not POSITION.zw).
+// CasterInset pulls closed meshes inward so CullNone fronts do not self-shadow at low res.
 float4x4 LightWorldViewProjection;
+float CasterInset = 0;
 
 struct DepthVSInput
 {
     float4 Position : POSITION0;
+    float3 Normal : NORMAL0;
 };
 
 struct DepthVSOutput
@@ -25,7 +28,9 @@ struct DepthVSOutput
 DepthVSOutput DepthVS(DepthVSInput input)
 {
     DepthVSOutput output;
-    float4 clip = mul(input.Position, LightWorldViewProjection);
+    float4 pos = input.Position;
+    pos.xyz -= input.Normal * CasterInset;
+    float4 clip = mul(pos, LightWorldViewProjection);
     output.Position = clip;
     output.ClipZW = clip.zw;
     return output;
