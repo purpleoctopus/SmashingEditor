@@ -28,7 +28,7 @@ Types in scope: **directional, point, spot** (colour, intensity, range, inner/ou
 
 ### Shadow maps (E11-T07)
 
-The viewport renders a depth map from each preview light (same three-light cap as the `BasicEffect` pack) and samples it when drawing meshes (2×2 PCF, slope and normal bias). A cube behind another cube along the sun is dark. The ground stays a grid — there is no fake floor blob. **Settings → Shadow resolution** (512 / 1024 / 2048 / 4096) and **Shadow strength** (0–1) apply to those maps, Unity Quality / Light shadow analogs.
+The viewport renders a depth map from each preview light (same three-light cap as the `BasicEffect` pack) and samples it when drawing meshes (2×2 PCF, slope and normal bias). A cube behind another cube along the sun is dark. The ground stays a grid — there is no fake floor blob. **Settings → Shadow resolution** (1024 / 2048 / 4096 / 8192) and **Shadow strength** (0–1) apply to those maps, Unity Quality / Light shadow analogs.
 
 **Known limits (accepted):** grazing faces can still acne; a point light is one frustum, not a cubemap; several “correct” HLSL changes make meshes vanish or empty the map on DesktopGL. Diagnosis, references, and a do-not-retry list: [issues/e11-shadow-map-preview.md](./issues/e11-shadow-map-preview.md).
 

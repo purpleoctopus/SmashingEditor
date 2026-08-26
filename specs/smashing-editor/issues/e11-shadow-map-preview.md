@@ -7,7 +7,7 @@
 
 ## What shipped (keep this)
 
-- Per-light 2D depth map (`SurfaceFormat.Single`, `Depth24`, default 2048² via **Settings → Shadow resolution**, `RenderTargetUsage.PreserveContents`). Cap **3** lights (`SceneLighting.CollectPreviewLights`). **Settings → Shadow strength** (0–1) scales the PCF term in `Lighting.fx` and stock `diffuse.fx`.
+- Per-light 2D depth map (`SurfaceFormat.Single`, `Depth24`, default 4096² via **Settings → Shadow resolution**, `RenderTargetUsage.PreserveContents`). Cap **3** lights (`SceneLighting.CollectPreviewLights`). **Settings → Shadow strength** (0–1) scales the PCF term in `Lighting.fx` and stock `diffuse.fx`.
 - Depth technique `ShadowDepth`: vertex shader writes clip to `POSITION` and copies **`clip.zw` into a TEXCOORD**; pixel shader stores `z/w`. **Do not** copy `POSITION.zw` after MGFX remap. **Do not** add `LightViewProjection` beside `LightViewProjection0`. **Do not** store per-pixel depth from a world-pos interpolator × extra VP.
 - Lit technique `MeshLit`: Lambert + attenuation + cone; each light samples **its own** map. `LitPS` always outputs **alpha 1**. Untextured meshes bind a 1×1 white albedo.
 - Compare (XNA / Felsir / MonoGame forum): UV `xy * 0.5 + 0.5`, then **`uv.y = 1 - uv.y`**. In shadow if `current - bias > stored`. Clip Z is already `[0, 1]` (MonoGame/DX matrices) — **do not** apply LearnOpenGL’s `z * 0.5 + 0.5`.

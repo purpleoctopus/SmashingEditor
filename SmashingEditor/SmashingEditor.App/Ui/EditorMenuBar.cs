@@ -540,7 +540,7 @@ internal sealed class EditorMenuBar
             Status.Message = renderLights ? "render lights on" : "render lights off";
         }
 
-        int resolutionIndex = 2;
+        int resolutionIndex = Array.IndexOf(SceneShadows.Resolutions, SceneShadows.DefaultMapSize);
         for (int i = 0; i < SceneShadows.Resolutions.Length; i++)
         {
             if (SceneShadows.Resolutions[i] == Settings.ShadowResolution)
@@ -550,7 +550,7 @@ internal sealed class EditorMenuBar
             }
         }
 
-        string[] resolutionLabels = ["512 (Low)", "1024 (Medium)", "2048 (High)", "4096 (Very High)"];
+        string[] resolutionLabels = ["1024 (Low)", "2048 (Medium)", "4096 (High)", "8192 (Very High)"];
         if (ImGui.Combo("Shadow resolution", ref resolutionIndex, resolutionLabels, resolutionLabels.Length))
         {
             Settings.ShadowResolution = SceneShadows.Resolutions[resolutionIndex];

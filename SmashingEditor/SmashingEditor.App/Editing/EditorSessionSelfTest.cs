@@ -506,6 +506,8 @@ internal static class EditorSessionSelfTest
         check(ShadowProjection.IsThinCaster(new BoundingBox(new Vector3(-2f, 2f, -3f), new Vector3(2f, 2.5f, 3f))), "a floor slab is a thin caster (front-cull)");
         check(!ShadowProjection.IsThinCaster(new BoundingBox(new Vector3(-0.5f, 0f, -0.5f), new Vector3(0.5f, 1f, 0.5f))), "a unit cube is a closed caster (both faces)");
         check(SceneShadows.ClosedCasterInset(512) > SceneShadows.ClosedCasterInset(2048), "low-res closed casters inset more to hide acne");
+        check(SceneShadows.ClampResolution(512) == 1024, "legacy 512 maps to the new Low step");
+        check(SceneShadows.Resolutions[^1] == 8192, "Very High is 8192");
 
         BoundingBox slab = new(new Vector3(-2f, 0f, -4f), new Vector3(2f, 1f, 2f));
         BoundingSphere slabSphere = BoundingSphere.CreateFromBoundingBox(slab);

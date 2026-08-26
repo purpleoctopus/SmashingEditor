@@ -31,7 +31,7 @@ public sealed class EditorSettings
 
     /// <summary>
     /// Edge length of each preview shadow map. Matches Unity Quality shadow resolution
-    /// steps (Low 512, Medium 1024, High 2048, Very High 4096).
+    /// steps (Low 1024, Medium 2048, High 4096, Very High 8192).
     /// </summary>
     public int ShadowResolution { get; set; } = SceneShadows.DefaultMapSize;
 

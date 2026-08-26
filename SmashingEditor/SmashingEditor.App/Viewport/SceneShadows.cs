@@ -10,11 +10,11 @@ namespace SmashingEditor.App;
 /// </summary>
 internal sealed class SceneShadows : IDisposable
 {
-    public const int DefaultMapSize = 2048;
+    public const int DefaultMapSize = 4096;
 
     public const int MaxLights = SceneLighting.MaxSlots;
 
-    public static readonly int[] Resolutions = [512, 1024, 2048, 4096];
+    public static readonly int[] Resolutions = [1024, 2048, 4096, 8192];
 
     private readonly GraphicsDevice _device;
     private readonly RenderTarget2D?[] _maps = new RenderTarget2D[MaxLights];
