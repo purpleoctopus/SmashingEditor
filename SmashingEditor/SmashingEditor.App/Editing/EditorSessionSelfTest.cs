@@ -213,6 +213,7 @@ internal static class EditorSessionSelfTest
             TestSelectionBounds(Check);
             TestShadowProjection(Check);
             TestEditorKeyboard(Check);
+            TestSpotLightMarker(Check);
             TestAssetRetarget(scene, projectDir, worldPath, arenaPath, Check);
             TestWorldRenameDelete(scene, projectDir, worldPath, arenaPath, Check);
             TestAuthoringSpeed(scene, projectDir, Check);
@@ -234,7 +235,7 @@ internal static class EditorSessionSelfTest
         Console.WriteLine();
         if (failures == 0)
         {
-            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import, asset retarget, world rename/delete, authoring speed, euler round-trip, parenting, shadow projection, keyboard scancodes.");
+            Console.WriteLine("PASS: in-memory worlds, save, saveall, profile scaffold, manifest, settings, selection bounds, undo, preview isolation, import, asset retarget, world rename/delete, authoring speed, euler round-trip, parenting, shadow projection, keyboard scancodes, spot cone.");
             return 0;
         }
 
@@ -566,6 +567,29 @@ internal static class EditorSessionSelfTest
         check(EditorKeyboard.KeyFromScancode(47) == Keys.OemOpenBrackets, "SDL left bracket is OemOpenBrackets");
         check(EditorKeyboard.KeyFromScancode(224) == Keys.LeftControl, "SDL LCTRL is LeftControl");
         check(EditorKeyboard.KeyFromScancode(0) == Keys.None, "unknown scancode is None");
+    }
+
+    private static void TestSpotLightMarker(Action<bool, string> check)
+    {
+        check(
+            MathF.Abs(SpotLightMarker.Radius(10f, 30f) - (10f * MathF.Tan(MathHelper.ToRadians(30f)))) < 1e-5f,
+            "spot outer radius is range × tan(outer)");
+        check(SpotLightMarker.Radius(10f, 20f) < SpotLightMarker.Radius(10f, 30f), "inner cone is tighter than outer");
+        check(SpotLightMarker.Radius(4f, 30f) < SpotLightMarker.Radius(10f, 30f), "a shorter range shrinks the cone");
+
+        Vector3 rim = SpotLightMarker.RingPoint(
+            Vector3.Zero,
+            Vector3.Down,
+            Vector3.Right,
+            Vector3.Forward,
+            10f,
+            30f,
+            0,
+            SpotLightMarker.RingSegments);
+        check(MathF.Abs(rim.Y + 10f) < 1e-4f, "spot far ring sits at range along the travel axis");
+        Vector3 fromOrigin = Vector3.Normalize(rim);
+        float angle = MathHelper.ToDegrees(MathF.Acos(Math.Clamp(Vector3.Dot(fromOrigin, Vector3.Down), -1f, 1f)));
+        check(MathF.Abs(angle - 30f) < 0.05f, "spot rim is at the outer cone angle");
     }
 
     private static bool Near(Vector3 left, Vector3 right, float epsilon = 1e-4f) =>

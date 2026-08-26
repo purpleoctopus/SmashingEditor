@@ -736,16 +736,31 @@ internal sealed class PlaceholderRenderer : IDisposable
             lines.Add(new VertexPositionColor(origin + new Vector3(0f, s, 0f), color));
             lines.Add(new VertexPositionColor(origin + new Vector3(0f, 0f, -s), color));
             lines.Add(new VertexPositionColor(origin + new Vector3(0f, 0f, s), color));
-            if (data.Kind != SceneLightKind.Point)
+            if (data.Kind == SceneLightKind.Point)
             {
-                Vector3 dir = ObjectTransform.WorldLightTravel(obj, objects);
-                if (dir.LengthSquared() > 1e-6f)
-                {
-                    dir.Normalize();
-                    lines.Add(new VertexPositionColor(origin, color));
-                    lines.Add(new VertexPositionColor(origin + dir * 1.5f, color));
-                }
+                continue;
             }
+
+            LightAxes(obj, objects, out origin, out Vector3 dir, out Vector3 right, out Vector3 up);
+            if (data.Kind == SceneLightKind.Spot)
+            {
+                float range = MathF.Max(data.Range, 0.1f);
+                lines.Add(new VertexPositionColor(origin, color));
+                lines.Add(new VertexPositionColor(origin + dir * range, color));
+                float outer = data.OuterConeDegrees;
+                float inner = data.InnerConeDegrees;
+                SpotLightMarker.Append(lines, origin, dir, right, up, range, outer, color);
+                if (inner + 0.25f < outer)
+                {
+                    Color innerColor = Color.Lerp(color, Color.White, 0.4f);
+                    SpotLightMarker.Append(lines, origin, dir, right, up, range, inner, innerColor);
+                }
+
+                continue;
+            }
+
+            lines.Add(new VertexPositionColor(origin, color));
+            lines.Add(new VertexPositionColor(origin + dir * 1.5f, color));
         }
 
         if (lines.Count == 0)
@@ -757,6 +772,51 @@ internal sealed class PlaceholderRenderer : IDisposable
         {
             pass.Apply();
             graphicsDevice.DrawUserPrimitives(PrimitiveType.LineList, lines.ToArray(), 0, lines.Count / 2);
+        }
+    }
+
+    private static void LightAxes(
+        SceneObject obj,
+        IReadOnlyList<SceneObject> objects,
+        out Vector3 origin,
+        out Vector3 dir,
+        out Vector3 right,
+        out Vector3 up)
+    {
+        Matrix world = ObjectTransform.AuthoredWorldMatrix(obj, objects);
+        if (!world.Decompose(out _, out Quaternion rotation, out origin))
+        {
+            origin = world.Translation;
+            rotation = Quaternion.Identity;
+        }
+
+        Matrix orient = Matrix.CreateFromQuaternion(rotation);
+        dir = Vector3.TransformNormal(Vector3.Down, orient);
+        right = Vector3.TransformNormal(Vector3.Right, orient);
+        if (dir.LengthSquared() < 1e-8f)
+        {
+            dir = Vector3.Down;
+        }
+        else
+        {
+            dir.Normalize();
+        }
+
+        right -= dir * Vector3.Dot(right, dir);
+        if (right.LengthSquared() < 1e-8f)
+        {
+            right = Vector3.Cross(MathF.Abs(dir.Y) > 0.94f ? Vector3.Backward : Vector3.Up, dir);
+        }
+
+        right.Normalize();
+        up = Vector3.Cross(dir, right);
+        if (up.LengthSquared() < 1e-8f)
+        {
+            up = Vector3.Forward;
+        }
+        else
+        {
+            up.Normalize();
         }
     }
 

@@ -42,7 +42,7 @@ The viewport renders a depth map from each preview light (same three-light cap a
 
 ### Preview cap
 
-DesktopGL `BasicEffect` has three directional slots. The editor packs up to **three** enabled, valid lights into those slots. Point and spot are approximated from the **shaded object's origin** (direction toward the object, distance attenuation, spot cone). Invalid or disabled lights are skipped; extras over the cap are skipped. One status line names the skip; the frame still draws. Light markers (cross + direction arrow) draw in the viewport.
+DesktopGL `BasicEffect` has three directional slots. The editor packs up to **three** enabled, valid lights into those slots. Point and spot are approximated from the **shaded object's origin** (direction toward the object, distance attenuation, spot cone). Invalid or disabled lights are skipped; extras over the cap are skipped. One status line names the skip; the frame still draws. Light markers (cross + direction arrow; a spot also draws inner/outer cone edges at **range**) draw in the viewport.
 
 A host-compiled `Lighting.fx` drives mesh lighting and shadow maps when `Content/Lighting.xnb` loads. Without it, the three-slot `BasicEffect` pack remains the fallback. Compile with Wine via `scripts/compile-editor-effects.sh`. **Settings → Render lights** turns the preview off (unlit meshes, no shadow maps); light gizmos still draw. The preference persists in `editor.settings.json`.
 
