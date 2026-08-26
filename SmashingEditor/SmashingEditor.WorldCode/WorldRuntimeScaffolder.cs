@@ -29,6 +29,7 @@ public static class WorldRuntimeScaffolder
         WriteIfMissing(Path.Combine(runtimeDir, "WorldSpawner.cs"), Fill(ns, WorldSpawnerFile()));
         WriteIfMissing(Path.Combine(runtimeDir, "WorldAssets.cs"), Fill(ns, WorldAssetsFile()));
         WriteIfMissing(Path.Combine(runtimeDir, "WorldLighting.cs"), Fill(ns, WorldLightingFile()));
+        WriteIfMissing(Path.Combine(runtimeDir, "WorldShadows.cs"), Fill(ns, WorldShadowsFile()));
         WriteIfMissing(Path.Combine(runtimeDir, "PrimitiveMeshes.cs"), Fill(ns, PrimitiveMeshesFile()));
         WriteIfMissing(Path.Combine(runtimeDir, "WorldRenderer.cs"), Fill(ns, WorldRendererFile()));
     }
@@ -1053,6 +1054,435 @@ public sealed class PrimitiveMeshes : IDisposable
 }
 """;
 
+    private static string WorldShadowsFile() =>
+        """
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using __NS__;
+
+namespace __NS__.Runtime;
+
+/// <summary>
+/// Per-light depth maps sampled by stock <c>effects/diffuse</c>. Same compare as the editor
+/// preview (2×2 PCF, Y-flip, slope/normal bias). Missing <see cref="DepthEffectAsset"/> leaves
+/// custom effects fully lit (<c>ShadowStrength = 0</c>).
+/// </summary>
+public sealed class WorldShadows : IDisposable
+{
+    public const string DepthEffectAsset = "effects/shadow_depth";
+
+    public const int MapSize = 2048;
+
+    public const int MaxLights = WorldLighting.MaxSlots;
+
+    private readonly GraphicsDevice _device;
+    private readonly RenderTarget2D?[] _maps = new RenderTarget2D[MaxLights];
+    private readonly WorldShadowCamera[] _cameras = new WorldShadowCamera[MaxLights];
+    private readonly bool[] _valid = new bool[MaxLights];
+    private readonly Texture2D _white;
+    private readonly RasterizerState _depthRaster;
+    private readonly RasterizerState _meshDepthRaster;
+    private bool _mapsOk;
+    private int _count;
+
+    public WorldShadows(GraphicsDevice device, Effect? depth)
+    {
+        _device = device;
+        Depth = depth;
+        _white = new Texture2D(device, 1, 1, false, SurfaceFormat.Single);
+        _white.SetData([1f]);
+        _depthRaster = DepthState(CullMode.None);
+        _meshDepthRaster = DepthState(CullMode.CullCounterClockwiseFace);
+
+        if (depth is not null)
+        {
+            AllocateMaps();
+        }
+    }
+
+    public Effect? Depth { get; }
+
+    public bool Available => Depth is not null && _mapsOk;
+
+    public RasterizerState DepthRaster => _depthRaster;
+
+    public RasterizerState MeshDepthRaster => _meshDepthRaster;
+
+    public int LightCount => _count;
+
+    public void Dispose()
+    {
+        DisposeMaps();
+        _white.Dispose();
+        _depthRaster.Dispose();
+        _meshDepthRaster.Dispose();
+    }
+
+    public int BuildCameras(
+        PackedLight[] lights,
+        WorldSpawn[] spawns,
+        IReadOnlyList<WorldObject> objects,
+        WorldAssets assets,
+        Vector3 cameraPosition)
+    {
+        Array.Clear(_valid);
+        _count = 0;
+        if (!TrySceneBounds(spawns, objects, assets, cameraPosition, out BoundingSphere scene))
+        {
+            return 0;
+        }
+
+        PackedLight[] slots = lights.Length == 0
+            ?
+            [
+                new PackedLight(
+                    WorldLightKind.Directional,
+                    Vector3.One,
+                    Vector3.Zero,
+                    WorldLighting.DefaultKeyDirection,
+                    0f,
+                    0f,
+                    0f)
+            ]
+            : lights;
+
+        int used = Math.Min(slots.Length, MaxLights);
+        for (int i = 0; i < used; i++)
+        {
+            if (TryFromPacked(slots[i], scene, out WorldShadowCamera camera))
+            {
+                _cameras[i] = camera;
+                _valid[i] = true;
+            }
+        }
+
+        _count = used;
+        return used;
+    }
+
+    public void BeginMap(int light)
+    {
+        _device.SetRenderTarget(_maps[light]);
+        _device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.White, 1f, 0);
+        _device.Viewport = new Viewport(0, 0, MapSize, MapSize);
+    }
+
+    public bool IsLit(int light) => light >= 0 && light < _count && _valid[light];
+
+    public Matrix LightViewProjection(int light) => _cameras[light].ViewProjection;
+
+    public void EndMaps(Viewport previous, RenderTargetBinding[] previousTargets)
+    {
+        if (previousTargets.Length == 0)
+        {
+            _device.SetRenderTarget(null);
+        }
+        else
+        {
+            _device.SetRenderTargets(previousTargets);
+        }
+
+        _device.Viewport = previous;
+    }
+
+    public void BindReceivers(Effect effect)
+    {
+        if (effect.Parameters["ShadowMap0"] is null && effect.Parameters["LightViewProjection0"] is null)
+        {
+            return;
+        }
+
+        bool live = Available && _count > 0;
+        effect.Parameters["ShadowBias"]?.SetValue(0.005f);
+        effect.Parameters["ShadowSlopeBias"]?.SetValue(0.035f);
+        effect.Parameters["ShadowNormalBias"]?.SetValue(0.02f);
+        effect.Parameters["ShadowTexelSize"]?.SetValue(1f / MapSize);
+        effect.Parameters["ShadowStrength"]?.SetValue(live ? 1f : 0f);
+        for (int i = 0; i < MaxLights; i++)
+        {
+            string n = i.ToString();
+            if (live && i < _count && _valid[i] && _maps[i] is RenderTarget2D map)
+            {
+                effect.Parameters["LightViewProjection" + n]?.SetValue(_cameras[i].ViewProjection);
+                effect.Parameters["ShadowMap" + n]?.SetValue(map);
+            }
+            else
+            {
+                effect.Parameters["LightViewProjection" + n]?.SetValue(Matrix.Identity);
+                effect.Parameters["ShadowMap" + n]?.SetValue(_white);
+            }
+        }
+    }
+
+    private static RasterizerState DepthState(CullMode cull) =>
+        new()
+        {
+            CullMode = cull,
+            DepthBias = 0,
+            SlopeScaleDepthBias = 0f
+        };
+
+    private void AllocateMaps()
+    {
+        DisposeMaps();
+        try
+        {
+            for (int i = 0; i < _maps.Length; i++)
+            {
+                _maps[i] = new RenderTarget2D(
+                    _device,
+                    MapSize,
+                    MapSize,
+                    false,
+                    SurfaceFormat.Single,
+                    DepthFormat.Depth24,
+                    0,
+                    RenderTargetUsage.PreserveContents);
+            }
+
+            _mapsOk = true;
+        }
+        catch (Exception)
+        {
+            DisposeMaps();
+            _mapsOk = false;
+        }
+    }
+
+    private void DisposeMaps()
+    {
+        for (int i = 0; i < _maps.Length; i++)
+        {
+            _maps[i]?.Dispose();
+            _maps[i] = null;
+        }
+    }
+
+    private static bool TrySceneBounds(
+        WorldSpawn[] spawns,
+        IReadOnlyList<WorldObject> objects,
+        WorldAssets assets,
+        Vector3 cameraPosition,
+        out BoundingSphere bounds)
+    {
+        Vector3 min = new(float.PositiveInfinity);
+        Vector3 max = new(float.NegativeInfinity);
+        bool any = false;
+        for (int i = 0; i < spawns.Length; i++)
+        {
+            WorldObject obj = spawns[i].Source;
+            if (!obj.Visible || obj.Kind is WorldObjectKind.Camera or WorldObjectKind.Light)
+            {
+                continue;
+            }
+
+            if (obj.Kind == WorldObjectKind.Sprite)
+            {
+                Texture2D? texture = string.IsNullOrWhiteSpace(obj.Asset) ? null : assets.Texture(obj.Asset);
+                Point? pixels = texture is null ? null : new Point(texture.Width, texture.Height);
+                Vector3 visual = WorldMath.SpriteVisualScale(obj, pixels);
+                Matrix world = WorldMath.SpriteWorld(obj, objects, visual, cameraPosition);
+                ExpandQuad(world, ref min, ref max);
+                any = true;
+                continue;
+            }
+
+            Model? model = string.IsNullOrWhiteSpace(obj.Asset) ? null : assets.Model(obj.Asset);
+            if (model is not null)
+            {
+                Matrix[] bones = new Matrix[model.Bones.Count];
+                model.CopyAbsoluteBoneTransformsTo(bones);
+                foreach (ModelMesh mesh in model.Meshes)
+                {
+                    BoundingSphere sphere = mesh.BoundingSphere.Transform(bones[mesh.ParentBone.Index] * spawns[i].World);
+                    ExpandSphere(sphere, ref min, ref max);
+                    any = true;
+                }
+
+                continue;
+            }
+
+            ExpandBox(spawns[i].World, ref min, ref max);
+            any = true;
+        }
+
+        if (!any)
+        {
+            bounds = default;
+            return false;
+        }
+
+        bounds = BoundingSphere.CreateFromBoundingBox(new BoundingBox(min, max));
+        bounds.Radius = MathF.Max(bounds.Radius, 1f);
+        return true;
+    }
+
+    private static void ExpandBox(Matrix world, ref Vector3 min, ref Vector3 max)
+    {
+        Expand(Vector3.Transform(new Vector3(-0.5f, 0f, -0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, 0f, -0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(-0.5f, 1f, -0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, 1f, -0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(-0.5f, 0f, 0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, 0f, 0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(-0.5f, 1f, 0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, 1f, 0.5f), world), ref min, ref max);
+    }
+
+    private static void ExpandQuad(Matrix world, ref Vector3 min, ref Vector3 max)
+    {
+        Expand(Vector3.Transform(new Vector3(-0.5f, 0f, 0f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, 0f, 0f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, 1f, 0f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(-0.5f, 1f, 0f), world), ref min, ref max);
+    }
+
+    private static void ExpandSphere(BoundingSphere sphere, ref Vector3 min, ref Vector3 max)
+    {
+        Vector3 extent = new(sphere.Radius);
+        Expand(sphere.Center - extent, ref min, ref max);
+        Expand(sphere.Center + extent, ref min, ref max);
+    }
+
+    private static void Expand(Vector3 point, ref Vector3 min, ref Vector3 max)
+    {
+        min = Vector3.Min(min, point);
+        max = Vector3.Max(max, point);
+    }
+
+    private static bool TryFromPacked(PackedLight light, BoundingSphere scene, out WorldShadowCamera camera)
+    {
+        camera = default;
+        Matrix view;
+        Matrix projection;
+        switch (light.Kind)
+        {
+            case WorldLightKind.Directional:
+                if (!TryDirectional(light.Direction, scene, out view, out projection))
+                {
+                    return false;
+                }
+
+                break;
+            case WorldLightKind.Point:
+                if (!float.IsFinite(light.Range) || light.Range <= 0f
+                    || !TryPoint(light.Position, light.Range, scene, out view, out projection))
+                {
+                    return false;
+                }
+
+                break;
+            case WorldLightKind.Spot:
+                if (!float.IsFinite(light.Range) || light.Range <= 0f
+                    || !TrySpot(light.Position, light.Direction, light.Range, light.OuterConeDegrees, out view, out projection))
+                {
+                    return false;
+                }
+
+                break;
+            default:
+                return false;
+        }
+
+        camera = new WorldShadowCamera(view, projection);
+        return true;
+    }
+
+    private static bool TryDirectional(Vector3 travel, BoundingSphere scene, out Matrix view, out Matrix projection)
+    {
+        view = Matrix.Identity;
+        projection = Matrix.Identity;
+        if (!IsFinite(travel) || travel.LengthSquared() < 1e-8f)
+        {
+            return false;
+        }
+
+        travel.Normalize();
+        Vector3 center = scene.Center;
+        float radius = MathF.Max(scene.Radius, 1f);
+        Vector3 eye = center - (travel * (radius + 2f));
+        Vector3 up = MathF.Abs(Vector3.Dot(travel, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
+        view = Matrix.CreateLookAt(eye, center, up);
+        float size = radius * 2.4f;
+        projection = Matrix.CreateOrthographic(size, size, 0.5f, (radius * 4f) + 4f);
+        return true;
+    }
+
+    private static bool TryPoint(Vector3 position, float range, BoundingSphere scene, out Matrix view, out Matrix projection)
+    {
+        view = Matrix.Identity;
+        projection = Matrix.Identity;
+        if (!IsFinite(position))
+        {
+            return false;
+        }
+
+        Vector3 look = scene.Center - position;
+        if (look.LengthSquared() < 1e-6f)
+        {
+            look = Vector3.Down;
+        }
+        else
+        {
+            look.Normalize();
+        }
+
+        Vector3 up = MathF.Abs(Vector3.Dot(look, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
+        view = Matrix.CreateLookAt(position, position + look, up);
+        float dist = Vector3.Distance(position, scene.Center);
+        float fov = 2f * MathF.Atan((scene.Radius + 0.5f) / MathF.Max(dist, 0.1f));
+        fov = Math.Clamp(fov, MathHelper.ToRadians(90f), MathHelper.ToRadians(170f));
+        float near = 0.2f;
+        float far = MathF.Max(range, near + 1f);
+        projection = Matrix.CreatePerspectiveFieldOfView(fov, 1f, near, far);
+        return true;
+    }
+
+    private static bool TrySpot(
+        Vector3 position,
+        Vector3 travel,
+        float range,
+        float outerConeDegrees,
+        out Matrix view,
+        out Matrix projection)
+    {
+        view = Matrix.Identity;
+        projection = Matrix.Identity;
+        if (!IsFinite(position) || !IsFinite(travel) || travel.LengthSquared() < 1e-8f)
+        {
+            return false;
+        }
+
+        travel.Normalize();
+        Vector3 up = MathF.Abs(Vector3.Dot(travel, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
+        view = Matrix.CreateLookAt(position, position + travel, up);
+        float fov = MathHelper.ToRadians(Math.Clamp(outerConeDegrees * 2f, 1f, 170f));
+        float near = 0.2f;
+        float far = MathF.Max(range, near + 1f);
+        projection = Matrix.CreatePerspectiveFieldOfView(fov, 1f, near, far);
+        return true;
+    }
+
+    private static bool IsFinite(Vector3 value) =>
+        float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
+}
+
+public readonly struct WorldShadowCamera
+{
+    public WorldShadowCamera(Matrix view, Matrix projection)
+    {
+        View = view;
+        Projection = projection;
+    }
+
+    public Matrix View { get; }
+
+    public Matrix Projection { get; }
+
+    public Matrix ViewProjection => View * Projection;
+}
+""";
+
     private static string WorldRendererFile() =>
         """
 using Microsoft.Xna.Framework;
@@ -1070,12 +1500,14 @@ public sealed class WorldRenderer : IDisposable
     private readonly PrimitiveMeshes _primitives;
     private readonly BasicEffect _lit;
     private readonly WorldAssets _assets;
+    private readonly WorldShadows _shadows;
 
     public WorldRenderer(GraphicsDevice device, WorldAssets assets)
     {
         _device = device;
         _assets = assets;
         _primitives = new PrimitiveMeshes(device);
+        _shadows = new WorldShadows(device, assets.Effect(WorldShadows.DepthEffectAsset));
         _lit = new BasicEffect(device)
         {
             LightingEnabled = true,
@@ -1093,14 +1525,23 @@ public sealed class WorldRenderer : IDisposable
         PackedLight[] lights,
         Matrix view,
         Matrix projection,
-        Vector3 cameraPosition)
+        Vector3 cameraPosition,
+        Color? clearColor = null)
     {
+        DrawShadowMaps(spawns, lights, world.Objects, cameraPosition);
+        // DesktopGL discards the backbuffer when the shadow RT is unbound.
+        _device.Clear(clearColor ?? Color.CornflowerBlue);
+
         _lit.View = view;
         _lit.Projection = projection;
 
         _device.DepthStencilState = DepthStencilState.Default;
         _device.BlendState = BlendState.Opaque;
         _device.RasterizerState = RasterizerState.CullClockwise;
+        _device.SamplerStates[0] = SamplerState.LinearClamp;
+        _device.SamplerStates[1] = SamplerState.PointClamp;
+        _device.SamplerStates[2] = SamplerState.PointClamp;
+        _device.SamplerStates[3] = SamplerState.PointClamp;
 
         for (int i = 0; i < spawns.Length; i++)
         {
@@ -1146,6 +1587,114 @@ public sealed class WorldRenderer : IDisposable
     {
         _primitives.Dispose();
         _lit.Dispose();
+        _shadows.Dispose();
+    }
+
+    private void DrawShadowMaps(
+        WorldSpawn[] spawns,
+        PackedLight[] lights,
+        IReadOnlyList<WorldObject> objects,
+        Vector3 cameraPosition)
+    {
+        if (!_shadows.Available || _shadows.Depth is null)
+        {
+            return;
+        }
+
+        int count = _shadows.BuildCameras(lights, spawns, objects, _assets, cameraPosition);
+        if (count == 0)
+        {
+            return;
+        }
+
+        Effect depth = _shadows.Depth;
+        EffectTechnique? technique = depth.Techniques["ShadowDepth"] ?? (depth.Techniques.Count > 0 ? depth.Techniques[0] : null);
+        if (technique is null)
+        {
+            return;
+        }
+
+        depth.CurrentTechnique = technique;
+        Viewport previous = _device.Viewport;
+        RenderTargetBinding[] previousTargets = _device.GetRenderTargets();
+        _device.DepthStencilState = DepthStencilState.Default;
+        _device.BlendState = BlendState.Opaque;
+        for (int light = 0; light < count; light++)
+        {
+            _shadows.BeginMap(light);
+            if (!_shadows.IsLit(light))
+            {
+                continue;
+            }
+
+            Matrix lightViewProjection = _shadows.LightViewProjection(light);
+            for (int i = 0; i < spawns.Length; i++)
+            {
+                DrawCaster(spawns[i], objects, cameraPosition, depth, lightViewProjection);
+            }
+        }
+
+        _shadows.EndMaps(previous, previousTargets);
+    }
+
+    private void DrawCaster(
+        WorldSpawn spawn,
+        IReadOnlyList<WorldObject> objects,
+        Vector3 cameraPosition,
+        Effect depth,
+        Matrix lightViewProjection)
+    {
+        WorldObject obj = spawn.Source;
+        if (!obj.Visible || obj.Kind is WorldObjectKind.Camera or WorldObjectKind.Light)
+        {
+            return;
+        }
+
+        _device.RasterizerState = obj.Kind == WorldObjectKind.Sprite
+            ? _shadows.DepthRaster
+            : _shadows.MeshDepthRaster;
+
+        if (obj.Kind == WorldObjectKind.Sprite)
+        {
+            Texture2D? texture = string.IsNullOrWhiteSpace(obj.Asset) ? null : _assets.Texture(obj.Asset);
+            Point? pixels = texture is null ? null : new Point(texture.Width, texture.Height);
+            Vector3 visual = WorldMath.SpriteVisualScale(obj, pixels);
+            Matrix world = WorldMath.SpriteWorld(obj, objects, visual, cameraPosition);
+            DrawDepth(depth, world * lightViewProjection, _primitives.QuadVertices, _primitives.QuadIndices, _primitives.QuadPrimitives);
+            return;
+        }
+
+        Model? model = string.IsNullOrWhiteSpace(obj.Asset) ? null : _assets.Model(obj.Asset);
+        if (model is not null)
+        {
+            Matrix[] bones = new Matrix[model.Bones.Count];
+            model.CopyAbsoluteBoneTransformsTo(bones);
+            foreach (ModelMesh mesh in model.Meshes)
+            {
+                Matrix meshWorld = bones[mesh.ParentBone.Index] * spawn.World;
+                foreach (ModelMeshPart part in mesh.MeshParts)
+                {
+                    _device.SetVertexBuffer(part.VertexBuffer);
+                    _device.Indices = part.IndexBuffer;
+                    depth.Parameters["LightWorldViewProjection"]?.SetValue(meshWorld * lightViewProjection);
+                    DrawPart(depth, part);
+                }
+            }
+
+            return;
+        }
+
+        bool sphere = obj.Shape == WorldMeshShape.Sphere;
+        VertexBuffer vertices = sphere ? _primitives.SphereVertices : _primitives.CubeVertices;
+        IndexBuffer indices = sphere ? _primitives.SphereIndices : _primitives.CubeIndices;
+        int primitives = sphere ? _primitives.SpherePrimitives : _primitives.CubePrimitives;
+        DrawDepth(depth, spawn.World * lightViewProjection, vertices, indices, primitives);
+    }
+
+    private void DrawDepth(Effect depth, Matrix lightWorldViewProjection, VertexBuffer vertices, IndexBuffer indices, int primitiveCount)
+    {
+        depth.Parameters["LightWorldViewProjection"]?.SetValue(lightWorldViewProjection);
+        DrawIndexedEffect(depth, vertices, indices, primitiveCount);
     }
 
     private void DrawMesh(WorldObject obj, WorldSpawn spawn, PackedLight[] lights, Matrix view, Matrix projection, Vector3 cameraPosition)
@@ -1301,6 +1850,7 @@ public sealed class WorldRenderer : IDisposable
         try
         {
             WorldLighting.ApplyCustom(effect, world, view, projection, diffuse, texture, obj.Maps, obj.Params, _assets, lights, cameraPosition);
+            _shadows.BindReceivers(effect);
             return effect.CurrentTechnique is not null;
         }
         catch (Exception exception)

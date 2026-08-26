@@ -21,6 +21,7 @@ float ShadowBias = 0.005;
 float ShadowSlopeBias = 0.035;
 float ShadowNormalBias = 0.02;
 float ShadowTexelSize = 0.00048828125;
+float ShadowStrength = 1;
 
 float3 LightColor0;
 float3 LightColor1;
@@ -65,7 +66,7 @@ struct DepthVSInput
 struct DepthVSOutput
 {
     float4 Position : SV_POSITION;
-    float Depth : TEXCOORD0;
+    float2 ClipZW : TEXCOORD0;
 };
 
 struct LitVSInput
@@ -86,14 +87,15 @@ struct LitVSOutput
 DepthVSOutput DepthVS(DepthVSInput input)
 {
     DepthVSOutput output;
-    output.Position = mul(input.Position, LightWorldViewProjection);
-    output.Depth = output.Position.z / output.Position.w;
+    float4 clip = mul(input.Position, LightWorldViewProjection);
+    output.Position = clip;
+    output.ClipZW = clip.zw;
     return output;
 }
 
 float4 DepthPS(DepthVSOutput input) : COLOR
 {
-    return float4(input.Depth, 0, 0, 1);
+    return float4(input.ClipZW.x / input.ClipZW.y, 0, 0, 1);
 }
 
 LitVSOutput LitVS(LitVSInput input)
@@ -143,7 +145,7 @@ float SampleShadow(
     lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(texel, 0), 0, 0)).r ? 0.0 : 1.0;
     lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(0, texel), 0, 0)).r ? 0.0 : 1.0;
     lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(texel, texel), 0, 0)).r ? 0.0 : 1.0;
-    return lit * 0.25;
+    return lerp(1.0, lit * 0.25, saturate(ShadowStrength));
 }
 
 float3 LightContribution(

@@ -276,7 +276,9 @@ public sealed class EditorGame : Game
             _effects.Lookup,
             _preview.PixelsPerUnit,
             _settings.RenderLights,
-            () => _grid.Draw(GraphicsDevice, view, projection, _scene.Settings.GroundY));
+            () => _grid.Draw(GraphicsDevice, view, projection, _scene.Settings.GroundY),
+            _settings.ShadowResolution,
+            _settings.ShadowStrength);
 
         if (_scene.TryGetSelectionCentroid(out Vector3Data centroid))
         {

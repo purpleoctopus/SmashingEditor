@@ -96,6 +96,8 @@ public static class AssetSelfTest
             "scaffold creates assets/");
         string diffuse = Path.Combine(projectDir, ProjectProfile.DefaultAssetRoot, "effects", "diffuse.fx");
         check(File.Exists(diffuse) && File.ReadAllText(diffuse).Contains("TintColor", StringComparison.Ordinal), "scaffold copies Library/effects/diffuse.fx");
+        string depth = Path.Combine(projectDir, ProjectProfile.DefaultAssetRoot, "effects", "shadow_depth.fx");
+        check(File.Exists(depth) && File.ReadAllText(depth).Contains("ShadowDepth", StringComparison.Ordinal), "scaffold copies Library/effects/shadow_depth.fx");
         string edited = File.ReadAllText(diffuse) + "// author note";
         File.WriteAllText(diffuse, edited);
         ProjectProfileStore.WriteScaffold(projectDir);
@@ -371,6 +373,7 @@ public static class AssetSelfTest
         check(read && EffectSourceReader.TryDescribe(stock, out diffuse), "Library/effects/diffuse.fx parses");
         check(diffuse.Exists(p => p.Name == "TintColor") && diffuse.Exists(p => p.Name == "EmissiveColor") && diffuse.Exists(p => p.Name == "SpecularPower"), "stock diffuse lists material params");
         check(!diffuse.Exists(p => p.Name.StartsWith("Light", StringComparison.Ordinal)), "stock diffuse hides light slots");
+        check(!diffuse.Exists(p => p.Name.StartsWith("Shadow", StringComparison.Ordinal)), "stock diffuse hides shadow maps");
     }
 
     private static void TestCompiledEffect(string tempDir, Action<bool, string> check)
@@ -390,6 +393,11 @@ public static class AssetSelfTest
             void main() { gl_FragColor = ps_c4; }
             """u8.ToArray();
         check(!CompiledEffectFile.HasDesktopGlPixelPackOverflow(tintPack), "small pack overrun stays loadable");
+        byte[] lightingPack = """
+            uniform vec4 ps_uniforms_vec4[41];
+            void main() { gl_FragColor = ps_c44; }
+            """u8.ToArray();
+        check(!CompiledEffectFile.HasDesktopGlPixelPackOverflow(lightingPack), "packs larger than 32 stay loadable");
 
         string fx = Path.Combine(tempDir, "effects", "tint.fx");
         string mgfxo = CompiledEffectFile.MgfxoPath(fx);

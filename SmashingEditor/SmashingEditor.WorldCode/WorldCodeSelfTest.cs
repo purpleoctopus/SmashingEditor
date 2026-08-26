@@ -287,6 +287,13 @@ public static class WorldCodeSelfTest
                 File.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldCamera.cs")),
                 "new project writes WorldCamera.cs");
             Check(
+                File.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs")),
+                "new project writes WorldShadows.cs");
+            Check(
+                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs"))
+                    .Contains("BindReceivers", StringComparison.Ordinal),
+                "runtime helpers include WorldShadows.BindReceivers");
+            Check(
                 File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldCamera.cs"))
                     .Contains("TrySwitch", StringComparison.Ordinal),
                 "runtime helpers include WorldCamera.TrySwitch");

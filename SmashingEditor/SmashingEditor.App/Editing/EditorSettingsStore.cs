@@ -76,6 +76,23 @@ internal static class EditorSettingsStore
             settings.CameraOrbitSpeed = EditorSettings.DefaultCameraOrbitSpeed;
             warning ??= "editor settings had an invalid camera speed; using default";
         }
+
+        int resolution = SceneShadows.ClampResolution(settings.ShadowResolution);
+        if (resolution != settings.ShadowResolution)
+        {
+            settings.ShadowResolution = resolution;
+            warning ??= "editor settings had an invalid shadow resolution; using default";
+        }
+
+        if (!float.IsFinite(settings.ShadowStrength))
+        {
+            settings.ShadowStrength = 1f;
+            warning ??= "editor settings had an invalid shadow strength; using 1";
+        }
+        else
+        {
+            settings.ShadowStrength = Math.Clamp(settings.ShadowStrength, 0f, 1f);
+        }
     }
 
     private static bool IsPositiveFinite(float value) =>

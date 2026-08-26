@@ -50,6 +50,11 @@ public static class EffectSourceReader
             return true;
         }
 
+        if (trimmed.StartsWith("Shadow", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         return trimmed.StartsWith("Light", StringComparison.OrdinalIgnoreCase)
                && trimmed.Length > 5
                && char.IsDigit(trimmed[^1]);

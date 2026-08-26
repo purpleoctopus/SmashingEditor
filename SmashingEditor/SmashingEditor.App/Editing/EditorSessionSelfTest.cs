@@ -616,7 +616,9 @@ internal static class EditorSessionSelfTest
             ShowAssets = true,
             ShowWorlds = false,
             ShowObjects = false,
-            RenderLights = false
+            RenderLights = false,
+            ShadowResolution = 1024,
+            ShadowStrength = 0.5f
         };
         EditorSettingsStore.Save(path, original);
         EditorSettings reloaded = EditorSettingsStore.Load(path, out string? warning);
@@ -629,12 +631,14 @@ internal static class EditorSessionSelfTest
             && reloaded.ShowAssets
             && !reloaded.ShowWorlds
             && !reloaded.ShowObjects
-            && !reloaded.RenderLights,
+            && !reloaded.RenderLights
+            && reloaded.ShadowResolution == 1024
+            && reloaded.ShadowStrength == 0.5f,
             "settings round-trip through source-generated JSON");
 
         File.WriteAllText(path, "{ \"gridCellSize\": 2 }");
         EditorSettings partial = EditorSettingsStore.Load(path, out string? partialWarning);
-        check(partialWarning is null && partial.RenderLights, "older settings files default renderLights on");
+        check(partialWarning is null && partial.RenderLights && partial.ShadowResolution == SceneShadows.DefaultMapSize && partial.ShadowStrength == 1f, "older settings files default renderLights on");
     }
 
     private static void TestAuthoringSpeed(EditorSceneState scene, string projectDir, Action<bool, string> check)

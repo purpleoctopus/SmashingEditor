@@ -24,6 +24,11 @@ float MaskEnabled = 0;
 float3 AmbientColor = float3(0.28, 0.28, 0.28);
 float3 EyePosition = float3(0, 0, 0);
 float LightCount = 0;
+float ShadowBias = 0.005;
+float ShadowSlopeBias = 0.035;
+float ShadowNormalBias = 0.02;
+float ShadowTexelSize = 0.00048828125;
+float ShadowStrength = 1;
 
 // Packed so DesktopGL/MojoShader keeps pixel constants inside ps_uniforms_vec4[32].
 // A = rgb + type (-1 unused, 0 directional, 1 point, 2 spot)
@@ -41,12 +46,22 @@ float4 LightA2;
 float4 LightB2;
 float4 LightC2;
 float LightOuter2;
+float4x4 LightViewProjection0;
+float4x4 LightViewProjection1;
+float4x4 LightViewProjection2;
 
 texture Texture;
 sampler TextureSampler = sampler_state { Texture = <Texture>; MinFilter = Linear; MagFilter = Linear; };
 
 texture MaskTexture;
 sampler MaskSampler = sampler_state { Texture = <MaskTexture>; MinFilter = Linear; MagFilter = Linear; };
+
+texture ShadowMap0;
+sampler ShadowMapSampler0 = sampler_state { Texture = <ShadowMap0>; MinFilter = Point; MagFilter = Point; AddressU = Clamp; AddressV = Clamp; };
+texture ShadowMap1;
+sampler ShadowMapSampler1 = sampler_state { Texture = <ShadowMap1>; MinFilter = Point; MagFilter = Point; AddressU = Clamp; AddressV = Clamp; };
+texture ShadowMap2;
+sampler ShadowMapSampler2 = sampler_state { Texture = <ShadowMap2>; MinFilter = Point; MagFilter = Point; AddressU = Clamp; AddressV = Clamp; };
 
 struct VSInput
 {
@@ -74,6 +89,46 @@ VSOutput MainVS(VSInput input)
     return output;
 }
 
+// Same compare as Lighting.fx — do not add interpolators, ddx, or extra depth math.
+float SampleShadow(
+    sampler2D shadowSampler,
+    float4x4 lightViewProjection,
+    float3 worldPos,
+    float3 normal,
+    float ndotl,
+    float type)
+{
+    float3 samplePos = worldPos + normal * (ShadowNormalBias * (1.0 - ndotl));
+    float4 clip = mul(float4(samplePos, 1), lightViewProjection);
+    if (clip.w <= 0)
+    {
+        return 1;
+    }
+
+    float3 proj = clip.xyz / clip.w;
+    float2 uv = proj.xy * 0.5 + 0.5;
+    uv.y = 1.0 - uv.y;
+    float current = proj.z;
+    if (uv.x < 0 || uv.x > 1 || uv.y < 0 || uv.y > 1 || current > 1)
+    {
+        return 1;
+    }
+
+    float bias = max(ShadowSlopeBias * (1.0 - ndotl), ShadowBias);
+    if (type >= 0.5)
+    {
+        bias = max(bias, ShadowBias * 2);
+    }
+
+    float texel = ShadowTexelSize;
+    float lit = 0;
+    lit += current - bias > tex2Dlod(shadowSampler, float4(uv, 0, 0)).r ? 0.0 : 1.0;
+    lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(texel, 0), 0, 0)).r ? 0.0 : 1.0;
+    lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(0, texel), 0, 0)).r ? 0.0 : 1.0;
+    lit += current - bias > tex2Dlod(shadowSampler, float4(uv + float2(texel, texel), 0, 0)).r ? 0.0 : 1.0;
+    return lerp(1.0, lit * 0.25, saturate(ShadowStrength));
+}
+
 float3 LightContribution(
     float3 worldPos,
     float3 normal,
@@ -81,7 +136,9 @@ float3 LightContribution(
     float4 packA,
     float4 packB,
     float4 packC,
-    float outer)
+    float outer,
+    sampler2D shadowSampler,
+    float4x4 lightViewProjection)
 {
     if (packA.w < 0)
     {
@@ -116,7 +173,8 @@ float3 LightContribution(
     float ndotl = saturate(dot(normal, toLight));
     float spec = saturate(dot(normal, toLight + viewDir));
     spec *= spec * saturate(SpecularPower);
-    return packA.xyz * atten * (ndotl + SpecularColor * spec);
+    float shadow = SampleShadow(shadowSampler, lightViewProjection, worldPos, normal, ndotl, packA.w);
+    return packA.xyz * atten * (ndotl + SpecularColor * spec) * shadow;
 }
 
 float4 MainPS(VSOutput input) : COLOR
@@ -137,17 +195,23 @@ float4 MainPS(VSOutput input) : COLOR
     float3 lighting = AmbientColor;
     if (LightCount > 0)
     {
-        lighting += LightContribution(input.WorldPos, n, viewDir, LightA0, LightB0, LightC0, LightOuter0);
+        lighting += LightContribution(
+            input.WorldPos, n, viewDir, LightA0, LightB0, LightC0, LightOuter0,
+            ShadowMapSampler0, LightViewProjection0);
     }
 
     if (LightCount > 1)
     {
-        lighting += LightContribution(input.WorldPos, n, viewDir, LightA1, LightB1, LightC1, LightOuter1);
+        lighting += LightContribution(
+            input.WorldPos, n, viewDir, LightA1, LightB1, LightC1, LightOuter1,
+            ShadowMapSampler1, LightViewProjection1);
     }
 
     if (LightCount > 2)
     {
-        lighting += LightContribution(input.WorldPos, n, viewDir, LightA2, LightB2, LightC2, LightOuter2);
+        lighting += LightContribution(
+            input.WorldPos, n, viewDir, LightA2, LightB2, LightC2, LightOuter2,
+            ShadowMapSampler2, LightViewProjection2);
     }
 
     return float4(albedo.rgb * lighting + EmissiveColor, albedo.a);

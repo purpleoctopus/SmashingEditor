@@ -46,15 +46,16 @@ public static class CompiledEffectFile
     }
 
     /// <summary>
-    /// DesktopGL/MojoShader GLSL that fills all 32 pixel constant slots and then
-    /// indexes past the array can hang <c>new Effect</c>. Smaller packs (tint) are kept.
+    /// DesktopGL/MojoShader GLSL that fills <b>exactly</b> 32 pixel constant slots and then
+    /// indexes past that array can hang <c>new Effect</c>. Larger packs (Lighting.fx) and
+    /// smaller ones (tint) stay loadable.
     /// </summary>
     public static bool HasDesktopGlPixelPackOverflow(ReadOnlySpan<byte> blob)
     {
         string text = AsciiView(blob);
         foreach (Match declaration in PixelPack.Matches(text))
         {
-            if (!int.TryParse(declaration.Groups[1].Value, out int pack) || pack < 32)
+            if (!int.TryParse(declaration.Groups[1].Value, out int pack) || pack != 32)
             {
                 continue;
             }

@@ -39,6 +39,8 @@ internal sealed class PlaceholderRenderer : IDisposable
     private readonly SceneObject[] _previewLights = new SceneObject[SceneLighting.MaxSlots];
     private readonly ShadowCamera[] _shadowCameras = new ShadowCamera[SceneLighting.MaxSlots];
     private IReadOnlyList<SceneObject> _drawObjects = [];
+    private int _shadowLightCount;
+    private float _shadowStrength = 1f;
 
     public PlaceholderRenderer(GraphicsDevice graphicsDevice, Effect? lighting = null)
     {
@@ -88,7 +90,9 @@ internal sealed class PlaceholderRenderer : IDisposable
         Func<SceneObject, CustomPreview>? customPreview = null,
         float pixelsPerUnit = 100f,
         bool renderLights = true,
-        Action? afterShadowMaps = null)
+        Action? afterShadowMaps = null,
+        int shadowResolution = SceneShadows.DefaultMapSize,
+        float shadowStrength = 1f)
     {
         graphicsDevice.DepthStencilState = DepthStencilState.Default;
         graphicsDevice.BlendState = BlendState.Opaque;
@@ -100,16 +104,24 @@ internal sealed class PlaceholderRenderer : IDisposable
         _lineEffect.Projection = projection;
         _lineEffect.World = Matrix.Identity;
         _drawObjects = objects;
+        _shadowLightCount = 0;
+        _shadowStrength = shadowStrength;
+
+        if (renderLights && _shadows.Effect is not null)
+        {
+            _shadows.EnsureSize(shadowResolution);
+        }
 
         if (renderLights && _shadows.Available)
         {
             int shadowLights = BuildShadowCameras(objects, cameraPosition, preview, pixelsPerUnit);
+            _shadowLightCount = shadowLights;
             if (shadowLights > 0)
             {
                 DrawShadowMaps(graphicsDevice, objects, cameraPosition, preview, pixelsPerUnit, shadowLights);
             }
 
-            _shadows.BindLights(_shadows.Effect!, _shadowCameras, shadowLights);
+            _shadows.BindLights(_shadows.Effect!, _shadowCameras, shadowLights, shadowStrength);
             graphicsDevice.SamplerStates[0] = SamplerState.LinearClamp;
             graphicsDevice.BlendState = BlendState.Opaque;
             graphicsDevice.DepthStencilState = DepthStencilState.Default;
@@ -255,13 +267,12 @@ internal sealed class PlaceholderRenderer : IDisposable
 
         graphicsDevice.DepthStencilState = DepthStencilState.Default;
         graphicsDevice.BlendState = BlendState.Opaque;
-        graphicsDevice.RasterizerState = _shadows.DepthRaster;
 
         for (int light = 0; light < lightCount; light++)
         {
             graphicsDevice.SetRenderTarget(_shadows.Map(light));
             graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.White, 1f, 0);
-            graphicsDevice.Viewport = new Viewport(0, 0, SceneShadows.MapSize, SceneShadows.MapSize);
+            graphicsDevice.Viewport = new Viewport(0, 0, _shadows.MapSize, _shadows.MapSize);
 
             for (int i = 0; i < objects.Count; i++)
             {
@@ -270,6 +281,12 @@ internal sealed class PlaceholderRenderer : IDisposable
                 {
                     continue;
                 }
+
+                // Closed meshes: write back faces so a receiver does not compare against itself.
+                // Sprites are thin; front-cull would empty their contribution.
+                graphicsDevice.RasterizerState = obj.Kind == SceneObjectKind.Sprite
+                    ? _shadows.DepthRaster
+                    : _shadows.MeshDepthRaster;
 
                 PreviewSlot slot = preview?.Invoke(obj) ?? PreviewSlot.Unassigned;
                 ResolveCaster(
@@ -627,7 +644,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         indices = [0, 1, 2, 0, 2, 3];
     }
 
-    private static bool TryDrawCustom(
+    private bool TryDrawCustom(
         GraphicsDevice graphicsDevice,
         CustomPreview custom,
         Matrix world,
@@ -661,6 +678,15 @@ internal sealed class PlaceholderRenderer : IDisposable
                 objects,
                 eyePosition,
                 lightingEnabled);
+            if (lightingEnabled)
+            {
+                _shadows.BindReceivers(custom.Effect, _shadowCameras, _shadowLightCount, _shadowStrength);
+            }
+            else
+            {
+                _shadows.BindReceivers(custom.Effect, _shadowCameras, 0, 0f);
+            }
+
             DrawIndexed(graphicsDevice, custom.Effect, vertices, indices, primitiveCount);
             return true;
         }

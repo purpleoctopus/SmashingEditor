@@ -28,4 +28,15 @@ public sealed class EditorSettings
     /// Light gizmos still draw so lights can be placed.
     /// </summary>
     public bool RenderLights { get; set; } = true;
+
+    /// <summary>
+    /// Edge length of each preview shadow map. Matches Unity Quality shadow resolution
+    /// steps (Low 512, Medium 1024, High 2048, Very High 4096).
+    /// </summary>
+    public int ShadowResolution { get; set; } = SceneShadows.DefaultMapSize;
+
+    /// <summary>
+    /// How dark shadowed regions are (0 = no shadows, 1 = full). Unity Light shadow strength.
+    /// </summary>
+    public float ShadowStrength { get; set; } = 1f;
 }

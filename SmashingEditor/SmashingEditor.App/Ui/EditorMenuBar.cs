@@ -540,6 +540,29 @@ internal sealed class EditorMenuBar
             Status.Message = renderLights ? "render lights on" : "render lights off";
         }
 
+        int resolutionIndex = 2;
+        for (int i = 0; i < SceneShadows.Resolutions.Length; i++)
+        {
+            if (SceneShadows.Resolutions[i] == Settings.ShadowResolution)
+            {
+                resolutionIndex = i;
+                break;
+            }
+        }
+
+        string[] resolutionLabels = ["512 (Low)", "1024 (Medium)", "2048 (High)", "4096 (Very High)"];
+        if (ImGui.Combo("Shadow resolution", ref resolutionIndex, resolutionLabels, resolutionLabels.Length))
+        {
+            Settings.ShadowResolution = SceneShadows.Resolutions[resolutionIndex];
+            Status.Message = $"shadow resolution {Settings.ShadowResolution}";
+        }
+
+        float strength = Settings.ShadowStrength;
+        if (ImGui.SliderFloat("Shadow strength", ref strength, 0f, 1f))
+        {
+            Settings.ShadowStrength = Math.Clamp(strength, 0f, 1f);
+        }
+
         ImGui.Separator();
 
         if (ImGui.MenuItem("Load Manifest..."))
