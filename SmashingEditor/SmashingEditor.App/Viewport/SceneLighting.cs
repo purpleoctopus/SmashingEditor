@@ -5,13 +5,29 @@ using SmashingEditor.Core.Scenes;
 namespace SmashingEditor.App;
 
 /// <summary>
-/// Packs authored light objects into <see cref="BasicEffect"/>'s three directional slots (fallback
-/// when <c>Lighting.xnb</c> is missing). Point and spot are approximated from the shaded object's
-/// origin. Invalid lights are skipped.
+/// Packs authored light objects into preview slots. Lighting follows URP Forward: up to
+/// <see cref="MaxVisibleLights"/> in the scene, <see cref="MaxPerObjectLights"/> per mesh.
+/// Depth textures are created per shadow caster up to <see cref="MaxShadowMaps"/> (not
+/// reserved ahead). Extra lights illuminate without a depth map. <see cref="BasicEffect"/>
+/// fallback is still three directional slots.
 /// </summary>
 internal static class SceneLighting
 {
-    public const int MaxSlots = 3;
+    public const int MaxShadowMaps = 3;
+
+    public const int MaxSlots = MaxShadowMaps;
+
+    /// <summary>URP desktop per-camera visible light limit.</summary>
+    public const int MaxVisibleLights = 256;
+
+    /// <summary>URP Forward: 1 main + 8 additional per object.</summary>
+    public const int MaxPerObjectLights = 9;
+
+    public const int MaxAdditionalLights = 8;
+
+    public const int AdditionalTexelsPerLight = 4;
+
+    public const int AdditionalTextureWidth = MaxAdditionalLights * AdditionalTexelsPerLight;
 
     /// <summary>
     /// <see cref="BasicEffect.EnableDefaultLighting"/> key light (light 0). Used for lighting and
@@ -34,10 +50,10 @@ internal static class SceneLighting
         return false;
     }
 
-    public static int CollectPreviewLights(IReadOnlyList<SceneObject> objects, Span<SceneObject> dest)
+    public static int CollectVisibleLights(IReadOnlyList<SceneObject> objects, Span<SceneObject> dest)
     {
         int used = 0;
-        int limit = Math.Min(dest.Length, MaxSlots);
+        int limit = Math.Min(dest.Length, MaxVisibleLights);
         for (int i = 0; i < objects.Count && used < limit; i++)
         {
             SceneObject obj = objects[i];
@@ -51,6 +67,157 @@ internal static class SceneLighting
         }
 
         return used;
+    }
+
+    /// <summary>
+    /// Shadow maps: directionals first (main light), then remaining lights in scene order.
+    /// </summary>
+    public static int SelectShadowCasters(ReadOnlySpan<SceneObject> visible, Span<SceneObject> dest)
+    {
+        int n = 0;
+        int limit = Math.Min(dest.Length, MaxShadowMaps);
+        for (int i = 0; i < visible.Length && n < limit; i++)
+        {
+            if (visible[i].Light?.Kind == SceneLightKind.Directional)
+            {
+                dest[n++] = visible[i];
+            }
+        }
+
+        for (int i = 0; i < visible.Length && n < limit; i++)
+        {
+            if (!Contains(dest, n, visible[i]))
+            {
+                dest[n++] = visible[i];
+            }
+        }
+
+        return n;
+    }
+
+    public static int CollectPreviewLights(IReadOnlyList<SceneObject> objects, Span<SceneObject> dest)
+    {
+        SceneObject[] visible = new SceneObject[MaxVisibleLights];
+        int count = CollectVisibleLights(objects, visible);
+        return SelectShadowCasters(visible.AsSpan(0, count), dest);
+    }
+
+    public static int FillAdditionalLights(
+        ReadOnlySpan<SceneObject> visible,
+        ReadOnlySpan<SceneObject> shadowCasters,
+        IReadOnlyList<SceneObject> objects,
+        Vector3 objectPosition,
+        Span<SceneObject> dest,
+        float objectRadius = 0f)
+    {
+        int max = Math.Min(dest.Length, Math.Max(0, MaxPerObjectLights - shadowCasters.Length));
+        if (max <= 0)
+        {
+            return 0;
+        }
+
+        int n = 0;
+        float[] scores = new float[visible.Length];
+        int[] order = new int[visible.Length];
+        int candidates = 0;
+        for (int i = 0; i < visible.Length; i++)
+        {
+            if (Contains(shadowCasters, shadowCasters.Length, visible[i]))
+            {
+                continue;
+            }
+
+            float score = AdditionalScore(visible[i], objects, objectPosition, objectRadius);
+            if (score < 0f)
+            {
+                continue;
+            }
+
+            scores[candidates] = score;
+            order[candidates] = i;
+            candidates++;
+        }
+
+        for (int a = 0; a < candidates; a++)
+        {
+            int best = a;
+            for (int b = a + 1; b < candidates; b++)
+            {
+                if (scores[b] > scores[best])
+                {
+                    best = b;
+                }
+            }
+
+            (scores[a], scores[best]) = (scores[best], scores[a]);
+            (order[a], order[best]) = (order[best], order[a]);
+        }
+
+        for (int i = 0; i < candidates && n < max; i++)
+        {
+            dest[n++] = visible[order[i]];
+        }
+
+        return n;
+    }
+
+    public static Texture2D CreateAdditionalBuffer(GraphicsDevice device) =>
+        new(device, AdditionalTextureWidth, 1, false, SurfaceFormat.Vector4);
+
+    public static void BindAdditionalLights(
+        Effect effect,
+        Texture2D buffer,
+        Vector4[] scratch,
+        ReadOnlySpan<SceneObject> additional,
+        IReadOnlyList<SceneObject> objects)
+    {
+        if (effect.Parameters["AdditionalLights"] is null && effect.Parameters["AdditionalLightCount"] is null)
+        {
+            return;
+        }
+
+        Array.Clear(scratch);
+        int count = Math.Min(additional.Length, MaxAdditionalLights);
+        for (int i = 0; i < count; i++)
+        {
+            if (!TryPackLight(additional[i], objects, out float type, out Vector3 color, out Vector3 position, out Vector3 direction, out float range, out float inner, out float outer))
+            {
+                continue;
+            }
+
+            int o = i * AdditionalTexelsPerLight;
+            scratch[o] = new Vector4(color, type);
+            scratch[o + 1] = new Vector4(position, range);
+            scratch[o + 2] = new Vector4(direction, inner);
+            scratch[o + 3] = new Vector4(outer, 0f, 0f, 0f);
+        }
+
+        for (int i = count; i < MaxAdditionalLights; i++)
+        {
+            scratch[i * AdditionalTexelsPerLight] = new Vector4(0f, 0f, 0f, -1f);
+        }
+
+        buffer.SetData(scratch);
+        effect.Parameters["AdditionalLights"]?.SetValue(buffer);
+        effect.Parameters["AdditionalLightCount"]?.SetValue((float)count);
+    }
+
+    public static void ClearAdditionalLights(Effect effect, Texture2D buffer, Vector4[] scratch)
+    {
+        if (effect.Parameters["AdditionalLights"] is null && effect.Parameters["AdditionalLightCount"] is null)
+        {
+            return;
+        }
+
+        Array.Clear(scratch);
+        for (int i = 0; i < MaxAdditionalLights; i++)
+        {
+            scratch[i * AdditionalTexelsPerLight] = new Vector4(0f, 0f, 0f, -1f);
+        }
+
+        buffer.SetData(scratch);
+        effect.Parameters["AdditionalLights"]?.SetValue(buffer);
+        effect.Parameters["AdditionalLightCount"]?.SetValue(0f);
     }
 
     public static void Apply(
@@ -103,7 +270,7 @@ internal static class SceneLighting
 
         if (ignored > 0)
         {
-            skipped = $"{ignored} light(s) skipped (hidden, invalid, or over the {MaxSlots}-slot preview cap)";
+            skipped = $"{ignored} light(s) skipped (hidden, invalid, BasicEffect 3-slot fallback, or over the {MaxVisibleLights} visible cap)";
         }
     }
 
@@ -118,7 +285,8 @@ internal static class SceneLighting
         IReadOnlyList<EffectParamBinding>? parameters,
         IReadOnlyList<SceneObject> objects,
         Vector3 eyePosition,
-        bool lightingEnabled)
+        bool lightingEnabled,
+        ReadOnlySpan<SceneObject> shadowCasters = default)
     {
         effect.Parameters["World"]?.SetValue(world);
         effect.Parameters["View"]?.SetValue(view);
@@ -156,7 +324,7 @@ internal static class SceneLighting
         }
 
         SetFloatOrBool(effect, "MaskEnabled", mask);
-        BindLights(effect, objects, eyePosition, lightingEnabled);
+        BindLights(effect, objects, eyePosition, lightingEnabled, shadowCasters);
         effect.Parameters["Alpha"]?.SetValue(1f);
         ApplyParams(effect, parameters);
     }
@@ -165,7 +333,8 @@ internal static class SceneLighting
         Effect effect,
         IReadOnlyList<SceneObject> objects,
         Vector3 eyePosition,
-        bool lightingEnabled)
+        bool lightingEnabled,
+        ReadOnlySpan<SceneObject> shadowCasters = default)
     {
         if (effect.Parameters["LightCount"] is null && effect.Parameters["AmbientColor"] is null)
         {
@@ -193,16 +362,33 @@ internal static class SceneLighting
 
         effect.Parameters["AmbientColor"]?.SetValue(new Vector3(0.22f, 0.22f, 0.24f));
         int used = 0;
-        for (int i = 0; i < objects.Count && used < MaxSlots; i++)
+        if (!shadowCasters.IsEmpty)
         {
-            SceneObject obj = objects[i];
-            if (!IsPreviewCandidate(obj, objects) || !TryPackLight(obj, objects, out float type, out Vector3 color, out Vector3 position, out Vector3 direction, out float range, out float inner, out float outer))
+            for (int i = 0; i < shadowCasters.Length && used < MaxSlots; i++)
             {
-                continue;
-            }
+                SceneObject obj = shadowCasters[i];
+                if (!TryPackLight(obj, objects, out float type, out Vector3 color, out Vector3 position, out Vector3 direction, out float range, out float inner, out float outer))
+                {
+                    continue;
+                }
 
-            BindLightSlot(effect, used, type, color, position, direction, range, inner, outer);
-            used++;
+                BindLightSlot(effect, used, type, color, position, direction, range, inner, outer);
+                used++;
+            }
+        }
+        else
+        {
+            for (int i = 0; i < objects.Count && used < MaxSlots; i++)
+            {
+                SceneObject obj = objects[i];
+                if (!IsPreviewCandidate(obj, objects) || !TryPackLight(obj, objects, out float type, out Vector3 color, out Vector3 position, out Vector3 direction, out float range, out float inner, out float outer))
+                {
+                    continue;
+                }
+
+                BindLightSlot(effect, used, type, color, position, direction, range, inner, outer);
+                used++;
+            }
         }
 
         effect.Parameters["LightCount"]?.SetValue((float)used);
@@ -462,6 +648,59 @@ internal static class SceneLighting
             default:
                 return false;
         }
+    }
+
+    private static bool Contains(ReadOnlySpan<SceneObject> list, int count, SceneObject obj)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (ReferenceEquals(list[i], obj))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static float ObjectRadius(Matrix world)
+    {
+        float x = world.Right.Length();
+        float y = world.Up.Length();
+        float z = world.Backward.Length();
+        if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z))
+        {
+            return 0f;
+        }
+
+        return 0.5f * MathF.Sqrt((x * x) + (y * y) + (z * z));
+    }
+
+    private static float AdditionalScore(
+        SceneObject obj,
+        IReadOnlyList<SceneObject> objects,
+        Vector3 objectPosition,
+        float objectRadius)
+    {
+        if (!TryPackLight(obj, objects, out float type, out Vector3 color, out Vector3 position, out _, out float range, out _, out _))
+        {
+            return -1f;
+        }
+
+        float intensity = color.Length();
+        if (type < 0.5f)
+        {
+            return intensity * 8f;
+        }
+
+        float dist = Vector3.Distance(position, objectPosition);
+        float reach = range + MathF.Max(objectRadius, 0f);
+        if (dist > reach || range <= 0f)
+        {
+            return -1f;
+        }
+
+        return intensity * (1f - dist / reach);
     }
 
     private static void SetFloatOrBool(Effect effect, string name, bool value)

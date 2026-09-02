@@ -34,7 +34,13 @@ DepthVSOutput DepthVS(DepthVSInput input)
 {
     DepthVSOutput output;
     float4 pos = input.Position;
-    pos.xyz -= input.Normal * CasterInset;
+    // Spot/directional keep the inset. Point cubemap faces skip it: each face
+    // translating along its own normal makes the −Y square larger than the
+    // side trapezoid. CasterInset still flags closed meshes for the facing clip.
+    if (LightType < 0.5 || LightType > 1.5)
+    {
+        pos.xyz -= input.Normal * CasterInset;
+    }
     float4 clip = mul(pos, LightWorldViewProjection);
     output.Position = clip;
     output.ClipZW = clip.zw;

@@ -57,7 +57,8 @@ public static class EffectSourceReader
 
         return trimmed.StartsWith("Light", StringComparison.OrdinalIgnoreCase)
                && trimmed.Length > 5
-               && char.IsDigit(trimmed[^1]);
+               && char.IsDigit(trimmed[^1])
+               || trimmed.StartsWith("AdditionalLight", StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool TryDescribeFile(string path, out List<EffectParamInfo> parameters)

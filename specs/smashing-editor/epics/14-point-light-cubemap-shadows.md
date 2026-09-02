@@ -68,7 +68,7 @@ Design and DesktopGL constraints: [../point-light-cubemap-shadows.md](../point-l
 ## Out of scope
 
 - Cascaded directional maps, hardware comparison samplers, SM4+ (still [backlog](../backlog.md)).
-- Raising the three-light cap. Area lights, lightmaps, IBL.
+- Raising the three **shadow-map** cap. Lighting may collect more visible lights than maps (URP-style additional lights without a depth texture). Area lights, lightmaps, IBL.
 - Pixel match with Unity / Cycles. Face-edge seams and remaining grazing acne stay preview-quality (ISS-E11-01) unless a cheap fix is already in-profile.
 - Changing the world-file light schema (no new authored cubemap flag).
 

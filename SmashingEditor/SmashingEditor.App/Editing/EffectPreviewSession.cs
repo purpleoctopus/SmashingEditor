@@ -8,8 +8,10 @@ namespace SmashingEditor.App;
 /// <summary>
 /// Loads compiled effects (<c>.mgfxo</c>) from the asset root. A raw <c>.fx</c> is compiled
 /// to a sibling <c>.mgfxo</c> on a background thread (Wine on Linux). Draw never waits on MGCB.
-/// Failures stay on <c>BasicEffect</c> and report one status line. While MGCB runs,
-/// the editor shows a full-screen <c>Compiling shaders...</c> blocker.
+/// Resolve prefers <c>.mgfxo</c> when both files exist; a newer sibling <c>.fx</c> still
+/// queues compile and refuses the stale blob. Failures stay on <c>BasicEffect</c> and report
+/// one status line. While MGCB runs, the editor shows a full-screen <c>Compiling shaders...</c>
+/// blocker.
 /// </summary>
 internal sealed class EffectPreviewSession : IDisposable
 {
@@ -132,7 +134,7 @@ internal sealed class EffectPreviewSession : IDisposable
 
         string path = resolved.Path!;
         RequestCompile(path);
-        if (IsFailed(path) || !TryLoadReady(path))
+        if (IsFailedSource(path) || !TryLoadReady(path))
         {
             return CustomPreview.None;
         }
@@ -209,14 +211,14 @@ internal sealed class EffectPreviewSession : IDisposable
 
     private void RequestCompile(string path)
     {
-        if (!path.EndsWith(".fx", StringComparison.OrdinalIgnoreCase)
-            || IsFailed(path)
-            || CompiledEffectFile.IsCurrent(path, CompiledEffectFile.MgfxoPath(path)))
+        if (!CompiledEffectFile.TryGetFxSource(path, out string fx)
+            || IsFailed(fx)
+            || !CompiledEffectFile.NeedsCompile(fx))
         {
             return;
         }
 
-        if (!_compiling.TryAdd(path, 0))
+        if (!_compiling.TryAdd(fx, 0))
         {
             return;
         }
@@ -227,16 +229,16 @@ internal sealed class EffectPreviewSession : IDisposable
         {
             try
             {
-                bool ok = EffectCompiler.TryEnsureCompiled(path, profile, out string mgfxo, out string message);
-                _compiled.Enqueue(new CompileResult(generation, path, ok, mgfxo, message));
+                bool ok = EffectCompiler.TryEnsureCompiled(fx, profile, out string mgfxo, out string message);
+                _compiled.Enqueue(new CompileResult(generation, fx, ok, mgfxo, message));
             }
             catch (Exception exception)
             {
                 _compiled.Enqueue(new CompileResult(
                     generation,
-                    path,
+                    fx,
                     false,
-                    path,
+                    fx,
                     "effect: " + exception.Message));
             }
         });
@@ -261,15 +263,33 @@ internal sealed class EffectPreviewSession : IDisposable
                 continue;
             }
 
+            EvictEffect(result.FxPath);
+            EvictEffect(result.MgfxoPath);
             _resolver.Clear();
         }
     }
 
     private bool TryLoadReady(string path)
     {
-        if (_effects.ContainsKey(path) || _device is null || IsFailed(path))
+        if (_device is null)
         {
-            return _effects.ContainsKey(path);
+            return false;
+        }
+
+        if (CompiledEffectFile.NeedsCompile(path))
+        {
+            EvictEffect(path);
+            return false;
+        }
+
+        if (_effects.ContainsKey(path))
+        {
+            return true;
+        }
+
+        if (IsFailedSource(path))
+        {
+            return false;
         }
 
         if (!TryLoad(path, out Effect effect, out string loadPath, out string? error, out bool pending))
@@ -300,39 +320,36 @@ internal sealed class EffectPreviewSession : IDisposable
         loadPath = path;
         error = null;
         pending = false;
-        string ext = Path.GetExtension(path);
         try
         {
-            if (ext.Equals(".fx", StringComparison.OrdinalIgnoreCase))
+            if (CompiledEffectFile.TryGetFxSource(path, out string fx))
             {
-                string mgfxo = CompiledEffectFile.MgfxoPath(path);
-                if (!CompiledEffectFile.IsCurrent(path, mgfxo))
+                string mgfxo = CompiledEffectFile.MgfxoPath(fx);
+                if (!CompiledEffectFile.IsCurrent(fx, mgfxo))
                 {
-                    pending = _compiling.ContainsKey(path);
+                    pending = _compiling.ContainsKey(fx);
                     error = pending ? null : "effect: compile did not run";
                     return false;
                 }
 
                 loadPath = mgfxo;
-                ext = ".mgfxo";
                 path = mgfxo;
             }
-
-            if (ext.Equals(".mgfxo", StringComparison.OrdinalIgnoreCase))
+            else if (!path.EndsWith(".mgfxo", StringComparison.OrdinalIgnoreCase))
             {
-                byte[] bytes = File.ReadAllBytes(path);
-                if (CompiledEffectFile.HasDesktopGlPixelPackOverflow(bytes))
-                {
-                    error = "effect: DesktopGL pixel constants overflow the compiled pack; keeping BasicEffect";
-                    return false;
-                }
-
-                effect = new Effect(_device!, bytes);
-                return true;
+                error = $"effect: unsupported extension '{Path.GetExtension(path)}'";
+                return false;
             }
 
-            error = $"effect: unsupported extension '{ext}'";
-            return false;
+            byte[] bytes = File.ReadAllBytes(path);
+            if (CompiledEffectFile.HasDesktopGlPixelPackOverflow(bytes))
+            {
+                error = "effect: DesktopGL pixel constants overflow the compiled pack; keeping BasicEffect";
+                return false;
+            }
+
+            effect = new Effect(_device!, bytes);
+            return true;
         }
         catch (Exception exception)
         {
@@ -340,6 +357,64 @@ internal sealed class EffectPreviewSession : IDisposable
             return false;
         }
     }
+
+    private void EvictEffect(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        Effect? found = null;
+        if (_effects.TryGetValue(path, out Effect? direct))
+        {
+            found = direct;
+        }
+
+        if (CompiledEffectFile.TryGetFxSource(path, out string fx))
+        {
+            if (found is null)
+            {
+                _effects.TryGetValue(fx, out found);
+            }
+
+            if (found is null)
+            {
+                _effects.TryGetValue(CompiledEffectFile.MgfxoPath(fx), out found);
+            }
+        }
+
+        if (found is null)
+        {
+            return;
+        }
+
+        List<string> keys = [];
+        foreach (KeyValuePair<string, Effect> pair in _effects)
+        {
+            if (ReferenceEquals(pair.Value, found))
+            {
+                keys.Add(pair.Key);
+            }
+        }
+
+        for (int i = 0; i < keys.Count; i++)
+        {
+            _effects.Remove(keys[i]);
+        }
+
+        try
+        {
+            found.Dispose();
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private bool IsFailedSource(string path) =>
+        IsFailed(path)
+        || (CompiledEffectFile.TryGetFxSource(path, out string fx) && IsFailed(fx));
 
     private void NoteGpuError(string path, string message)
     {

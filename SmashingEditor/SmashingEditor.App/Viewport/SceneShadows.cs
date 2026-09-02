@@ -21,8 +21,10 @@ internal sealed class SceneShadows : IDisposable
     private readonly Texture2D _white;
     private readonly RasterizerState _depthRaster;
     private readonly RasterizerState _meshDepthRaster;
-    private bool _mapsOk = true;
+    private bool _mapsOk;
+    private int _requestedSize = DefaultMapSize;
     private int _mapSize = DefaultMapSize;
+    private int _allocated;
 
     public SceneShadows(GraphicsDevice graphicsDevice, Effect? effect)
     {
@@ -32,11 +34,8 @@ internal sealed class SceneShadows : IDisposable
         _white.SetData([1f]);
         _depthRaster = DepthState(CullMode.None);
         _meshDepthRaster = DepthState(CullMode.CullCounterClockwiseFace);
-
-        if (effect is not null)
-        {
-            AllocateMaps(DefaultMapSize);
-        }
+        _mapsOk = effect is not null;
+        _mapSize = PointAtlasSize(DefaultMapSize);
     }
 
     public Effect? Effect { get; }
@@ -45,11 +44,36 @@ internal sealed class SceneShadows : IDisposable
 
     public int MapSize => _mapSize;
 
+    /// <summary>Live depth targets. Grows and shrinks with shadow casters, never past <see cref="MaxLights"/>.</summary>
+    public int AllocatedCount => _allocated;
+
     public Texture2D White => _white;
 
     public RasterizerState DepthRaster => _depthRaster;
 
     public RasterizerState MeshDepthRaster => _meshDepthRaster;
+
+    /// <summary>
+    /// Point cubemap faces are <c>atlas / 4</c>. A 1024 atlas only gives 256² faces, and a
+    /// long umbra then jumps by huge world steps when the lamp moves. Settings below
+    /// Very High therefore bump the GPU atlas so Low matches High (4×) and High matches
+    /// Very High. Directional/spot use this same RT.
+    /// </summary>
+    public static int PointAtlasSize(int mapSize)
+    {
+        int clamped = ClampResolution(mapSize);
+        if (clamped >= Resolutions[^1])
+        {
+            return clamped;
+        }
+
+        if (clamped >= DefaultMapSize)
+        {
+            return Resolutions[^1];
+        }
+
+        return Math.Min(clamped * 4, Resolutions[^1]);
+    }
 
     public static float ClosedCasterInset(int mapSize) => 16f / Math.Max(mapSize, 1);
 
@@ -91,15 +115,39 @@ internal sealed class SceneShadows : IDisposable
         return best;
     }
 
-    public void EnsureSize(int size)
+    public void EnsureSize(int size, int mapCount)
     {
         int clamped = ClampResolution(size);
-        if (!_mapsOk || clamped == _mapSize)
+        int gpu = PointAtlasSize(clamped);
+        int needed = Math.Clamp(mapCount, 0, MaxLights);
+        if (Effect is null)
+        {
+            DisposeMaps();
+            _mapsOk = false;
+            return;
+        }
+
+        if (_mapsOk && clamped == _requestedSize && gpu == _mapSize && _allocated == needed)
         {
             return;
         }
 
-        AllocateMaps(clamped);
+        if (_mapsOk && clamped == _requestedSize && gpu == _mapSize)
+        {
+            try
+            {
+                ResizeAllocation(needed);
+                return;
+            }
+            catch (Exception)
+            {
+                DisposeMaps();
+                _mapsOk = false;
+                return;
+            }
+        }
+
+        AllocateMaps(clamped, needed);
     }
 
     public void BindLights(Effect effect, ReadOnlySpan<ShadowCamera> cameras, int count, float strength = 1f)
@@ -179,10 +227,11 @@ internal sealed class SceneShadows : IDisposable
             SlopeScaleDepthBias = 0f
         };
 
-    private void AllocateMaps(int size)
+    private void AllocateMaps(int size, int count)
     {
         DisposeMaps();
-        _mapSize = size;
+        _requestedSize = ClampResolution(size);
+        _mapSize = PointAtlasSize(_requestedSize);
         if (Effect is null)
         {
             _mapsOk = false;
@@ -191,19 +240,7 @@ internal sealed class SceneShadows : IDisposable
 
         try
         {
-            for (int i = 0; i < _maps.Length; i++)
-            {
-                _maps[i] = new RenderTarget2D(
-                    _device,
-                    size,
-                    size,
-                    false,
-                    SurfaceFormat.Single,
-                    DepthFormat.Depth24,
-                    0,
-                    RenderTargetUsage.PreserveContents);
-            }
-
+            ResizeAllocation(Math.Clamp(count, 0, MaxLights));
             _mapsOk = true;
         }
         catch (Exception)
@@ -213,6 +250,33 @@ internal sealed class SceneShadows : IDisposable
         }
     }
 
+    private void ResizeAllocation(int needed)
+    {
+        for (int i = needed; i < _allocated; i++)
+        {
+            _maps[i]?.Dispose();
+            _maps[i] = null;
+        }
+
+        for (int i = _allocated; i < needed; i++)
+        {
+            _maps[i] = CreateMap();
+        }
+
+        _allocated = needed;
+    }
+
+    private RenderTarget2D CreateMap() =>
+        new(
+            _device,
+            _mapSize,
+            _mapSize,
+            false,
+            SurfaceFormat.Single,
+            DepthFormat.Depth24,
+            0,
+            RenderTargetUsage.PreserveContents);
+
     private void DisposeMaps()
     {
         for (int i = 0; i < _maps.Length; i++)
@@ -220,5 +284,7 @@ internal sealed class SceneShadows : IDisposable
             _maps[i]?.Dispose();
             _maps[i] = null;
         }
+
+        _allocated = 0;
     }
 }

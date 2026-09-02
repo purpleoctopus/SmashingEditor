@@ -22,6 +22,36 @@ public static class CompiledEffectFile
     public static string MgfxoPath(string fxPath) =>
         Path.ChangeExtension(fxPath, ".mgfxo");
 
+    public static bool TryGetFxSource(string effectPath, out string fxPath)
+    {
+        fxPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(effectPath))
+        {
+            return false;
+        }
+
+        if (effectPath.EndsWith(".fx", StringComparison.OrdinalIgnoreCase))
+        {
+            fxPath = effectPath;
+            return File.Exists(fxPath);
+        }
+
+        if (effectPath.EndsWith(".mgfxo", StringComparison.OrdinalIgnoreCase))
+        {
+            fxPath = Path.ChangeExtension(effectPath, ".fx");
+            return File.Exists(fxPath);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True when a sibling <c>.fx</c> exists and is newer than the compiled <c>.mgfxo</c>.
+    /// Asset resolve prefers <c>.mgfxo</c>, so this must be checked on that path too.
+    /// </summary>
+    public static bool NeedsCompile(string effectPath) =>
+        TryGetFxSource(effectPath, out string fxPath) && !IsCurrent(fxPath, MgfxoPath(fxPath));
+
     public static bool IsCurrent(string fxPath, string mgfxoPath)
     {
         if (!File.Exists(fxPath) || !File.Exists(mgfxoPath))

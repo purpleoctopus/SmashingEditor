@@ -557,6 +557,12 @@ internal sealed class EditorMenuBar
             Status.Message = $"shadow resolution {Settings.ShadowResolution}";
         }
 
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(
+                "Point cubemap faces are atlas/4. Below Very High the GPU atlas is bumped (Low×4, High→8192) so long umbrae jump less.");
+        }
+
         float strength = Settings.ShadowStrength;
         if (ImGui.SliderFloat("Shadow strength", ref strength, 0f, 1f))
         {

@@ -18,7 +18,7 @@ Unity’s point shadows are a **cubemap**: six 90° faces from the origin (±X, 
 
 - **Point** lights: six 90° depth faces from the light origin, far plane = range. Sample by direction `worldPos - lightPos` (cubemap or equivalent face select). Gizmo rotation still ignored.
 - **Directional** and **spot**: unchanged 2D maps (sun fitted to the scene; spot cone from origin).
-- No new world fields. **Settings → Shadow resolution / strength** still apply. Six faces pack into the existing square map (`mapSize / 4` per face, 4×2 atlas) so three lights at Very High do not allocate extra RTs. The three-light cap stays.
+- No new world fields. **Settings → Shadow resolution / strength** still apply. Six faces pack into the existing square map (`atlas / 4` per face, 4×2 atlas). Editor Low/Medium use a 4× atlas (cap Very High) so a Low face is not 256px. The three-light cap stays.
 - Casters, bias, PCF, thin-vs-closed cull, Y-flip, and `Lighting.xnb` via Wine stay the E11 rules unless T01 records a cubemap-specific exception.
 
 ## DesktopGL
@@ -29,7 +29,7 @@ Cubemap sampling must use that existing `WorldPos` (or an equivalent that alread
 
 ## E14-T01 decision (DesktopGL)
 
-**Keep three `sampler2D` maps.** Each point light writes six 90° faces into that same square RT as a **4×2 atlas** (two cells unused). Face size is `mapSize / 4` (1024 at the 4096 default, 2048 at Very High 8192). VRAM and the allocate-failure path stay identical to E11.
+**Keep three `sampler2D` maps.** Each point light writes six 90° faces into that same square RT as a **4×2 atlas** (two cells unused). Face size is `atlas / 4`. Editor Settings below Very High bump the GPU atlas (`PointAtlasSize`: Low 4×, High → 8192) so a Low face is 1024². Allocate-failure path unchanged.
 
 **Do not use `TextureCube` / `texCUBElod` / extra `samplerCUBE`.** MeshLit already samples three `Texture2D`s; `effects/diffuse` is packed to `ps_uniforms_vec4[32]`. A second sampler type plus cube lod is the class of change that blanked meshes in ISS-E11-01. Depth store stays clip `z/w` per face (`ShadowDepth` unchanged). Sampling maps `worldPos - lightPos` onto the matching face’s axes (same as `CreateLookAt`, no in-shader `float4x4` — see ISS-E11-01) and `tex2Dlod`s the atlas cell. Y-flip stays.
 

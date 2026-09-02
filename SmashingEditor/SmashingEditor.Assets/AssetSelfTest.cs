@@ -409,6 +409,12 @@ public static class AssetSelfTest
         check(CompiledEffectFile.IsCurrent(fx, mgfxo), "newer mgfxo is current");
         File.SetLastWriteTimeUtc(fx, File.GetLastWriteTimeUtc(mgfxo).AddMinutes(1));
         check(!CompiledEffectFile.IsCurrent(fx, mgfxo), "edited fx is not current");
+        check(CompiledEffectFile.NeedsCompile(fx), "edited fx needs compile");
+        check(CompiledEffectFile.NeedsCompile(mgfxo), "stale mgfxo still needs compile when the sibling .fx is newer");
+        check(
+            CompiledEffectFile.TryGetFxSource(mgfxo, out string fromMgfxo)
+            && string.Equals(fromMgfxo, fx, StringComparison.Ordinal),
+            "mgfxo resolves to the sibling fx");
     }
 
     private static void TestImport(string tempDir, Action<bool, string> check)

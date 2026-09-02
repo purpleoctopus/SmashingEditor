@@ -321,6 +321,18 @@ public static class WorldCodeSelfTest
                     .Contains("TryPointFaceViewProjection", StringComparison.Ordinal),
                 "runtime helpers include WorldShadows.TryPointFaceViewProjection");
             Check(
+                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs"))
+                    .Contains("EnsureMaps", StringComparison.Ordinal),
+                "runtime helpers allocate shadow maps per caster");
+            Check(
+                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldLighting.cs"))
+                    .Contains("MaxVisibleLights = 256", StringComparison.Ordinal),
+                "runtime helpers include WorldLighting.MaxVisibleLights");
+            Check(
+                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldLighting.cs"))
+                    .Contains("objectRadius", StringComparison.Ordinal),
+                "runtime additional lights use mesh radius, not origin-only range");
+            Check(
                 File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldCamera.cs"))
                     .Contains("TrySwitch", StringComparison.Ordinal),
                 "runtime helpers include WorldCamera.TrySwitch");

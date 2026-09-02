@@ -15,14 +15,22 @@ internal static class ShadowProjection
     public const float Unused = -1f;
 
     /// <summary>
-    /// Point lights store six 90° faces in one square map (4×2 atlas, two cells unused).
-    /// Face size is <c>mapSize / 4</c> so VRAM matches E11. Gizmo rotation is ignored.
+    /// Point lights store six faces in one square map (4×2 atlas, two cells unused).
+    /// Face size is <c>atlas / 4</c>. Low/Medium editor atlases are 4× the
+    /// Settings value (see <c>SceneShadows.PointAtlasSize</c>) so a face is not 256px.
+    /// Gizmo rotation is ignored.
+    /// Face pick is still the 90° largest-axis octant. Render/sample FOV is 90° plus a
+    /// small Unity-style guard so a caster on the 45° join is not on the clip plane.
+    /// Do not use 120° or union adjacent silhouettes.
     /// </summary>
     public const int CubeFaceCount = 6;
 
     public const int CubeAtlasColumns = 4;
 
-    public const float PointFaceFovDegrees = 90f;
+    public const float PointFaceFovDegrees = 94f;
+
+    /// <summary>tan(47°). Matches <see cref="PointFaceFovDegrees"/> in HLSL UV.</summary>
+    public const float PointFaceTanHalf = 1.0723687f;
 
     public const float PointFaceNear = 0.2f;
 
@@ -251,8 +259,9 @@ internal static class ShadowProjection
     }
 
     /// <summary>
-    /// One 90° cubemap face from the lamp origin. Far plane is range; near is
-    /// <see cref="PointFaceNear"/>. Scene AABB and gizmo rotation are ignored.
+    /// One cubemap face from the lamp origin (FOV <see cref="PointFaceFovDegrees"/>).
+    /// Far plane is range; near is <see cref="PointFaceNear"/>. Scene AABB and
+    /// gizmo rotation are ignored.
     /// </summary>
     public static bool TryPointFace(
         Vector3 position,
@@ -339,7 +348,9 @@ internal static class ShadowProjection
 
         float near = PointFaceNear;
         float far = MathF.Max(range, near + 1f);
-        local = new Vector2(viewX / dist * 0.5f + 0.5f, 1f - (viewY / dist * 0.5f + 0.5f));
+        local = new Vector2(
+            viewX / dist / PointFaceTanHalf * 0.5f + 0.5f,
+            1f - (viewY / dist / PointFaceTanHalf * 0.5f + 0.5f));
         depth = far * (dist - near) / (dist * (far - near));
         return local.X is >= 0f and <= 1f && local.Y is >= 0f and <= 1f && depth <= 1f;
     }

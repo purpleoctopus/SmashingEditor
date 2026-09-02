@@ -546,7 +546,19 @@ public readonly record struct PackedLight(
 
 public static class WorldLighting
 {
-    public const int MaxSlots = 3;
+    public const int MaxShadowMaps = 3;
+
+    public const int MaxSlots = MaxShadowMaps;
+
+    public const int MaxVisibleLights = 256;
+
+    public const int MaxPerObjectLights = 9;
+
+    public const int MaxAdditionalLights = 8;
+
+    public const int AdditionalTexelsPerLight = 4;
+
+    public const int AdditionalTextureWidth = MaxAdditionalLights * AdditionalTexelsPerLight;
 
     public static readonly Vector3 DefaultKeyDirection =
         Vector3.Normalize(new Vector3(-0.5265408f, -0.5735765f, -0.6275069f));
@@ -554,7 +566,7 @@ public static class WorldLighting
     public static PackedLight[] Collect(WorldSpawn[] spawns, WorldSettings settings)
     {
         List<PackedLight> lights = [];
-        for (int i = 0; i < spawns.Length && lights.Count < MaxSlots; i++)
+        for (int i = 0; i < spawns.Length && lights.Count < MaxVisibleLights; i++)
         {
             WorldObject obj = spawns[i].Source;
             if (obj.Kind != WorldObjectKind.Light || !obj.Visible)
@@ -576,7 +588,7 @@ public static class WorldLighting
         {
             foreach (WorldLight light in settings.Lights)
             {
-                if (!light.Enabled || lights.Count >= MaxSlots)
+                if (!light.Enabled || lights.Count >= MaxVisibleLights)
                 {
                     continue;
                 }
@@ -593,6 +605,118 @@ public static class WorldLighting
         }
 
         return [.. lights];
+    }
+
+    public static PackedLight[] SelectShadowCasters(PackedLight[] lights)
+    {
+        if (lights.Length <= MaxShadowMaps)
+        {
+            return lights;
+        }
+
+        PackedLight[] dest = new PackedLight[MaxShadowMaps];
+        int n = 0;
+        for (int i = 0; i < lights.Length && n < dest.Length; i++)
+        {
+            if (lights[i].Kind == WorldLightKind.Directional)
+            {
+                dest[n++] = lights[i];
+            }
+        }
+
+        for (int i = 0; i < lights.Length && n < dest.Length; i++)
+        {
+            bool used = false;
+            for (int j = 0; j < n; j++)
+            {
+                if (dest[j] == lights[i])
+                {
+                    used = true;
+                    break;
+                }
+            }
+
+            if (!used)
+            {
+                dest[n++] = lights[i];
+            }
+        }
+
+        if (n == dest.Length)
+        {
+            return dest;
+        }
+
+        PackedLight[] trimmed = new PackedLight[n];
+        Array.Copy(dest, trimmed, n);
+        return trimmed;
+    }
+
+    public static Texture2D CreateAdditionalBuffer(GraphicsDevice device) =>
+        new(device, AdditionalTextureWidth, 1, false, SurfaceFormat.Vector4);
+
+    public static void BindAdditional(
+        Effect effect,
+        Texture2D buffer,
+        Vector4[] scratch,
+        PackedLight[] all,
+        PackedLight[] shadow,
+        Vector3 objectPosition,
+        float objectRadius = 0f)
+    {
+        if (effect.Parameters["AdditionalLights"] is null && effect.Parameters["AdditionalLightCount"] is null)
+        {
+            return;
+        }
+
+        int max = Math.Min(MaxAdditionalLights, Math.Max(0, MaxPerObjectLights - shadow.Length));
+        int count = 0;
+        Array.Clear(scratch);
+        for (int i = 0; i < all.Length && count < max; i++)
+        {
+            bool shadowed = false;
+            for (int j = 0; j < shadow.Length; j++)
+            {
+                if (shadow[j] == all[i])
+                {
+                    shadowed = true;
+                    break;
+                }
+            }
+
+            if (shadowed)
+            {
+                continue;
+            }
+
+            PackedLight light = all[i];
+            float dist = light.Kind == WorldLightKind.Directional
+                ? 0f
+                : Vector3.Distance(light.Position, objectPosition);
+            if (light.Kind != WorldLightKind.Directional && (dist > light.Range + objectRadius || light.Range <= 0f))
+            {
+                continue;
+            }
+
+            float type = light.Kind == WorldLightKind.Directional ? 0f : light.Kind == WorldLightKind.Point ? 1f : 2f;
+            float inner = MathF.Cos(MathHelper.ToRadians(MathF.Max(light.InnerConeDegrees, 0.1f)));
+            float outer = MathF.Cos(MathHelper.ToRadians(MathF.Max(light.OuterConeDegrees, light.InnerConeDegrees + 0.1f)));
+            int o = count * AdditionalTexelsPerLight;
+            scratch[o] = new Vector4(light.Color, type);
+            scratch[o + 1] = new Vector4(light.Position, light.Range);
+            scratch[o + 2] = new Vector4(light.Direction, inner);
+            scratch[o + 3] = new Vector4(outer, 0f, 0f, 0f);
+            count++;
+        }
+
+        for (int i = count; i < MaxAdditionalLights; i++)
+        {
+            scratch[i * AdditionalTexelsPerLight] = new Vector4(0f, 0f, 0f, -1f);
+        }
+
+        buffer.SetData(scratch);
+        effect.Parameters["AdditionalLights"]?.SetValue(buffer);
+        effect.Parameters["AdditionalLightCount"]?.SetValue((float)count);
     }
 
     public static void Apply(BasicEffect effect, PackedLight[] lights, Vector3 objectPosition)
@@ -614,9 +738,10 @@ public static class WorldLighting
         }
 
         int used = 0;
-        for (int i = 0; i < lights.Length && used < slots.Length; i++)
+        PackedLight[] pixel = SelectShadowCasters(lights);
+        for (int i = 0; i < pixel.Length && used < slots.Length; i++)
         {
-            if (TryBind(slots[used], lights[i], objectPosition))
+            if (TryBind(slots[used], pixel[i], objectPosition))
             {
                 used++;
             }
@@ -689,11 +814,12 @@ public static class WorldLighting
         }
 
         Set(effect, "AmbientColor", new Vector3(0.22f, 0.22f, 0.24f));
-        int used = Math.Min(lights.Length, MaxSlots);
+        PackedLight[] shadow = SelectShadowCasters(lights);
+        int used = Math.Min(shadow.Length, MaxSlots);
         Set(effect, "LightCount", (float)used);
         for (int i = 0; i < used; i++)
         {
-            PackedLight light = lights[i];
+            PackedLight light = shadow[i];
             float type = light.Kind switch
             {
                 WorldLightKind.Directional => 0f,
@@ -1091,6 +1217,7 @@ public sealed class WorldShadows : IDisposable
     private readonly RasterizerState _meshDepthRaster;
     private bool _mapsOk;
     private int _count;
+    private int _allocated;
     private int _insetMapSize = MapSize;
 
     public WorldShadows(GraphicsDevice device, Effect? depth)
@@ -1101,11 +1228,7 @@ public sealed class WorldShadows : IDisposable
         _white.SetData([1f]);
         _depthRaster = DepthState(CullMode.None);
         _meshDepthRaster = DepthState(CullMode.CullCounterClockwiseFace);
-
-        if (depth is not null)
-        {
-            AllocateMaps();
-        }
+        _mapsOk = depth is not null;
     }
 
     public Effect? Depth { get; }
@@ -1164,6 +1287,7 @@ public sealed class WorldShadows : IDisposable
         _count = 0;
         if (!TrySceneBounds(spawns, objects, assets, cameraPosition, out BoundingSphere scene, out BoundingBox sceneBox, out BoundingBox casters))
         {
+            EnsureMaps(0);
             return 0;
         }
 
@@ -1192,6 +1316,13 @@ public sealed class WorldShadows : IDisposable
         }
 
         _count = used;
+        EnsureMaps(used);
+        if (!_mapsOk)
+        {
+            _count = 0;
+            return 0;
+        }
+
         return used;
     }
 
@@ -1295,24 +1426,24 @@ public sealed class WorldShadows : IDisposable
             SlopeScaleDepthBias = 0f
         };
 
-    private void AllocateMaps()
+    private void EnsureMaps(int count)
     {
-        DisposeMaps();
+        int needed = Math.Clamp(count, 0, MaxLights);
+        if (Depth is null)
+        {
+            DisposeMaps();
+            _mapsOk = false;
+            return;
+        }
+
+        if (_mapsOk && _allocated == needed)
+        {
+            return;
+        }
+
         try
         {
-            for (int i = 0; i < _maps.Length; i++)
-            {
-                _maps[i] = new RenderTarget2D(
-                    _device,
-                    MapSize,
-                    MapSize,
-                    false,
-                    SurfaceFormat.Single,
-                    DepthFormat.Depth24,
-                    0,
-                    RenderTargetUsage.PreserveContents);
-            }
-
+            ResizeAllocation(needed);
             _mapsOk = true;
         }
         catch (Exception)
@@ -1322,6 +1453,30 @@ public sealed class WorldShadows : IDisposable
         }
     }
 
+    private void ResizeAllocation(int needed)
+    {
+        for (int i = needed; i < _allocated; i++)
+        {
+            _maps[i]?.Dispose();
+            _maps[i] = null;
+        }
+
+        for (int i = _allocated; i < needed; i++)
+        {
+            _maps[i] = new RenderTarget2D(
+                _device,
+                MapSize,
+                MapSize,
+                false,
+                SurfaceFormat.Single,
+                DepthFormat.Depth24,
+                0,
+                RenderTargetUsage.PreserveContents);
+        }
+
+        _allocated = needed;
+    }
+
     private void DisposeMaps()
     {
         for (int i = 0; i < _maps.Length; i++)
@@ -1329,6 +1484,8 @@ public sealed class WorldShadows : IDisposable
             _maps[i]?.Dispose();
             _maps[i] = null;
         }
+
+        _allocated = 0;
     }
 
     private static bool TrySceneBounds(
@@ -1540,7 +1697,11 @@ public sealed class WorldShadows : IDisposable
         view = Matrix.CreateLookAt(position, position + look, up);
         float near = PointFaceNear;
         float far = MathF.Max(range, near + 1f);
-        projection = Matrix.CreatePerspectiveFieldOfView(MathHelper.PiOver2, 1f, near, far);
+        projection = Matrix.CreatePerspectiveFieldOfView(
+            MathHelper.ToRadians(94f),
+            1f,
+            near,
+            far);
         return true;
     }
 
@@ -1730,6 +1891,9 @@ public sealed class WorldRenderer : IDisposable
     private readonly BasicEffect _lit;
     private readonly WorldAssets _assets;
     private readonly WorldShadows _shadows;
+    private readonly Texture2D _additionalBuffer;
+    private readonly Vector4[] _additionalScratch = new Vector4[WorldLighting.AdditionalTextureWidth];
+    private PackedLight[] _shadowLights = [];
 
     public WorldRenderer(GraphicsDevice device, WorldAssets assets)
     {
@@ -1737,6 +1901,7 @@ public sealed class WorldRenderer : IDisposable
         _assets = assets;
         _primitives = new PrimitiveMeshes(device);
         _shadows = new WorldShadows(device, assets.Effect(WorldShadows.DepthEffectAsset));
+        _additionalBuffer = WorldLighting.CreateAdditionalBuffer(device);
         _lit = new BasicEffect(device)
         {
             LightingEnabled = true,
@@ -1757,6 +1922,7 @@ public sealed class WorldRenderer : IDisposable
         Vector3 cameraPosition,
         Color? clearColor = null)
     {
+        _shadowLights = WorldLighting.SelectShadowCasters(lights);
         DrawShadowMaps(spawns, lights, world.Objects, cameraPosition);
         // DesktopGL discards the backbuffer when the shadow RT is unbound.
         _device.Clear(clearColor ?? Color.CornflowerBlue);
@@ -1816,6 +1982,7 @@ public sealed class WorldRenderer : IDisposable
     {
         _primitives.Dispose();
         _lit.Dispose();
+        _additionalBuffer.Dispose();
         _shadows.Dispose();
     }
 
@@ -1830,7 +1997,7 @@ public sealed class WorldRenderer : IDisposable
             return;
         }
 
-        int count = _shadows.BuildCameras(lights, spawns, objects, _assets, cameraPosition);
+        int count = _shadows.BuildCameras(_shadowLights, spawns, objects, _assets, cameraPosition);
         if (count == 0)
         {
             return;
@@ -2107,6 +2274,14 @@ public sealed class WorldRenderer : IDisposable
         try
         {
             WorldLighting.ApplyCustom(effect, world, view, projection, diffuse, texture, obj.Maps, obj.Params, _assets, lights, cameraPosition);
+            WorldLighting.BindAdditional(
+                effect,
+                _additionalBuffer,
+                _additionalScratch,
+                lights,
+                _shadowLights,
+                world.Translation,
+                0.5f * new Vector3(world.Right.Length(), world.Up.Length(), world.Backward.Length()).Length());
             _shadows.BindReceivers(effect);
             return effect.CurrentTechnique is not null;
         }

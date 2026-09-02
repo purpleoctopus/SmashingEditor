@@ -29,6 +29,7 @@ float ShadowSlopeBias = 0.01;
 float ShadowNormalBias = 0.04;
 float ShadowTexelSize = 0.00048828125;
 float ShadowStrength = 1;
+float AdditionalLightCount = 0;
 
 // Packed so DesktopGL/MojoShader keeps pixel constants inside ps_uniforms_vec4[32].
 // A = rgb + type (-1 unused, 0 directional, 1 point, 2 spot)
@@ -62,6 +63,9 @@ texture ShadowMap1;
 sampler ShadowMapSampler1 = sampler_state { Texture = <ShadowMap1>; MinFilter = Point; MagFilter = Point; AddressU = Clamp; AddressV = Clamp; };
 texture ShadowMap2;
 sampler ShadowMapSampler2 = sampler_state { Texture = <ShadowMap2>; MinFilter = Point; MagFilter = Point; AddressU = Clamp; AddressV = Clamp; };
+
+texture AdditionalLights;
+sampler AdditionalLightsSampler = sampler_state { Texture = <AdditionalLights>; MinFilter = Point; MagFilter = Point; AddressU = Clamp; AddressV = Clamp; };
 
 struct VSInput
 {
@@ -129,22 +133,15 @@ float SampleShadow(
     return lerp(1.0, lit * 0.25, saturate(ShadowStrength));
 }
 
-float SamplePointShadow(
+// One atlas tap for direction d (light → sample). 0 = umbra, 1 = lit.
+// Outside the face frustum counts as lit. Axes match PointFaceLook.
+// UV uses tan(47°): 90° + 4° Unity-style guard. Face pick stays largest-axis.
+float PointFaceLit(
     sampler2D shadowSampler,
-    float3 lightPos,
+    float3 d,
     float range,
-    float3 worldPos,
-    float ndotl,
-    float3 toLight)
+    float ndotl)
 {
-    // Do not reconstruct CreateLookAt as a float4x4 here. Uniform matrices are
-    // transposed on upload; a PS-built matrix is not. -Y's 3x3 equals its
-    // transpose so overhead umbrae still lined up; +X/+Z did not, and a side
-    // lamp only showed the -Y stamp under the cube. Axes match PointFaceLook.
-    float toLightDist = length(worldPos - lightPos);
-    float push = ShadowNormalBias * saturate(toLightDist / 25.0);
-    float3 samplePos = worldPos - toLight * push;
-    float3 d = samplePos - lightPos;
     float ax = abs(d.x);
     float ay = abs(d.y);
     float az = abs(d.z);
@@ -211,7 +208,10 @@ float SamplePointShadow(
     }
 
     float f = max(range, n + 1.0);
-    float2 local = float2(vx / dist * 0.5 + 0.5, 1.0 - (vy / dist * 0.5 + 0.5));
+    float tanHalf = 1.0723687;
+    float2 local = float2(
+        vx / dist / tanHalf * 0.5 + 0.5,
+        1.0 - (vy / dist / tanHalf * 0.5 + 0.5));
     if (local.x < 0 || local.x > 1 || local.y < 0 || local.y > 1 || dist >= f)
     {
         return 1;
@@ -224,15 +224,33 @@ float SamplePointShadow(
     // and dropped the umbra at High while Very High still showed it.
     float worldBias = 0.02 + 0.03 * (1.0 - ndotl);
     worldBias += 8.0 * dist * ShadowTexelSize;
-
     float texel = ShadowTexelSize;
     float2 uvMax = faceMin + 0.25 - texel;
-    float nf = n * f;
-    float span = f - n;
-    // 2x2 PCF on a square umbra grows both edges past each 90° corner (crosses
-    // at Low/Medium). Point maps stay 1 tap; stair-steps are accepted.
     float stored = tex2Dlod(shadowSampler, float4(clamp(uv, faceMin, uvMax), 0, 0)).r;
-    float lit = dist - worldBias > nf / max(f - stored * span, n) ? 0.0 : 1.0;
+    float lookDist = (n * f) / max(f - stored * (f - n), n);
+    return dist - worldBias > lookDist ? 0.0 : 1.0;
+}
+
+float SamplePointShadow(
+    sampler2D shadowSampler,
+    float3 lightPos,
+    float range,
+    float3 worldPos,
+    float ndotl,
+    float3 toLight)
+{
+    // Do not reconstruct CreateLookAt as a float4x4 here. Uniform matrices are
+    // transposed on upload; a PS-built matrix is not. -Y's 3x3 equals its
+    // transpose so overhead umbrae still lined up; +X/+Z did not, and a side
+    // lamp only showed the -Y stamp under the cube.
+    // 1 tap. Receiver PCF cannot move a quantized caster silhouette: the umbra
+    // edge still jumps by 1 face texel × length when the lamp moves. Atlas UV
+    // 2×2 grew crosses; a large direction kernel only softened Low. Jump size
+    // is reduced by giving Low/Medium a 4× point atlas (SceneShadows).
+    float toLightDist = length(worldPos - lightPos);
+    float push = ShadowNormalBias * saturate(toLightDist / 25.0);
+    float3 samplePos = worldPos - toLight * push;
+    float lit = PointFaceLit(shadowSampler, samplePos - lightPos, range, ndotl);
     return lerp(1.0, lit, saturate(ShadowStrength));
 }
 
@@ -286,6 +304,49 @@ float3 LightContribution(
     return packA.xyz * atten * (ndotl + SpecularColor * spec) * shadow;
 }
 
+float3 AdditionalContribution(float3 worldPos, float3 normal, float3 viewDir, float slot)
+{
+    float baseU = slot * 4.0 + 0.5;
+    float4 a = tex2Dlod(AdditionalLightsSampler, float4(baseU / 32.0, 0.5, 0, 0));
+    if (a.w < 0)
+    {
+        return float3(0, 0, 0);
+    }
+
+    float4 b = tex2Dlod(AdditionalLightsSampler, float4((baseU + 1.0) / 32.0, 0.5, 0, 0));
+    float4 c = tex2Dlod(AdditionalLightsSampler, float4((baseU + 2.0) / 32.0, 0.5, 0, 0));
+    float4 d = tex2Dlod(AdditionalLightsSampler, float4((baseU + 3.0) / 32.0, 0.5, 0, 0));
+    float3 toLight;
+    float atten = 1;
+    if (a.w < 0.5)
+    {
+        toLight = -c.xyz;
+    }
+    else
+    {
+        float3 delta = b.xyz - worldPos;
+        float dist = length(delta);
+        if (dist > b.w || dist == 0)
+        {
+            return float3(0, 0, 0);
+        }
+
+        toLight = delta / dist;
+        atten = 1 - saturate(dist / b.w);
+        atten *= atten;
+        if (a.w > 1.5)
+        {
+            float cone = dot(-toLight, c.xyz);
+            atten *= saturate((cone - d.x) / max(c.w - d.x, 0.001));
+        }
+    }
+
+    float ndotl = saturate(dot(normal, toLight));
+    float spec = saturate(dot(normal, toLight + viewDir));
+    spec *= spec * saturate(SpecularPower);
+    return a.xyz * atten * (ndotl + SpecularColor * spec);
+}
+
 float4 MainPS(VSOutput input) : COLOR
 {
     float4 albedo = float4(DiffuseColor * TintColor, Alpha);
@@ -322,6 +383,15 @@ float4 MainPS(VSOutput input) : COLOR
             input.WorldPos, n, viewDir, LightA2, LightB2, LightC2, LightOuter2,
             ShadowMapSampler2, LightViewProjection2);
     }
+
+    if (AdditionalLightCount > 0.5) lighting += AdditionalContribution(input.WorldPos, n, viewDir, 0);
+    if (AdditionalLightCount > 1.5) lighting += AdditionalContribution(input.WorldPos, n, viewDir, 1);
+    if (AdditionalLightCount > 2.5) lighting += AdditionalContribution(input.WorldPos, n, viewDir, 2);
+    if (AdditionalLightCount > 3.5) lighting += AdditionalContribution(input.WorldPos, n, viewDir, 3);
+    if (AdditionalLightCount > 4.5) lighting += AdditionalContribution(input.WorldPos, n, viewDir, 4);
+    if (AdditionalLightCount > 5.5) lighting += AdditionalContribution(input.WorldPos, n, viewDir, 5);
+    if (AdditionalLightCount > 6.5) lighting += AdditionalContribution(input.WorldPos, n, viewDir, 6);
+    if (AdditionalLightCount > 7.5) lighting += AdditionalContribution(input.WorldPos, n, viewDir, 7);
 
     return float4(albedo.rgb * lighting + EmissiveColor, albedo.a);
 }

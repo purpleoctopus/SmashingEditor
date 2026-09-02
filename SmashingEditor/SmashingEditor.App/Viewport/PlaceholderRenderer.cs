@@ -36,9 +36,15 @@ internal sealed class PlaceholderRenderer : IDisposable
     private readonly Texture2D _whiteAlbedo;
     private readonly VertexPositionColor[] _selectionLines = new VertexPositionColor[24];
     private readonly List<SceneObject> _sprites = [];
-    private readonly SceneObject[] _previewLights = new SceneObject[SceneLighting.MaxSlots];
-    private readonly ShadowCamera[] _shadowCameras = new ShadowCamera[SceneLighting.MaxSlots];
+    private readonly SceneObject[] _visibleLights = new SceneObject[SceneLighting.MaxVisibleLights];
+    private readonly SceneObject[] _previewLights = new SceneObject[SceneLighting.MaxShadowMaps];
+    private readonly SceneObject[] _additionalLights = new SceneObject[SceneLighting.MaxAdditionalLights];
+    private readonly ShadowCamera[] _shadowCameras = new ShadowCamera[SceneLighting.MaxShadowMaps];
+    private readonly Texture2D _additionalBuffer;
+    private readonly Vector4[] _additionalScratch = new Vector4[SceneLighting.AdditionalTextureWidth];
     private IReadOnlyList<SceneObject> _drawObjects = [];
+    private int _visibleLightCount;
+    private int _shadowCasterCount;
     private int _shadowLightCount;
     private float _shadowStrength = 1f;
 
@@ -70,6 +76,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         _shadows = new SceneShadows(graphicsDevice, lighting);
         _whiteAlbedo = new Texture2D(graphicsDevice, 1, 1);
         _whiteAlbedo.SetData([Color.White]);
+        _additionalBuffer = SceneLighting.CreateAdditionalBuffer(graphicsDevice);
 
         _lineEffect = new BasicEffect(graphicsDevice)
         {
@@ -104,24 +111,27 @@ internal sealed class PlaceholderRenderer : IDisposable
         _lineEffect.Projection = projection;
         _lineEffect.World = Matrix.Identity;
         _drawObjects = objects;
+        _visibleLightCount = SceneLighting.CollectVisibleLights(objects, _visibleLights);
+        _shadowCasterCount = SceneLighting.SelectShadowCasters(
+            _visibleLights.AsSpan(0, _visibleLightCount),
+            _previewLights);
         _shadowLightCount = 0;
         _shadowStrength = shadowStrength;
 
         if (renderLights && _shadows.Effect is not null)
         {
-            _shadows.EnsureSize(shadowResolution);
-        }
-
-        if (renderLights && _shadows.Available)
-        {
             int shadowLights = BuildShadowCameras(objects, cameraPosition, preview, pixelsPerUnit);
             _shadowLightCount = shadowLights;
-            if (shadowLights > 0)
+            _shadows.EnsureSize(shadowResolution, shadowLights);
+            if (_shadows.Available && shadowLights > 0)
             {
                 DrawShadowMaps(graphicsDevice, objects, cameraPosition, preview, pixelsPerUnit, shadowLights);
             }
 
-            _shadows.BindLights(_shadows.Effect!, _shadowCameras, shadowLights, shadowStrength);
+            if (_shadows.Available)
+            {
+                _shadows.BindLights(_shadows.Effect, _shadowCameras, shadowLights, shadowStrength);
+            }
             graphicsDevice.SamplerStates[0] = SamplerState.LinearClamp;
             graphicsDevice.BlendState = BlendState.Opaque;
             graphicsDevice.DepthStencilState = DepthStencilState.Default;
@@ -193,6 +203,23 @@ internal sealed class PlaceholderRenderer : IDisposable
         DrawCameraMarkers(graphicsDevice, objects);
     }
 
+    private void BindAdditional(Effect effect, Matrix world)
+    {
+        int extra = SceneLighting.FillAdditionalLights(
+            _visibleLights.AsSpan(0, _visibleLightCount),
+            _previewLights.AsSpan(0, _shadowCasterCount),
+            _drawObjects,
+            world.Translation,
+            _additionalLights,
+            SceneLighting.ObjectRadius(world));
+        SceneLighting.BindAdditionalLights(
+            effect,
+            _additionalBuffer,
+            _additionalScratch,
+            _additionalLights.AsSpan(0, extra),
+            _drawObjects);
+    }
+
     public void Dispose()
     {
         _cubeVertices.Dispose();
@@ -204,6 +231,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         _litEffect.Dispose();
         _lineEffect.Dispose();
         _whiteAlbedo.Dispose();
+        _additionalBuffer.Dispose();
         _shadows.Dispose();
     }
 
@@ -220,7 +248,7 @@ internal sealed class PlaceholderRenderer : IDisposable
 
         if (SceneLighting.HasAuthoredLights(objects))
         {
-            int collected = SceneLighting.CollectPreviewLights(objects, _previewLights);
+            int collected = _shadowCasterCount;
             int used = 0;
             for (int i = 0; i < collected; i++)
             {
@@ -473,6 +501,7 @@ internal sealed class PlaceholderRenderer : IDisposable
             lighting.Parameters["DiffuseColor"]?.SetValue(diffuse);
             lighting.Parameters["TextureEnabled"]?.SetValue(texture is not null ? 1f : 0f);
             lighting.Parameters["Texture"]?.SetValue(texture ?? _whiteAlbedo);
+            BindAdditional(lighting, world);
 
             lighting.CurrentTechnique = lighting.Techniques["MeshLit"];
             DrawIndexed(graphicsDevice, lighting, vertices, indices, primitives, forceOpaque: true);
@@ -748,10 +777,12 @@ internal sealed class PlaceholderRenderer : IDisposable
                 custom.Params,
                 objects,
                 eyePosition,
-                lightingEnabled);
+                lightingEnabled,
+                _previewLights.AsSpan(0, _shadowCasterCount));
             if (lightingEnabled)
             {
                 _shadows.BindReceivers(custom.Effect, _shadowCameras, _shadowLightCount, _shadowStrength);
+                BindAdditional(custom.Effect, world);
             }
             else
             {
