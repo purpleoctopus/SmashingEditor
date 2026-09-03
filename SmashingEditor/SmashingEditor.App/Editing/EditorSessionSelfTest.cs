@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SmashingEditor.Assets;
 using SmashingEditor.Core.Scenes;
@@ -579,10 +580,15 @@ internal static class EditorSessionSelfTest
             "each point light's cubemap is from its own origin, not a shared caster AABB");
         ShadowProjection.CubeFaceRect(4096, ShadowProjection.PointFaceNegY, out int faceX, out int faceY, out int faceSize);
         check(faceSize == 1024 && faceX == 3072 && faceY == 0, "six faces pack into a 4×2 atlas at mapSize/4");
-        check(SceneShadows.PointAtlasSize(1024) == 4096, "Low point atlas is 4× so faces match High");
-        check(SceneShadows.PointAtlasSize(2048) == 8192, "Medium point atlas is 4× capped at Very High");
-        check(SceneShadows.PointAtlasSize(4096) == 8192, "High point atlas matches Very High");
-        check(SceneShadows.PointAtlasSize(8192) == 8192, "Very High point atlas stays capped");
+        check(SceneShadows.PointAtlasSize(1024) == 1024, "Low atlas is 1024");
+        check(SceneShadows.PointAtlasSize(2048) == 2048, "Medium atlas is 2048");
+        check(SceneShadows.PointAtlasSize(4096) == 4096, "High atlas is 4096");
+        check(SceneShadows.PointAtlasSize(8192) == 8192, "Very High atlas is 8192");
+        check(
+            SceneShadows.PointAtlasSize(1024) < SceneShadows.PointAtlasSize(2048)
+            && SceneShadows.PointAtlasSize(2048) < SceneShadows.PointAtlasSize(4096)
+            && SceneShadows.PointAtlasSize(4096) < SceneShadows.PointAtlasSize(8192),
+            "each shadow-quality step doubles the atlas");
         SceneObject sun = SceneObject.CreateLight("sun", SceneLightKind.Directional, new Vector3Data(0f, 10f, 0f));
         SceneObject[] lamps = new SceneObject[5];
         for (int i = 0; i < lamps.Length; i++)
@@ -594,10 +600,10 @@ internal static class EditorSessionSelfTest
         SceneObject[] five = [sun, .. lamps];
         SceneObject[] visible = new SceneObject[SceneLighting.MaxVisibleLights];
         int visibleCount = SceneLighting.CollectVisibleLights(five, visible);
-        SceneObject[] shadow = new SceneObject[SceneLighting.MaxShadowMaps];
+        SceneObject[] shadow = new SceneObject[SceneLighting.MaxAtlasLights];
         int shadowCount = SceneLighting.SelectShadowCasters(visible.AsSpan(0, visibleCount), shadow);
         check(visibleCount == 6, "visible lights are not capped at 3");
-        check(shadowCount == 3 && shadow[0].Id == "sun", "shadow maps take the directional first, then 2 more");
+        check(shadowCount == 6 && shadow[0].Id == "sun", "atlas candidates take the directional first, then remaining");
         SceneObject[] extra = new SceneObject[SceneLighting.MaxAdditionalLights];
         int extraCount = SceneLighting.FillAdditionalLights(
             visible.AsSpan(0, visibleCount),
@@ -605,7 +611,38 @@ internal static class EditorSessionSelfTest
             five,
             new Vector3(0f, 1f, 0f),
             extra);
-        check(extraCount == 3, "remaining in-range lamps fill additional slots without a fourth shadow map");
+        check(extraCount == 3, "lights past the 3 shader slots fill additional (and can still sample the atlas)");
+        Rectangle[] tiles = new Rectangle[8];
+        bool[] fourSpots = [false, false, false, false];
+        int packedSpots = ShadowAtlas.Pack(fourSpots, 8192, tiles, out int spotTile);
+        check(packedSpots == 4 && spotTile == 2048, "four spots share one 8192 atlas at 2048 tiles");
+        bool[] twoPoints = [true, true];
+        int packedPoints = ShadowAtlas.Pack(twoPoints, 8192, tiles, out int pointTile);
+        check(packedPoints == 2 && pointTile == 2048, "two point lights keep 2048 faces in one 8192 atlas");
+        bool[] fourPoints = [true, true, true, true];
+        int packedFour = ShadowAtlas.Pack(fourPoints, 8192, tiles, out int fourTile);
+        check(packedFour == 4 && fourTile == 1024, "four point lights drop to 1024 faces rather than allocating a fourth map");
+        Rectangle pointBlock = new(0, 0, 8192, 4096);
+        Vector4 blockUv = ShadowAtlas.ToUv(pointBlock, 8192);
+        Vector4 posZ = ShadowAtlas.FaceUv(blockUv, ShadowProjection.PointFacePosZ);
+        Viewport posZVp = ShadowAtlas.FaceViewport(pointBlock, ShadowProjection.PointFacePosZ);
+        check(
+            MathF.Abs(posZ.Y - posZVp.Y / 8192f) < 1e-5f
+            && MathF.Abs(posZ.W - posZVp.Height / 8192f) < 1e-5f
+            && MathF.Abs(posZ.W - 0.5f * blockUv.W) < 1e-5f,
+            "point face +Z is row 1 of a 4×2 block (half the rect height, not 0.25)");
+        check(
+            MathF.Abs(0.25f * blockUv.W - posZVp.Height / 8192f) > 0.02f,
+            "0.25×block height would miss the drawn face (the shared-atlas umbra bug)");
+        check(SceneLighting.MaxVisibleLights == 256 && SceneLighting.MaxPerObjectLights == 9, "URP Forward-style caps");
+        check(SceneLighting.MaxAtlasLights == 8 && SceneLighting.MaxShaderShadowSlots == 3, "one atlas, three shader shadow slots");
+        check(SceneLighting.AdditionalTextureWidth == 72, "additional buffer stores atlas rect and VP rows");
+        string lightingXnb = Path.Combine(AppContext.BaseDirectory, "Content", "Lighting.xnb");
+        check(
+            File.Exists(lightingXnb)
+            && CompiledEffectFile.TryExtractFromXnb(File.ReadAllBytes(lightingXnb), out byte[] lightingMgfx)
+            && !CompiledEffectFile.HasDesktopGlPixelPackOverflow(lightingMgfx),
+            "Lighting.xnb pixel pack stays loadable");
         SceneObject[] fourLamps = [lamps[0], lamps[1], lamps[2], lamps[3]];
         int fourVisible = SceneLighting.CollectVisibleLights(fourLamps, visible);
         int fourShadow = SceneLighting.SelectShadowCasters(visible.AsSpan(0, fourVisible), shadow);
@@ -616,7 +653,7 @@ internal static class EditorSessionSelfTest
             fourLamps,
             floorOrigin,
             extra);
-        check(fourShadow == 3 && farExtra == 0, "origin-only range drops a 4th lamp past a long floor's pivot");
+        check(fourShadow == 4 && farExtra == 0, "origin-only range drops a 4th lamp past a long floor's pivot");
         int floorExtra = SceneLighting.FillAdditionalLights(
             visible.AsSpan(0, fourVisible),
             shadow.AsSpan(0, fourShadow),
@@ -625,7 +662,6 @@ internal static class EditorSessionSelfTest
             extra,
             objectRadius: 40f);
         check(floorExtra == 1 && extra[0].Id == "lamp_3", "mesh radius keeps a 4th lamp that still overlaps the floor");
-        check(SceneLighting.MaxVisibleLights == 256 && SceneLighting.MaxPerObjectLights == 9, "URP Forward-style caps");
         check(SceneShadows.ClosedCasterInset(1024) > SceneShadows.ClosedCasterInset(4096), "point faces inset for the atlas cell, not the full map");
         Vector3 savedTop = new(1.238593f, 5.133394f, 87.41737f);
         Vector3 savedPointLamp = new(1.15374f, 12.43457f, 87.40891f);

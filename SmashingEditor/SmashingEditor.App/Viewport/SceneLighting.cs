@@ -7,15 +7,20 @@ namespace SmashingEditor.App;
 /// <summary>
 /// Packs authored light objects into preview slots. Lighting follows URP Forward: up to
 /// <see cref="MaxVisibleLights"/> in the scene, <see cref="MaxPerObjectLights"/> per mesh.
-/// Depth textures are created per shadow caster up to <see cref="MaxShadowMaps"/> (not
-/// reserved ahead). Extra lights illuminate without a depth map. <see cref="BasicEffect"/>
-/// fallback is still three directional slots.
+/// One shared depth atlas holds as many casters as fit (see <see cref="MaxAtlasLights"/>).
+/// The shader samples three primary slots plus additional lights from a buffer (with atlas
+/// tiles when packed). <see cref="BasicEffect"/> fallback is still three directional slots.
 /// </summary>
 internal static class SceneLighting
 {
-    public const int MaxShadowMaps = 3;
+    public const int MaxShaderShadowSlots = 3;
 
-    public const int MaxSlots = MaxShadowMaps;
+    public const int MaxShadowMaps = MaxShaderShadowSlots;
+
+    public const int MaxSlots = MaxShaderShadowSlots;
+
+    /// <summary>Casters packed into the shared atlas (Unity additional-shadow budget).</summary>
+    public const int MaxAtlasLights = 8;
 
     /// <summary>URP desktop per-camera visible light limit.</summary>
     public const int MaxVisibleLights = 256;
@@ -25,7 +30,7 @@ internal static class SceneLighting
 
     public const int MaxAdditionalLights = 8;
 
-    public const int AdditionalTexelsPerLight = 4;
+    public const int AdditionalTexelsPerLight = 9;
 
     public const int AdditionalTextureWidth = MaxAdditionalLights * AdditionalTexelsPerLight;
 
@@ -75,7 +80,7 @@ internal static class SceneLighting
     public static int SelectShadowCasters(ReadOnlySpan<SceneObject> visible, Span<SceneObject> dest)
     {
         int n = 0;
-        int limit = Math.Min(dest.Length, MaxShadowMaps);
+        int limit = Math.Min(dest.Length, MaxAtlasLights);
         for (int i = 0; i < visible.Length && n < limit; i++)
         {
             if (visible[i].Light?.Kind == SceneLightKind.Directional)
@@ -110,7 +115,8 @@ internal static class SceneLighting
         Span<SceneObject> dest,
         float objectRadius = 0f)
     {
-        int max = Math.Min(dest.Length, Math.Max(0, MaxPerObjectLights - shadowCasters.Length));
+        int occupied = Math.Min(shadowCasters.Length, MaxShaderShadowSlots);
+        int max = Math.Min(dest.Length, Math.Max(0, MaxPerObjectLights - occupied));
         if (max <= 0)
         {
             return 0;
@@ -122,7 +128,7 @@ internal static class SceneLighting
         int candidates = 0;
         for (int i = 0; i < visible.Length; i++)
         {
-            if (Contains(shadowCasters, shadowCasters.Length, visible[i]))
+            if (Contains(shadowCasters, occupied, visible[i]))
             {
                 continue;
             }
@@ -169,7 +175,10 @@ internal static class SceneLighting
         Texture2D buffer,
         Vector4[] scratch,
         ReadOnlySpan<SceneObject> additional,
-        IReadOnlyList<SceneObject> objects)
+        IReadOnlyList<SceneObject> objects,
+        ReadOnlySpan<SceneObject> packed,
+        ReadOnlySpan<Vector4> packedRects,
+        ReadOnlySpan<ShadowCamera> packedCameras)
     {
         if (effect.Parameters["AdditionalLights"] is null && effect.Parameters["AdditionalLightCount"] is null)
         {
@@ -178,6 +187,7 @@ internal static class SceneLighting
 
         Array.Clear(scratch);
         int count = Math.Min(additional.Length, MaxAdditionalLights);
+        Vector4[] rows = new Vector4[4];
         for (int i = 0; i < count; i++)
         {
             if (!TryPackLight(additional[i], objects, out float type, out Vector3 color, out Vector3 position, out Vector3 direction, out float range, out float inner, out float outer))
@@ -189,7 +199,18 @@ internal static class SceneLighting
             scratch[o] = new Vector4(color, type);
             scratch[o + 1] = new Vector4(position, range);
             scratch[o + 2] = new Vector4(direction, inner);
-            scratch[o + 3] = new Vector4(outer, 0f, 0f, 0f);
+            int packedIndex = IndexOf(packed, additional[i]);
+            bool shadowed = packedIndex >= 0 && packedIndex < packedRects.Length;
+            scratch[o + 3] = new Vector4(outer, shadowed ? 1f : 0f, 0f, 0f);
+            if (shadowed)
+            {
+                scratch[o + 4] = packedRects[packedIndex];
+                ShadowAtlas.PackTransposedRows(packedCameras[packedIndex].ViewProjection, rows);
+                scratch[o + 5] = rows[0];
+                scratch[o + 6] = rows[1];
+                scratch[o + 7] = rows[2];
+                scratch[o + 8] = rows[3];
+            }
         }
 
         for (int i = count; i < MaxAdditionalLights; i++)
@@ -367,7 +388,7 @@ internal static class SceneLighting
             for (int i = 0; i < shadowCasters.Length && used < MaxSlots; i++)
             {
                 SceneObject obj = shadowCasters[i];
-                if (!TryPackLight(obj, objects, out float type, out Vector3 color, out Vector3 position, out Vector3 direction, out float range, out float inner, out float outer))
+                if (obj is null || !TryPackLight(obj, objects, out float type, out Vector3 color, out Vector3 position, out Vector3 direction, out float range, out float inner, out float outer))
                 {
                     continue;
                 }
@@ -652,15 +673,23 @@ internal static class SceneLighting
 
     private static bool Contains(ReadOnlySpan<SceneObject> list, int count, SceneObject obj)
     {
+        return IndexOf(list, count, obj) >= 0;
+    }
+
+    private static int IndexOf(ReadOnlySpan<SceneObject> list, SceneObject obj) =>
+        IndexOf(list, list.Length, obj);
+
+    private static int IndexOf(ReadOnlySpan<SceneObject> list, int count, SceneObject obj)
+    {
         for (int i = 0; i < count; i++)
         {
             if (ReferenceEquals(list[i], obj))
             {
-                return true;
+                return i;
             }
         }
 
-        return false;
+        return -1;
     }
 
     public static float ObjectRadius(Matrix world)

@@ -62,7 +62,7 @@ JSON `light.kind` is `directional` / `point` / `spot` via `JsonStringEnumConvert
 
 Legacy `settings.lights` (and `WorldSettings.Lights`) is still read and promoted into objects on load; a save writes objects and drops the settings list.
 
-The editor preview packs at most three visible lights. With `Lighting.xnb`, meshes are shaded per-pixel and sample a shadow map per light so occluders darken receivers. Without it, lights pack into `BasicEffect` directional slots (point/spot approximated from the object's origin). Sprites stay unlit billboards but still cast. See [lighting-and-effects-preview.md](./lighting-and-effects-preview.md). Known shadow-map limits: [ISS-E11-01](./issues/e11-shadow-map-preview.md). Point cubemaps: [E14](./epics/14-point-light-cubemap-shadows.md).
+The editor preview collects up to 256 visible lights; each mesh samples up to 9. With `Lighting.xnb`, meshes are shaded per-pixel and sample a **shared shadow atlas** so occluders darken receivers (three shader slots plus packed extras). Without it, lights pack into `BasicEffect` directional slots (point/spot approximated from the object's origin). Sprites stay unlit billboards but still cast. See [lighting-and-effects-preview.md](./lighting-and-effects-preview.md). Known shadow-map limits: [ISS-E11-01](./issues/e11-shadow-map-preview.md). Point cubemaps: [E14](./epics/14-point-light-cubemap-shadows.md).
 
 ### Texture filter
 

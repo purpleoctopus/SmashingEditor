@@ -30,9 +30,8 @@ public sealed class EditorSettings
     public bool RenderLights { get; set; } = true;
 
     /// <summary>
-    /// Edge length requested in Settings. Low/Medium point atlases are 4× this
-    /// (see <see cref="SceneShadows.PointAtlasSize"/>). Matches Unity Quality
-    /// steps (Low 1024, Medium 2048, High 4096, Very High 8192).
+    /// Edge length of the shadow atlas, same as Settings → Shadow resolution.
+    /// Unity-style steps: Low 1024, Medium 2048, High 4096, Very High 8192.
     /// </summary>
     public int ShadowResolution { get; set; } = SceneShadows.DefaultMapSize;
 

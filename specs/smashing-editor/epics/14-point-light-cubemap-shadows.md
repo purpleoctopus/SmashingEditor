@@ -2,7 +2,7 @@
 
 **Priority:** Could (after-MVP)  
 **Status:** Complete — see [../tasks/14-point-light-cubemap-shadows.md](../tasks/14-point-light-cubemap-shadows.md) for verification evidence.  
-**Depends on:** E11 (preview lights, `Lighting.fx` / `Lighting.xnb`, per-light 2D maps, three-light cap)  
+**Depends on:** E11 (preview lights, `Lighting.fx` / `Lighting.xnb`, shared 2D atlas, three shader shadow slots)  
 **Outcome:** A point light occludes in every direction around its origin, so a lamp above a cube darkens the floor under it and a lamp beside a cube darkens the floor behind it. Directional and spot maps stay 2D.  
 **Tasks:** [../tasks/14-point-light-cubemap-shadows.md](../tasks/14-point-light-cubemap-shadows.md)
 
@@ -33,9 +33,9 @@ Design and DesktopGL constraints: [../point-light-cubemap-shadows.md](../point-l
 
 **Acceptance criteria**
 
-- [x] Two or more visible point lights, each with a cube under it on a long thin floor, each show a local umbra in that lamp’s pool (within the three-light preview cap).
+- [x] Two or more visible point lights, each with a cube under it on a long thin floor, each show a local umbra in that lamp’s pool (packed into the shared atlas).
 - [x] A long floor does not steer any point map (no scene-AABB / union-of-cubes look).
-- [x] Extra lights over the cap still skip maps (same as E11); their fill may wash umbrae — accepted and unchanged.
+- [x] Casters that do not fit a tile still light without a depth map; their fill may wash umbrae — accepted.
 
 ---
 

@@ -29,6 +29,7 @@ public static class WorldRuntimeScaffolder
         WriteIfMissing(Path.Combine(runtimeDir, "WorldSpawner.cs"), Fill(ns, WorldSpawnerFile()));
         WriteIfMissing(Path.Combine(runtimeDir, "WorldAssets.cs"), Fill(ns, WorldAssetsFile()));
         WriteIfMissing(Path.Combine(runtimeDir, "WorldLighting.cs"), Fill(ns, WorldLightingFile()));
+        WriteIfMissing(Path.Combine(runtimeDir, "WorldShadowAtlas.cs"), Fill(ns, WorldShadowAtlasFile()));
         WriteIfMissing(Path.Combine(runtimeDir, "WorldShadows.cs"), Fill(ns, WorldShadowsFile()));
         WriteIfMissing(Path.Combine(runtimeDir, "PrimitiveMeshes.cs"), Fill(ns, PrimitiveMeshesFile()));
         WriteIfMissing(Path.Combine(runtimeDir, "WorldRenderer.cs"), Fill(ns, WorldRendererFile()));
@@ -546,9 +547,13 @@ public readonly record struct PackedLight(
 
 public static class WorldLighting
 {
-    public const int MaxShadowMaps = 3;
+    public const int MaxShaderShadowSlots = 3;
 
-    public const int MaxSlots = MaxShadowMaps;
+    public const int MaxShadowMaps = MaxShaderShadowSlots;
+
+    public const int MaxSlots = MaxShaderShadowSlots;
+
+    public const int MaxAtlasLights = 8;
 
     public const int MaxVisibleLights = 256;
 
@@ -556,7 +561,7 @@ public static class WorldLighting
 
     public const int MaxAdditionalLights = 8;
 
-    public const int AdditionalTexelsPerLight = 4;
+    public const int AdditionalTexelsPerLight = 9;
 
     public const int AdditionalTextureWidth = MaxAdditionalLights * AdditionalTexelsPerLight;
 
@@ -609,12 +614,12 @@ public static class WorldLighting
 
     public static PackedLight[] SelectShadowCasters(PackedLight[] lights)
     {
-        if (lights.Length <= MaxShadowMaps)
+        if (lights.Length <= MaxAtlasLights)
         {
             return lights;
         }
 
-        PackedLight[] dest = new PackedLight[MaxShadowMaps];
+        PackedLight[] dest = new PackedLight[MaxAtlasLights];
         int n = 0;
         for (int i = 0; i < lights.Length && n < dest.Length; i++)
         {
@@ -652,6 +657,87 @@ public static class WorldLighting
         return trimmed;
     }
 
+    public static int FillAdditional(
+        PackedLight[] all,
+        PackedLight[] shadow,
+        Vector3 objectPosition,
+        Span<PackedLight> dest,
+        float objectRadius = 0f)
+    {
+        int occupied = Math.Min(shadow.Length, MaxShaderShadowSlots);
+        int max = Math.Min(dest.Length, Math.Max(0, MaxPerObjectLights - occupied));
+        if (max <= 0)
+        {
+            return 0;
+        }
+
+        int candidates = 0;
+        float[] scores = new float[all.Length];
+        int[] order = new int[all.Length];
+        for (int i = 0; i < all.Length; i++)
+        {
+            bool used = false;
+            for (int j = 0; j < occupied; j++)
+            {
+                if (shadow[j] == all[i])
+                {
+                    used = true;
+                    break;
+                }
+            }
+
+            if (used)
+            {
+                continue;
+            }
+
+            float intensity = all[i].Color.Length();
+            float score;
+            if (all[i].Kind == WorldLightKind.Directional)
+            {
+                score = intensity * 8f;
+            }
+            else
+            {
+                float dist = Vector3.Distance(all[i].Position, objectPosition);
+                float reach = all[i].Range + MathF.Max(objectRadius, 0f);
+                if (dist > reach || all[i].Range <= 0f)
+                {
+                    continue;
+                }
+
+                score = intensity * (1f - dist / reach);
+            }
+
+            scores[candidates] = score;
+            order[candidates] = i;
+            candidates++;
+        }
+
+        for (int a = 0; a < candidates; a++)
+        {
+            int best = a;
+            for (int b = a + 1; b < candidates; b++)
+            {
+                if (scores[b] > scores[best])
+                {
+                    best = b;
+                }
+            }
+
+            (scores[a], scores[best]) = (scores[best], scores[a]);
+            (order[a], order[best]) = (order[best], order[a]);
+        }
+
+        int n = 0;
+        for (int i = 0; i < candidates && n < max; i++)
+        {
+            dest[n++] = all[order[i]];
+        }
+
+        return n;
+    }
+
     public static Texture2D CreateAdditionalBuffer(GraphicsDevice device) =>
         new(device, AdditionalTextureWidth, 1, false, SurfaceFormat.Vector4);
 
@@ -662,51 +748,39 @@ public static class WorldLighting
         PackedLight[] all,
         PackedLight[] shadow,
         Vector3 objectPosition,
-        float objectRadius = 0f)
+        float objectRadius = 0f,
+        WorldShadows? atlas = null)
     {
         if (effect.Parameters["AdditionalLights"] is null && effect.Parameters["AdditionalLightCount"] is null)
         {
             return;
         }
 
-        int max = Math.Min(MaxAdditionalLights, Math.Max(0, MaxPerObjectLights - shadow.Length));
-        int count = 0;
+        Span<PackedLight> extra = stackalloc PackedLight[MaxAdditionalLights];
+        int count = FillAdditional(all, shadow, objectPosition, extra, objectRadius);
         Array.Clear(scratch);
-        for (int i = 0; i < all.Length && count < max; i++)
+        Vector4[] rows = new Vector4[4];
+        for (int i = 0; i < count; i++)
         {
-            bool shadowed = false;
-            for (int j = 0; j < shadow.Length; j++)
-            {
-                if (shadow[j] == all[i])
-                {
-                    shadowed = true;
-                    break;
-                }
-            }
-
-            if (shadowed)
-            {
-                continue;
-            }
-
-            PackedLight light = all[i];
-            float dist = light.Kind == WorldLightKind.Directional
-                ? 0f
-                : Vector3.Distance(light.Position, objectPosition);
-            if (light.Kind != WorldLightKind.Directional && (dist > light.Range + objectRadius || light.Range <= 0f))
-            {
-                continue;
-            }
-
+            PackedLight light = extra[i];
             float type = light.Kind == WorldLightKind.Directional ? 0f : light.Kind == WorldLightKind.Point ? 1f : 2f;
             float inner = MathF.Cos(MathHelper.ToRadians(MathF.Max(light.InnerConeDegrees, 0.1f)));
             float outer = MathF.Cos(MathHelper.ToRadians(MathF.Max(light.OuterConeDegrees, light.InnerConeDegrees + 0.1f)));
-            int o = count * AdditionalTexelsPerLight;
+            int o = i * AdditionalTexelsPerLight;
             scratch[o] = new Vector4(light.Color, type);
             scratch[o + 1] = new Vector4(light.Position, light.Range);
             scratch[o + 2] = new Vector4(light.Direction, inner);
             scratch[o + 3] = new Vector4(outer, 0f, 0f, 0f);
-            count++;
+            if (atlas is not null && atlas.TryAtlas(light, out Vector4 rect, out Matrix viewProjection))
+            {
+                scratch[o + 3] = new Vector4(outer, 1f, 0f, 0f);
+                scratch[o + 4] = rect;
+                WorldShadowAtlas.PackTransposedRows(viewProjection, rows);
+                scratch[o + 5] = rows[0];
+                scratch[o + 6] = rows[1];
+                scratch[o + 7] = rows[2];
+                scratch[o + 8] = rows[3];
+            }
         }
 
         for (int i = count; i < MaxAdditionalLights; i++)
@@ -1180,6 +1254,125 @@ public sealed class PrimitiveMeshes : IDisposable
 }
 """;
 
+    private static string WorldShadowAtlasFile() =>
+        """
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace __NS__.Runtime;
+
+public static class WorldShadowAtlas
+{
+    public const int MinTile = 256;
+
+    public const int PointColumns = 4;
+
+    public const int PointRows = 2;
+
+    public static int PointBlockWidth(int tile) => tile * PointColumns;
+
+    public static int PointBlockHeight(int tile) => tile * PointRows;
+
+    public static int Pack(ReadOnlySpan<bool> isPoint, int atlasSize, Span<Rectangle> dest, out int tileSize)
+    {
+        tileSize = MinTile;
+        if (atlasSize < MinTile || dest.Length == 0 || isPoint.Length == 0)
+        {
+            return 0;
+        }
+
+        int bestCount = 0;
+        int bestTile = MinTile;
+        Rectangle[] scratch = new Rectangle[dest.Length];
+        for (int tile = atlasSize / PointColumns; tile >= MinTile; tile /= 2)
+        {
+            if (PointBlockWidth(tile) > atlasSize || PointBlockHeight(tile) > atlasSize)
+            {
+                continue;
+            }
+
+            int n = TryPack(isPoint, atlasSize, tile, scratch);
+            if (n > bestCount || (n == bestCount && n > 0 && tile > bestTile))
+            {
+                bestCount = n;
+                bestTile = tile;
+                for (int i = 0; i < n; i++)
+                {
+                    dest[i] = scratch[i];
+                }
+            }
+        }
+
+        tileSize = bestCount == 0 ? MinTile : bestTile;
+        return bestCount;
+    }
+
+    public static int TryPack(ReadOnlySpan<bool> isPoint, int atlasSize, int tile, Span<Rectangle> dest)
+    {
+        int x = 0;
+        int y = 0;
+        int rowH = 0;
+        int n = 0;
+        for (int i = 0; i < isPoint.Length && n < dest.Length; i++)
+        {
+            int w = isPoint[i] ? PointBlockWidth(tile) : tile;
+            int h = isPoint[i] ? PointBlockHeight(tile) : tile;
+            if (w > atlasSize || h > atlasSize)
+            {
+                break;
+            }
+
+            if (x > 0 && x + w > atlasSize)
+            {
+                x = 0;
+                y += rowH;
+                rowH = 0;
+            }
+
+            if (y + h > atlasSize)
+            {
+                break;
+            }
+
+            dest[n++] = new Rectangle(x, y, w, h);
+            x += w;
+            rowH = Math.Max(rowH, h);
+        }
+
+        return n;
+    }
+
+    public static Vector4 ToUv(Rectangle rect, int atlasSize)
+    {
+        float a = Math.Max(atlasSize, 1);
+        return new Vector4(rect.X / a, rect.Y / a, rect.Width / a, rect.Height / a);
+    }
+
+    public static Viewport FaceViewport(Rectangle pointBlock, int face)
+    {
+        int size = Math.Max(pointBlock.Width / PointColumns, 1);
+        int index = Math.Clamp(face, 0, 5);
+        return new Viewport(
+            pointBlock.X + (index % PointColumns) * size,
+            pointBlock.Y + (index / PointColumns) * size,
+            size,
+            size);
+    }
+
+    public static Viewport TileViewport(Rectangle tile) =>
+        new(tile.X, tile.Y, Math.Max(tile.Width, 1), Math.Max(tile.Height, 1));
+
+    public static void PackTransposedRows(Matrix viewProjection, Span<Vector4> dest)
+    {
+        Matrix t = Matrix.Transpose(viewProjection);
+        dest[0] = new Vector4(t.M11, t.M12, t.M13, t.M14);
+        dest[1] = new Vector4(t.M21, t.M22, t.M23, t.M24);
+        dest[2] = new Vector4(t.M31, t.M32, t.M33, t.M34);
+        dest[3] = new Vector4(t.M41, t.M42, t.M43, t.M44);
+    }
+}
+""";
+
     private static string WorldShadowsFile() =>
         """
 using Microsoft.Xna.Framework;
@@ -1189,16 +1382,16 @@ using __NS__;
 namespace __NS__.Runtime;
 
 /// <summary>
-/// Per-light depth maps sampled by stock <c>effects/diffuse</c>. Same compare as the editor
+/// One shared depth atlas sampled by stock <c>effects/diffuse</c>. Same compare as the editor
 /// preview (2×2 PCF, Y-flip, slope/normal bias). Point lights store six 90° faces in a 4×2
-/// atlas. Missing <see cref="DepthEffectAsset"/> leaves custom effects fully lit
-/// (<c>ShadowStrength = 0</c>).
+/// block inside that atlas. Missing <see cref="DepthEffectAsset"/> leaves custom effects fully
+/// lit (<c>ShadowStrength = 0</c>).
 /// </summary>
 public sealed class WorldShadows : IDisposable
 {
     public const string DepthEffectAsset = "effects/shadow_depth";
 
-    public const int MapSize = 2048;
+    public const int MapSize = 4096;
 
     public const int CubeFaceCount = 6;
 
@@ -1206,15 +1399,22 @@ public sealed class WorldShadows : IDisposable
 
     public const float PointFaceNear = 0.2f;
 
-    public const int MaxLights = WorldLighting.MaxSlots;
+    public const int MaxCasters = WorldLighting.MaxAtlasLights;
+
+    public const int MaxShaderSlots = WorldLighting.MaxShaderShadowSlots;
 
     private readonly GraphicsDevice _device;
-    private readonly RenderTarget2D?[] _maps = new RenderTarget2D[MaxLights];
-    private readonly WorldShadowCamera[] _cameras = new WorldShadowCamera[MaxLights];
-    private readonly bool[] _valid = new bool[MaxLights];
+    private readonly RenderTarget2D?[] _maps = new RenderTarget2D[1];
+    private readonly WorldShadowCamera[] _cameras = new WorldShadowCamera[MaxCasters];
+    private readonly PackedLight[] _sources = new PackedLight[MaxCasters];
+    private readonly bool[] _valid = new bool[MaxCasters];
+    private readonly Rectangle[] _tiles = new Rectangle[MaxCasters];
+    private readonly Vector4[] _uvs = new Vector4[MaxCasters];
+    private readonly bool[] _isPoint = new bool[MaxCasters];
     private readonly Texture2D _white;
     private readonly RasterizerState _depthRaster;
     private readonly RasterizerState _meshDepthRaster;
+    private PackedLight[] _packedLights = [];
     private bool _mapsOk;
     private int _count;
     private int _allocated;
@@ -1239,7 +1439,9 @@ public sealed class WorldShadows : IDisposable
 
     public RasterizerState MeshDepthRaster => _meshDepthRaster;
 
-    public float ClosedCasterInset => 16f / _insetMapSize;
+    public float ClosedCasterInset => 16f / Math.Max(_insetMapSize, 1);
+
+    public PackedLight[] PackedLights => _packedLights;
 
     public RasterizerState CasterRaster(WorldObjectKind kind, Matrix world, bool closedModel)
     {
@@ -1285,6 +1487,7 @@ public sealed class WorldShadows : IDisposable
     {
         Array.Clear(_valid);
         _count = 0;
+        _packedLights = [];
         if (!TrySceneBounds(spawns, objects, assets, cameraPosition, out BoundingSphere scene, out BoundingBox sceneBox, out BoundingBox casters))
         {
             EnsureMaps(0);
@@ -1305,40 +1508,72 @@ public sealed class WorldShadows : IDisposable
             ]
             : lights;
 
-        int used = Math.Min(slots.Length, MaxLights);
+        int used = Math.Min(slots.Length, MaxCasters);
+        int candidate = 0;
         for (int i = 0; i < used; i++)
         {
-            if (TryFromPacked(slots[i], scene, sceneBox, casters, out WorldShadowCamera camera))
+            if (!TryFromPacked(slots[i], scene, sceneBox, casters, out WorldShadowCamera camera))
             {
-                _cameras[i] = camera;
-                _valid[i] = true;
+                continue;
             }
+
+            _cameras[candidate] = camera;
+            _sources[candidate] = slots[i];
+            _isPoint[candidate] = camera.IsPoint;
+            _valid[candidate] = true;
+            candidate++;
         }
 
-        _count = used;
-        EnsureMaps(used);
-        if (!_mapsOk)
+        if (candidate == 0)
         {
-            _count = 0;
+            EnsureMaps(0);
             return 0;
         }
 
-        return used;
+        int packed = WorldShadowAtlas.Pack(_isPoint.AsSpan(0, candidate), MapSize, _tiles, out _);
+        for (int i = packed; i < candidate; i++)
+        {
+            _valid[i] = false;
+        }
+
+        _count = packed;
+        _packedLights = new PackedLight[packed];
+        for (int i = 0; i < packed; i++)
+        {
+            _uvs[i] = WorldShadowAtlas.ToUv(_tiles[i], MapSize);
+            _packedLights[i] = _sources[i];
+        }
+
+        EnsureMaps(packed > 0 ? 1 : 0);
+        if (!_mapsOk)
+        {
+            _count = 0;
+            _packedLights = [];
+            return 0;
+        }
+
+        return packed;
     }
 
-    public void BeginMap(int light)
+    public void BeginAtlas()
     {
-        _device.SetRenderTarget(_maps[light]);
+        _device.SetRenderTarget(_maps[0]);
         _device.Viewport = new Viewport(0, 0, MapSize, MapSize);
         _device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.White, 1f, 0);
         _insetMapSize = MapSize;
     }
 
-    public void BeginMapFace(int face)
+    public void BeginTile(int light)
     {
-        CubeFaceRect(MapSize, face, out int x, out int y, out int size);
-        _device.Viewport = new Viewport(x, y, size, size);
-        _insetMapSize = CubeFaceSize(MapSize);
+        _device.Viewport = WorldShadowAtlas.TileViewport(_tiles[light]);
+        _insetMapSize = Math.Max(_tiles[light].Width, 1);
+    }
+
+    public void BeginFace(int light, int face)
+    {
+        Viewport viewport = WorldShadowAtlas.FaceViewport(_tiles[light], face);
+        _device.Viewport = viewport;
+        _insetMapSize = Math.Max(viewport.Width, 1);
     }
 
     public bool IsPoint(int light) => light >= 0 && light < _count && _cameras[light].IsPoint;
@@ -1359,6 +1594,23 @@ public sealed class WorldShadows : IDisposable
 
         viewProjection = view * projection;
         return true;
+    }
+
+    public bool TryAtlas(PackedLight light, out Vector4 rect, out Matrix viewProjection)
+    {
+        rect = new Vector4(0f, 0f, 1f, 1f);
+        viewProjection = Matrix.Identity;
+        for (int i = 0; i < _count; i++)
+        {
+            if (_valid[i] && _sources[i] == light)
+            {
+                rect = _uvs[i];
+                viewProjection = _cameras[i].ViewProjection;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static int CubeFaceSize(int mapSize) => Math.Max(mapSize / CubeAtlasColumns, 1);
@@ -1397,22 +1649,27 @@ public sealed class WorldShadows : IDisposable
         }
 
         bool live = Available && _count > 0;
+        int slots = live ? Math.Min(_count, MaxShaderSlots) : 0;
         effect.Parameters["ShadowBias"]?.SetValue(0.001f);
         effect.Parameters["ShadowSlopeBias"]?.SetValue(0.01f);
         effect.Parameters["ShadowNormalBias"]?.SetValue(0.04f);
         effect.Parameters["ShadowTexelSize"]?.SetValue(1f / MapSize);
         effect.Parameters["ShadowStrength"]?.SetValue(live ? 1f : 0f);
-        for (int i = 0; i < MaxLights; i++)
+        Texture2D atlas = live && _maps[0] is RenderTarget2D map ? map : _white;
+        Vector4 full = new(0f, 0f, 1f, 1f);
+        for (int i = 0; i < MaxShaderSlots; i++)
         {
             string n = i.ToString();
-            if (live && i < _count && _valid[i] && _maps[i] is RenderTarget2D map)
+            if (i < slots)
             {
                 effect.Parameters["LightViewProjection" + n]?.SetValue(_cameras[i].ViewProjection);
-                effect.Parameters["ShadowMap" + n]?.SetValue(map);
+                effect.Parameters["ShadowRect" + n]?.SetValue(_uvs[i]);
+                effect.Parameters["ShadowMap" + n]?.SetValue(atlas);
             }
             else
             {
                 effect.Parameters["LightViewProjection" + n]?.SetValue(Matrix.Identity);
+                effect.Parameters["ShadowRect" + n]?.SetValue(full);
                 effect.Parameters["ShadowMap" + n]?.SetValue(_white);
             }
         }
@@ -1428,7 +1685,7 @@ public sealed class WorldShadows : IDisposable
 
     private void EnsureMaps(int count)
     {
-        int needed = Math.Clamp(count, 0, MaxLights);
+        int needed = count > 0 ? 1 : 0;
         if (Depth is null)
         {
             DisposeMaps();
@@ -1998,6 +2255,11 @@ public sealed class WorldRenderer : IDisposable
         }
 
         int count = _shadows.BuildCameras(_shadowLights, spawns, objects, _assets, cameraPosition);
+        if (count > 0)
+        {
+            _shadowLights = _shadows.PackedLights;
+        }
+
         if (count == 0)
         {
             return;
@@ -2015,16 +2277,20 @@ public sealed class WorldRenderer : IDisposable
         RenderTargetBinding[] previousTargets = _device.GetRenderTargets();
         _device.DepthStencilState = DepthStencilState.Default;
         _device.BlendState = BlendState.Opaque;
+        _shadows.BeginAtlas();
         for (int light = 0; light < count; light++)
         {
-            _shadows.BeginMap(light);
             if (!_shadows.IsLit(light))
             {
                 continue;
             }
 
-            depth.Parameters["LightPosition"]?.SetValue(_shadows.LightOrigin(light));
-            depth.Parameters["LightType"]?.SetValue(_shadows.HasOrigin(light) ? 1f : 0f);
+            Vector3 origin = _shadows.LightOrigin(light);
+            float type = _shadows.IsPoint(light) ? 1f : _shadows.HasOrigin(light) ? 2f : 0f;
+            depth.Parameters["LightPosition"]?.SetValue(origin);
+            depth.Parameters["LightType"]?.SetValue(type);
+            depth.Parameters["LightPosition0"]?.SetValue(origin);
+            depth.Parameters["LightType0"]?.SetValue(type);
             if (_shadows.IsPoint(light))
             {
                 for (int face = 0; face < WorldShadows.CubeFaceCount; face++)
@@ -2034,7 +2300,7 @@ public sealed class WorldRenderer : IDisposable
                         continue;
                     }
 
-                    _shadows.BeginMapFace(face);
+                    _shadows.BeginFace(light, face);
                     for (int i = 0; i < spawns.Length; i++)
                     {
                         DrawCaster(spawns[i], objects, cameraPosition, depth, faceVp);
@@ -2044,6 +2310,7 @@ public sealed class WorldRenderer : IDisposable
                 continue;
             }
 
+            _shadows.BeginTile(light);
             Matrix lightViewProjection = _shadows.LightViewProjection(light);
             for (int i = 0; i < spawns.Length; i++)
             {
@@ -2273,7 +2540,7 @@ public sealed class WorldRenderer : IDisposable
     {
         try
         {
-            WorldLighting.ApplyCustom(effect, world, view, projection, diffuse, texture, obj.Maps, obj.Params, _assets, lights, cameraPosition);
+            WorldLighting.ApplyCustom(effect, world, view, projection, diffuse, texture, obj.Maps, obj.Params, _assets, _shadowLights.Length > 0 ? _shadowLights : lights, cameraPosition);
             WorldLighting.BindAdditional(
                 effect,
                 _additionalBuffer,
@@ -2281,7 +2548,8 @@ public sealed class WorldRenderer : IDisposable
                 lights,
                 _shadowLights,
                 world.Translation,
-                0.5f * new Vector3(world.Right.Length(), world.Up.Length(), world.Backward.Length()).Length());
+                0.5f * new Vector3(world.Right.Length(), world.Up.Length(), world.Backward.Length()).Length(),
+                _shadows);
             _shadows.BindReceivers(effect);
             return effect.CurrentTechnique is not null;
         }

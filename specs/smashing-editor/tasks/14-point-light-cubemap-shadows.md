@@ -56,7 +56,7 @@ Replace the single point frustum in `ShadowProjection` / `SceneShadows` with ±X
 Remove point-map aim at the union of closed casters (and “look down only when none”). Each point light’s faces are from **its** origin only.
 
 **Done when**
-- [x] Two point lights with a cube under each on a long thin slab each darken their own pool (within the three-light cap).
+- [x] Two point lights with a cube under each on a long thin slab each darken their own pool (shared atlas).
 - [x] Self-test: look/FOV no longer depends on a scene-wide caster AABB.
 
 ---

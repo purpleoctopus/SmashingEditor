@@ -44,7 +44,7 @@ internal sealed class SceneShadows : IDisposable
 
     public int MapSize => _mapSize;
 
-    /// <summary>Live depth targets. Grows and shrinks with shadow casters, never past <see cref="MaxLights"/>.</summary>
+    /// <summary>Live atlas targets. 0 or 1; never past one shared map.</summary>
     public int AllocatedCount => _allocated;
 
     public Texture2D White => _white;
@@ -54,26 +54,13 @@ internal sealed class SceneShadows : IDisposable
     public RasterizerState MeshDepthRaster => _meshDepthRaster;
 
     /// <summary>
-    /// Point cubemap faces are <c>atlas / 4</c>. A 1024 atlas only gives 256² faces, and a
-    /// long umbra then jumps by huge world steps when the lamp moves. Settings below
-    /// Very High therefore bump the GPU atlas so Low matches High (4×) and High matches
-    /// Very High. Directional/spot use this same RT.
+    /// GPU atlas edge equals the Settings value. Each step doubles
+    /// (1024 → 2048 → 4096 → 8192) so Medium/High/Very High are not the same
+    /// 8192 map. Point faces are a 4×2 pack inside that atlas (face ≈ atlas/4
+    /// for one lamp). Low's 256² faces stair-step more on long umbrae — that is
+    /// the quality trade.
     /// </summary>
-    public static int PointAtlasSize(int mapSize)
-    {
-        int clamped = ClampResolution(mapSize);
-        if (clamped >= Resolutions[^1])
-        {
-            return clamped;
-        }
-
-        if (clamped >= DefaultMapSize)
-        {
-            return Resolutions[^1];
-        }
-
-        return Math.Min(clamped * 4, Resolutions[^1]);
-    }
+    public static int PointAtlasSize(int mapSize) => ClampResolution(mapSize);
 
     public static float ClosedCasterInset(int mapSize) => 16f / Math.Max(mapSize, 1);
 
@@ -89,13 +76,12 @@ internal sealed class SceneShadows : IDisposable
         return _meshDepthRaster;
     }
 
-    public Viewport CubeFaceViewport(int face)
-    {
-        ShadowProjection.CubeFaceRect(_mapSize, face, out int x, out int y, out int size);
-        return new Viewport(x, y, size, size);
-    }
+    public Viewport FaceViewport(Rectangle pointBlock, int face) =>
+        ShadowAtlas.FaceViewport(pointBlock, face);
 
-    public RenderTarget2D Map(int index) => _maps[index]!;
+    public Viewport TileViewport(Rectangle tile) => ShadowAtlas.TileViewport(tile);
+
+    public RenderTarget2D Map => _maps[0]!;
 
     public static int ClampResolution(int size)
     {
@@ -119,7 +105,7 @@ internal sealed class SceneShadows : IDisposable
     {
         int clamped = ClampResolution(size);
         int gpu = PointAtlasSize(clamped);
-        int needed = Math.Clamp(mapCount, 0, MaxLights);
+        int needed = mapCount > 0 ? 1 : 0;
         if (Effect is null)
         {
             DisposeMaps();
@@ -150,15 +136,21 @@ internal sealed class SceneShadows : IDisposable
         AllocateMaps(clamped, needed);
     }
 
-    public void BindLights(Effect effect, ReadOnlySpan<ShadowCamera> cameras, int count, float strength = 1f)
+    public void BindLights(
+        Effect effect,
+        ReadOnlySpan<ShadowCamera> cameras,
+        ReadOnlySpan<Vector4> rects,
+        int count,
+        float strength = 1f)
     {
-        effect.Parameters["LightCount"]?.SetValue((float)count);
-        BindReceiverUniforms(effect, cameras, count, strength);
+        int slots = Math.Min(count, MaxLights);
+        effect.Parameters["LightCount"]?.SetValue((float)slots);
+        BindReceiverUniforms(effect, cameras, rects, slots, strength);
         effect.Parameters["AmbientColor"]?.SetValue(new Vector3(0.16f, 0.16f, 0.18f));
         for (int i = 0; i < MaxLights; i++)
         {
             string n = i.ToString();
-            if (i < count)
+            if (i < slots)
             {
                 ShadowCamera camera = cameras[i];
                 effect.Parameters["LightColor" + n]?.SetValue(camera.Color);
@@ -176,14 +168,19 @@ internal sealed class SceneShadows : IDisposable
         }
     }
 
-    public void BindReceivers(Effect effect, ReadOnlySpan<ShadowCamera> cameras, int count, float strength)
+    public void BindReceivers(
+        Effect effect,
+        ReadOnlySpan<ShadowCamera> cameras,
+        ReadOnlySpan<Vector4> rects,
+        int count,
+        float strength)
     {
         if (effect.Parameters["ShadowMap0"] is null && effect.Parameters["LightViewProjection0"] is null)
         {
             return;
         }
 
-        BindReceiverUniforms(effect, cameras, count, strength);
+        BindReceiverUniforms(effect, cameras, rects, Math.Min(count, MaxLights), strength);
     }
 
     public void Dispose()
@@ -194,7 +191,12 @@ internal sealed class SceneShadows : IDisposable
         _meshDepthRaster.Dispose();
     }
 
-    private void BindReceiverUniforms(Effect effect, ReadOnlySpan<ShadowCamera> cameras, int count, float strength)
+    private void BindReceiverUniforms(
+        Effect effect,
+        ReadOnlySpan<ShadowCamera> cameras,
+        ReadOnlySpan<Vector4> rects,
+        int count,
+        float strength)
     {
         // World-space push *away from the light* (see SampleShadow). 0.04 covers a cube
         // sitting ~0.02 above a slab; outward *normal* offset was peter-panning instead.
@@ -203,17 +205,21 @@ internal sealed class SceneShadows : IDisposable
         effect.Parameters["ShadowNormalBias"]?.SetValue(0.04f);
         effect.Parameters["ShadowTexelSize"]?.SetValue(1f / Math.Max(_mapSize, 1));
         effect.Parameters["ShadowStrength"]?.SetValue(MathHelper.Clamp(strength, 0f, 1f));
+        Texture2D atlas = _mapsOk && _maps[0] is RenderTarget2D map ? map : _white;
+        Vector4 full = new(0f, 0f, 1f, 1f);
         for (int i = 0; i < MaxLights; i++)
         {
             string n = i.ToString();
-            if (i < count && _mapsOk && _maps[i] is RenderTarget2D map)
+            if (i < count)
             {
                 effect.Parameters["LightViewProjection" + n]?.SetValue(cameras[i].ViewProjection);
-                effect.Parameters["ShadowMap" + n]?.SetValue(map);
+                effect.Parameters["ShadowRect" + n]?.SetValue(i < rects.Length ? rects[i] : full);
+                effect.Parameters["ShadowMap" + n]?.SetValue(atlas);
             }
             else
             {
                 effect.Parameters["LightViewProjection" + n]?.SetValue(Matrix.Identity);
+                effect.Parameters["ShadowRect" + n]?.SetValue(full);
                 effect.Parameters["ShadowMap" + n]?.SetValue(_white);
             }
         }

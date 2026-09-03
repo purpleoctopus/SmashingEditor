@@ -16,8 +16,8 @@ internal static class ShadowProjection
 
     /// <summary>
     /// Point lights store six faces in one square map (4×2 atlas, two cells unused).
-    /// Face size is <c>atlas / 4</c>. Low/Medium editor atlases are 4× the
-    /// Settings value (see <c>SceneShadows.PointAtlasSize</c>) so a face is not 256px.
+    /// Face size is <c>atlas / 4</c> for a single point lamp (4×2 pack). The GPU
+    /// atlas is the Settings resolution (see <c>SceneShadows.PointAtlasSize</c>).
     /// Gizmo rotation is ignored.
     /// Face pick is still the 90° largest-axis octant. Render/sample FOV is 90° plus a
     /// small Unity-style guard so a caster on the 45° join is not on the clip plane.

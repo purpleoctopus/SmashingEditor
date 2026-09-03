@@ -37,9 +37,13 @@ internal sealed class PlaceholderRenderer : IDisposable
     private readonly VertexPositionColor[] _selectionLines = new VertexPositionColor[24];
     private readonly List<SceneObject> _sprites = [];
     private readonly SceneObject[] _visibleLights = new SceneObject[SceneLighting.MaxVisibleLights];
-    private readonly SceneObject[] _previewLights = new SceneObject[SceneLighting.MaxShadowMaps];
+    private readonly SceneObject[] _previewLights = new SceneObject[SceneLighting.MaxAtlasLights];
+    private readonly SceneObject[] _shadowObjects = new SceneObject[SceneLighting.MaxAtlasLights];
     private readonly SceneObject[] _additionalLights = new SceneObject[SceneLighting.MaxAdditionalLights];
-    private readonly ShadowCamera[] _shadowCameras = new ShadowCamera[SceneLighting.MaxShadowMaps];
+    private readonly ShadowCamera[] _shadowCameras = new ShadowCamera[SceneLighting.MaxAtlasLights];
+    private readonly Rectangle[] _packedPixels = new Rectangle[SceneLighting.MaxAtlasLights];
+    private readonly Vector4[] _packedRects = new Vector4[SceneLighting.MaxAtlasLights];
+    private readonly bool[] _packedIsPoint = new bool[SceneLighting.MaxAtlasLights];
     private readonly Texture2D _additionalBuffer;
     private readonly Vector4[] _additionalScratch = new Vector4[SceneLighting.AdditionalTextureWidth];
     private IReadOnlyList<SceneObject> _drawObjects = [];
@@ -125,12 +129,36 @@ internal sealed class PlaceholderRenderer : IDisposable
             _shadows.EnsureSize(shadowResolution, shadowLights);
             if (_shadows.Available && shadowLights > 0)
             {
-                DrawShadowMaps(graphicsDevice, objects, cameraPosition, preview, pixelsPerUnit, shadowLights);
+                for (int i = 0; i < shadowLights; i++)
+                {
+                    _packedIsPoint[i] = _shadowCameras[i].IsPoint;
+                }
+
+                int packed = ShadowAtlas.Pack(
+                    _packedIsPoint.AsSpan(0, shadowLights),
+                    _shadows.MapSize,
+                    _packedPixels,
+                    out _);
+                _shadowLightCount = packed;
+                for (int i = 0; i < packed; i++)
+                {
+                    _packedRects[i] = ShadowAtlas.ToUv(_packedPixels[i], _shadows.MapSize);
+                }
+
+                if (packed > 0)
+                {
+                    DrawShadowMaps(graphicsDevice, objects, cameraPosition, preview, pixelsPerUnit, packed);
+                }
             }
 
             if (_shadows.Available)
             {
-                _shadows.BindLights(_shadows.Effect, _shadowCameras, shadowLights, shadowStrength);
+                _shadows.BindLights(
+                    _shadows.Effect,
+                    _shadowCameras,
+                    _packedRects,
+                    _shadowLightCount,
+                    shadowStrength);
             }
             graphicsDevice.SamplerStates[0] = SamplerState.LinearClamp;
             graphicsDevice.BlendState = BlendState.Opaque;
@@ -207,7 +235,7 @@ internal sealed class PlaceholderRenderer : IDisposable
     {
         int extra = SceneLighting.FillAdditionalLights(
             _visibleLights.AsSpan(0, _visibleLightCount),
-            _previewLights.AsSpan(0, _shadowCasterCount),
+            _shadowObjects.AsSpan(0, _shadowLightCount),
             _drawObjects,
             world.Translation,
             _additionalLights,
@@ -217,7 +245,10 @@ internal sealed class PlaceholderRenderer : IDisposable
             _additionalBuffer,
             _additionalScratch,
             _additionalLights.AsSpan(0, extra),
-            _drawObjects);
+            _drawObjects,
+            _shadowObjects.AsSpan(0, _shadowLightCount),
+            _packedRects.AsSpan(0, _shadowLightCount),
+            _shadowCameras.AsSpan(0, _shadowLightCount));
     }
 
     public void Dispose()
@@ -255,6 +286,7 @@ internal sealed class PlaceholderRenderer : IDisposable
                 if (ShadowProjection.TryFromLight(_previewLights[i], scene, out ShadowCamera camera, objects, sceneBox, casters))
                 {
                     _shadowCameras[used] = camera;
+                    _shadowObjects[used] = _previewLights[i];
                     used++;
                 }
             }
@@ -296,15 +328,17 @@ internal sealed class PlaceholderRenderer : IDisposable
         graphicsDevice.DepthStencilState = DepthStencilState.Default;
         graphicsDevice.BlendState = BlendState.Opaque;
 
+        graphicsDevice.SetRenderTarget(_shadows.Map);
+        graphicsDevice.Viewport = new Viewport(0, 0, _shadows.MapSize, _shadows.MapSize);
+        graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.White, 1f, 0);
+
         for (int light = 0; light < lightCount; light++)
         {
-            graphicsDevice.SetRenderTarget(_shadows.Map(light));
-            graphicsDevice.Viewport = new Viewport(0, 0, _shadows.MapSize, _shadows.MapSize);
-            graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.White, 1f, 0);
             ShadowCamera camera = _shadowCameras[light];
+            Rectangle tile = _packedPixels[light];
             if (camera.IsPoint)
             {
-                int faceSize = ShadowProjection.CubeFaceSize(_shadows.MapSize);
+                int faceSize = Math.Max(tile.Width / ShadowAtlas.PointColumns, 1);
                 float closedInset = SceneShadows.ClosedCasterInset(faceSize);
                 for (int face = 0; face < ShadowProjection.CubeFaceCount; face++)
                 {
@@ -313,7 +347,7 @@ internal sealed class PlaceholderRenderer : IDisposable
                         continue;
                     }
 
-                    graphicsDevice.Viewport = _shadows.CubeFaceViewport(face);
+                    graphicsDevice.Viewport = _shadows.FaceViewport(tile, face);
                     DrawShadowCasters(
                         graphicsDevice,
                         effect,
@@ -330,7 +364,7 @@ internal sealed class PlaceholderRenderer : IDisposable
                 continue;
             }
 
-            graphicsDevice.Viewport = new Viewport(0, 0, _shadows.MapSize, _shadows.MapSize);
+            graphicsDevice.Viewport = _shadows.TileViewport(tile);
             DrawShadowCasters(
                 graphicsDevice,
                 effect,
@@ -339,7 +373,7 @@ internal sealed class PlaceholderRenderer : IDisposable
                 preview,
                 pixelsPerUnit,
                 camera.ViewProjection,
-                _shadows.ClosedCasterInset(),
+                SceneShadows.ClosedCasterInset(Math.Max(tile.Width, 1)),
                 camera.Position,
                 camera.Type);
         }
@@ -778,15 +812,20 @@ internal sealed class PlaceholderRenderer : IDisposable
                 objects,
                 eyePosition,
                 lightingEnabled,
-                _previewLights.AsSpan(0, _shadowCasterCount));
+                _shadowObjects.AsSpan(0, _shadowLightCount));
             if (lightingEnabled)
             {
-                _shadows.BindReceivers(custom.Effect, _shadowCameras, _shadowLightCount, _shadowStrength);
+                _shadows.BindReceivers(
+                    custom.Effect,
+                    _shadowCameras,
+                    _packedRects,
+                    _shadowLightCount,
+                    _shadowStrength);
                 BindAdditional(custom.Effect, world);
             }
             else
             {
-                _shadows.BindReceivers(custom.Effect, _shadowCameras, 0, 0f);
+                _shadows.BindReceivers(custom.Effect, _shadowCameras, _packedRects, 0, 0f);
             }
 
             DrawIndexed(graphicsDevice, custom.Effect, vertices, indices, primitiveCount);

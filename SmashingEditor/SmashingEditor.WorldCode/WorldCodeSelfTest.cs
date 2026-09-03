@@ -317,17 +317,24 @@ public static class WorldCodeSelfTest
                 File.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs")),
                 "new project writes WorldShadows.cs");
             Check(
+                File.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadowAtlas.cs")),
+                "new project writes WorldShadowAtlas.cs");
+            Check(
                 File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs"))
                     .Contains("TryPointFaceViewProjection", StringComparison.Ordinal),
                 "runtime helpers include WorldShadows.TryPointFaceViewProjection");
             Check(
                 File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs"))
-                    .Contains("EnsureMaps", StringComparison.Ordinal),
-                "runtime helpers allocate shadow maps per caster");
+                    .Contains("BeginAtlas", StringComparison.Ordinal),
+                "runtime helpers pack casters into one shared atlas");
             Check(
                 File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldLighting.cs"))
                     .Contains("MaxVisibleLights = 256", StringComparison.Ordinal),
                 "runtime helpers include WorldLighting.MaxVisibleLights");
+            Check(
+                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldLighting.cs"))
+                    .Contains("MaxAtlasLights = 8", StringComparison.Ordinal),
+                "runtime helpers pack extra casters into the shared atlas");
             Check(
                 File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldLighting.cs"))
                     .Contains("objectRadius", StringComparison.Ordinal),
