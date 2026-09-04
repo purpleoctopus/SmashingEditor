@@ -217,6 +217,23 @@ static int SelfTest()
     SceneObject lamp = reloaded.Objects[5];
     Expect(lamp.Light is { Kind: SceneLightKind.Point, Range: 6f, Intensity: 1.5f }, "point light data preserved", failures);
     Expect(lamp.Transform.Position == new Vector3Data(2f, 3f, 0f), "lamp position preserved", failures);
+    Expect(sun.Light is { ShadowType: LightShadowType.Soft }, "default shadow type is soft", failures);
+
+    SceneData shadowScene = SceneData.CreateEmpty("shadows");
+    SceneObject hardLamp = SceneObject.CreateLight("hard", SceneLightKind.Spot, new Vector3Data(0f, 2f, 0f));
+    hardLamp.Light!.ShadowType = LightShadowType.Hard;
+    hardLamp.Light.ShadowStrength = 0.6f;
+    hardLamp.Light.ShadowResolution = 2048;
+    hardLamp.Light.ShadowColor = new Vector3Data(0.2f, 0f, 0f);
+    shadowScene.Objects.Add(hardLamp);
+    string shadowJson = SceneSerializer.ToJson(shadowScene);
+    Expect(shadowJson.Contains("\"shadowType\": \"hard\"", StringComparison.Ordinal), "hard shadow type serialized", failures);
+    Expect(!shadowJson.Contains("castsShadows", StringComparison.Ordinal), "computed shadow flags stay out of JSON", failures);
+    SceneObject hardReloaded = SceneSerializer.FromJson(shadowJson).Objects[0];
+    Expect(
+        hardReloaded.Light is { ShadowType: LightShadowType.Hard, ShadowStrength: 0.6f, ShadowResolution: 2048 },
+        "per-light shadow fields round-trip in JSON",
+        failures);
 
     SceneObject sprite = reloaded.Objects[1];
     Expect(sprite.Kind == SceneObjectKind.Sprite, "sprite kind preserved", failures);

@@ -122,7 +122,12 @@ internal static class ShadowProjection
         return true;
     }
 
-    public static bool TryDirectional(Vector3 travel, BoundingSphere scene, out Matrix view, out Matrix projection)
+    public static bool TryDirectional(
+        Vector3 travel,
+        BoundingSphere scene,
+        out Matrix view,
+        out Matrix projection,
+        float nearPlane = 0.5f)
     {
         view = Matrix.Identity;
         projection = Matrix.Identity;
@@ -138,7 +143,8 @@ internal static class ShadowProjection
         Vector3 up = MathF.Abs(Vector3.Dot(travel, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
         view = Matrix.CreateLookAt(eye, center, up);
         float size = radius * 2.4f;
-        projection = Matrix.CreateOrthographic(size, size, 0.5f, (radius * 4f) + 4f);
+        float near = MathF.Max(nearPlane, 0.05f);
+        projection = Matrix.CreateOrthographic(size, size, near, (radius * 4f) + 4f);
         return true;
     }
 
@@ -176,10 +182,14 @@ internal static class ShadowProjection
         Matrix projection;
         float type;
         float range = data.Range;
+        float near = Math.Clamp(
+            float.IsFinite(data.ShadowNearPlane) ? data.ShadowNearPlane : LightData.DefaultShadowNearPlane,
+            0.05f,
+            50f);
         switch (data.Kind)
         {
             case SceneLightKind.Directional:
-                if (!TryDirectional(travel, scene, out view, out projection))
+                if (!TryDirectional(travel, scene, out view, out projection, near))
                 {
                     return false;
                 }
@@ -188,7 +198,7 @@ internal static class ShadowProjection
                 range = 0f;
                 break;
             case SceneLightKind.Point:
-                if (!TryPointFace(position, range, PointFaceNegY, out view, out projection))
+                if (!TryPointFace(position, range, PointFaceNegY, out view, out projection, near))
                 {
                     return false;
                 }
@@ -201,7 +211,7 @@ internal static class ShadowProjection
                     return false;
                 }
 
-                if (!TrySpot(position, travel, range, data.OuterConeDegrees, scene, sceneBox, out view, out projection))
+                if (!TrySpot(position, travel, range, data.OuterConeDegrees, scene, sceneBox, out view, out projection, near))
                 {
                     return false;
                 }
@@ -214,7 +224,17 @@ internal static class ShadowProjection
 
         float inner = MathF.Cos(MathHelper.ToRadians(MathF.Max(data.InnerConeDegrees, 0.1f)));
         float outer = MathF.Cos(MathHelper.ToRadians(MathF.Max(data.OuterConeDegrees, data.InnerConeDegrees + 0.1f)));
-        camera = new ShadowCamera(view, projection, color, position, travel, type, range, inner, outer);
+        camera = new ShadowCamera(
+            view,
+            projection,
+            color,
+            position,
+            travel,
+            type,
+            range,
+            inner,
+            outer,
+            ShadowSample.FromLight(data));
         return true;
     }
 
@@ -268,7 +288,8 @@ internal static class ShadowProjection
         float range,
         int face,
         out Matrix view,
-        out Matrix projection)
+        out Matrix projection,
+        float nearPlane = PointFaceNear)
     {
         view = Matrix.Identity;
         projection = Matrix.Identity;
@@ -279,7 +300,7 @@ internal static class ShadowProjection
 
         PointFaceLook(face, out Vector3 look, out Vector3 up);
         view = Matrix.CreateLookAt(position, position + look, up);
-        float near = PointFaceNear;
+        float near = MathF.Max(nearPlane, 0.05f);
         float far = MathF.Max(range, near + 1f);
         projection = Matrix.CreatePerspectiveFieldOfView(
             MathHelper.ToRadians(PointFaceFovDegrees),
@@ -383,7 +404,8 @@ internal static class ShadowProjection
         BoundingSphere scene,
         BoundingBox sceneBox,
         out Matrix view,
-        out Matrix projection)
+        out Matrix projection,
+        float nearPlane = PointFaceNear)
     {
         view = Matrix.Identity;
         projection = Matrix.Identity;
@@ -396,7 +418,7 @@ internal static class ShadowProjection
         Vector3 up = MathF.Abs(Vector3.Dot(travel, Vector3.Up)) > 0.94f ? Vector3.Backward : Vector3.Up;
         view = Matrix.CreateLookAt(position, position + travel, up);
         float fov = MathHelper.ToRadians(Math.Clamp(outerConeDegrees * 2f, 1f, 170f));
-        PerspectiveClipPlanes(position, travel, range, scene, view, sceneBox, out float near, out float far);
+        PerspectiveClipPlanes(position, travel, range, scene, view, sceneBox, out float near, out float far, nearPlane);
         projection = Matrix.CreatePerspectiveFieldOfView(fov, 1f, near, far);
         return true;
     }
@@ -424,11 +446,13 @@ internal static class ShadowProjection
         Matrix view,
         BoundingBox sceneBox,
         out float near,
-        out float far)
+        out float far,
+        float minNear = PointFaceNear)
     {
+        float floor = MathF.Max(minNear, 0.05f);
         if (HasVolume(sceneBox))
         {
-            ClipFromViewBox(view, sceneBox, range, lightPosition, out near, out far);
+            ClipFromViewBox(view, sceneBox, range, lightPosition, out near, out far, floor);
             return;
         }
 
@@ -444,7 +468,7 @@ internal static class ShadowProjection
         float radius = MathF.Max(scene.Radius, 0.5f);
         float along = Vector3.Dot(scene.Center - lightPosition, look);
         const float slack = 0.5f;
-        near = 0.2f;
+        near = floor;
         if (float.IsFinite(along))
         {
             near = MathF.Max(near, along - radius - slack);
@@ -469,9 +493,10 @@ internal static class ShadowProjection
         float range,
         Vector3 lightPosition,
         out float near,
-        out float far)
+        out float far,
+        float minNear = PointFaceNear)
     {
-        near = 0.2f;
+        near = MathF.Max(minNear, 0.05f);
         far = MathF.Max(range, near + 1f);
         float closest = DistanceToAabb(lightPosition, box);
         if (closest > 0f)
@@ -538,6 +563,66 @@ internal static class ShadowProjection
         float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
 }
 
+internal readonly struct ShadowSample
+{
+    public static ShadowSample Default { get; } = FromLight(new LightData());
+
+    public ShadowSample(
+        float strength,
+        float bias,
+        float normalBias,
+        bool soft,
+        Vector3 tint,
+        float near,
+        int resolution)
+    {
+        Strength = strength;
+        Bias = bias;
+        NormalBias = normalBias;
+        Soft = soft;
+        Tint = tint;
+        Near = near;
+        Resolution = resolution;
+    }
+
+    public static ShadowSample FromLight(LightData data)
+    {
+        float strength = float.IsFinite(data.ShadowStrength)
+            ? Math.Clamp(data.ShadowStrength, 0f, 1f)
+            : LightData.DefaultShadowStrength;
+        float bias = float.IsFinite(data.ShadowBias) ? Math.Max(data.ShadowBias, 0f) : LightData.DefaultShadowBias;
+        float normal = float.IsFinite(data.ShadowNormalBias)
+            ? Math.Max(data.ShadowNormalBias, 0f)
+            : LightData.DefaultShadowNormalBias;
+        float near = float.IsFinite(data.ShadowNearPlane)
+            ? Math.Clamp(data.ShadowNearPlane, 0.05f, 50f)
+            : LightData.DefaultShadowNearPlane;
+        int resolution = data.ShadowResolution > 0 ? data.ShadowResolution : LightData.DefaultShadowResolution;
+        Vector3 tint = new(data.ShadowColor.X, data.ShadowColor.Y, data.ShadowColor.Z);
+        if (!float.IsFinite(tint.X) || !float.IsFinite(tint.Y) || !float.IsFinite(tint.Z))
+        {
+            tint = Vector3.Zero;
+        }
+
+        tint = Vector3.Clamp(tint, Vector3.Zero, Vector3.One);
+        return new ShadowSample(strength, bias, normal, data.SoftShadows, tint, near, resolution);
+    }
+
+    public float Strength { get; }
+
+    public float Bias { get; }
+
+    public float NormalBias { get; }
+
+    public bool Soft { get; }
+
+    public Vector3 Tint { get; }
+
+    public float Near { get; }
+
+    public int Resolution { get; }
+}
+
 internal readonly struct ShadowCamera
 {
     public ShadowCamera(
@@ -549,7 +634,8 @@ internal readonly struct ShadowCamera
         float type,
         float range,
         float inner,
-        float outer)
+        float outer,
+        ShadowSample? sample = null)
     {
         View = view;
         Projection = projection;
@@ -560,6 +646,7 @@ internal readonly struct ShadowCamera
         Range = range;
         Inner = inner;
         Outer = outer;
+        Sample = sample ?? ShadowSample.Default;
     }
 
     public bool IsPoint => Type > 0.5f && Type < 1.5f;
@@ -574,4 +661,5 @@ internal readonly struct ShadowCamera
     public float Range { get; }
     public float Inner { get; }
     public float Outer { get; }
+    public ShadowSample Sample { get; }
 }

@@ -11,6 +11,8 @@ internal static class PropertyPanel
     private static readonly string[] KindNames = ["mesh", "sprite", "camera", "light"];
     private static readonly string[] FilterNames = ["point", "linear"];
     private static readonly string[] LightKindNames = ["directional", "point", "spot"];
+    private static readonly string[] ShadowTypeNames = ["none", "hard", "soft"];
+    private static readonly string[] ShadowResolutionNames = ["Low (1024)", "Medium (2048)", "High (4096)", "Very High (8192)"];
 
     public static bool Hovered { get; private set; }
 
@@ -386,6 +388,97 @@ internal static class PropertyPanel
             {
                 scene.Undo.EndCoalesce();
             }
+        }
+
+        ImGui.Separator();
+        int shadowType = data.ShadowType switch
+        {
+            LightShadowType.None => 0,
+            LightShadowType.Hard => 1,
+            _ => 2
+        };
+        if (ImGui.Combo("Shadow Type", ref shadowType, ShadowTypeNames, ShadowTypeNames.Length))
+        {
+            LightShadowType next = shadowType switch
+            {
+                0 => LightShadowType.None,
+                1 => LightShadowType.Hard,
+                _ => LightShadowType.Soft
+            };
+            scene.TrySetSelectedLightShadowType(next);
+        }
+
+        if (data.ShadowType == LightShadowType.None)
+        {
+            return;
+        }
+
+        Vector3 shadowColor = ToNumerics(data.ShadowColor);
+        if (ImGui.ColorEdit3("Shadow Color", ref shadowColor))
+        {
+            scene.TrySetSelectedLightShadowColor(FromNumerics(shadowColor), "inspector-light-shadow-color");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
+        }
+
+        float shadowStrength = data.ShadowStrength;
+        if (ImGui.SliderFloat("Shadow Strength", ref shadowStrength, 0f, 1f))
+        {
+            scene.TrySetSelectedLightShadowStrength(shadowStrength, "inspector-light-shadow-strength");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
+        }
+
+        int resolutionIndex = Array.IndexOf(SceneShadows.Resolutions, SceneShadows.ClampResolution(data.ShadowResolution));
+        if (resolutionIndex < 0)
+        {
+            resolutionIndex = Array.IndexOf(SceneShadows.Resolutions, SceneShadows.DefaultMapSize);
+        }
+
+        if (ImGui.Combo("Shadow Resolution", ref resolutionIndex, ShadowResolutionNames, ShadowResolutionNames.Length)
+            && resolutionIndex >= 0
+            && resolutionIndex < SceneShadows.Resolutions.Length)
+        {
+            scene.TrySetSelectedLightShadowResolution(SceneShadows.Resolutions[resolutionIndex]);
+        }
+
+        float bias = data.ShadowBias;
+        if (ImGui.DragFloat("Shadow Bias", ref bias, 0.0001f, 0f, 0.1f, "%.4f"))
+        {
+            scene.TrySetSelectedLightShadowBias(bias, "inspector-light-shadow-bias");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
+        }
+
+        float normalBias = data.ShadowNormalBias;
+        if (ImGui.DragFloat("Normal Bias", ref normalBias, 0.001f, 0f, 1f, "%.3f"))
+        {
+            scene.TrySetSelectedLightShadowNormalBias(normalBias, "inspector-light-shadow-normal");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
+        }
+
+        float nearPlane = data.ShadowNearPlane;
+        if (ImGui.DragFloat("Near Plane", ref nearPlane, 0.01f, 0.05f, 50f, "%.2f"))
+        {
+            scene.TrySetSelectedLightShadowNearPlane(nearPlane, "inspector-light-shadow-near");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
         }
     }
 

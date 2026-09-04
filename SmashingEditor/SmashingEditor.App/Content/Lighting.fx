@@ -29,6 +29,8 @@ float4 ShadowRect1 = float4(0, 0, 1, 1);
 float4 ShadowRect2 = float4(0, 0, 1, 1);
 texture AdditionalLights;
 sampler AdditionalLightsSampler = sampler_state { Texture = <AdditionalLights>; MinFilter = Point; MagFilter = Point; AddressU = Clamp; AddressV = Clamp; };
+texture ShadowLightParams;
+sampler ShadowLightParamsSampler = sampler_state { Texture = <ShadowLightParams>; MinFilter = Point; MagFilter = Point; AddressU = Clamp; AddressV = Clamp; };
 
 float3 LightColor0;
 float3 LightColor1;
@@ -139,21 +141,43 @@ LitVSOutput LitVS(LitVSInput input)
     return output;
 }
 
-float SampleShadow(
+float4 ShadowParamsOf(float slot)
+{
+    float u = (slot * 2.0 + 0.5) / 16.0;
+    return tex2Dlod(ShadowLightParamsSampler, float4(u, 0.5, 0, 0));
+}
+
+float4 ShadowTintNearOf(float slot)
+{
+    float u = (slot * 2.0 + 1.5) / 16.0;
+    return tex2Dlod(ShadowLightParamsSampler, float4(u, 0.5, 0, 0));
+}
+
+float3 ApplyShadowFactor(float lit, float strength, float3 tint)
+{
+    float s = lerp(1.0, lit, saturate(strength * ShadowStrength));
+    return lerp(tint, float3(1, 1, 1), s);
+}
+
+float3 SampleShadow(
     sampler2D shadowSampler,
     float4x4 lightViewProjection,
     float4 rect,
     float3 worldPos,
     float ndotl,
-    float3 toLight)
+    float3 toLight,
+    float slot)
 {
+    float4 p = ShadowParamsOf(slot);
+    float normalBias = p.y > 0 ? p.y : ShadowNormalBias;
+    float shadowBias = p.x > 0 ? p.x : ShadowBias;
     // Push the receiver away from the light (same ray, deeper). Outward normal
     // offset lifted the floor into the 0.02 air gap under a sitting cube.
-    float3 samplePos = worldPos - toLight * ShadowNormalBias;
+    float3 samplePos = worldPos - toLight * normalBias;
     float4 clip = mul(float4(samplePos, 1), lightViewProjection);
     if (clip.w <= 0)
     {
-        return 1;
+        return ApplyShadowFactor(1, p.z, ShadowTintNearOf(slot).xyz);
     }
 
     float3 proj = clip.xyz / clip.w;
@@ -162,23 +186,32 @@ float SampleShadow(
     float current = proj.z;
     if (uv.x < 0 || uv.x > 1 || uv.y < 0 || uv.y > 1 || current > 1)
     {
-        return 1;
+        return ApplyShadowFactor(1, p.z, ShadowTintNearOf(slot).xyz);
     }
 
-    float bias = max(ShadowSlopeBias * (1.0 - ndotl), ShadowBias);
+    float bias = max(ShadowSlopeBias * (1.0 - ndotl), shadowBias);
     bias += ShadowTexelSize * 10.0 * (1.0 - ndotl);
     bias *= saturate(1.1 - current);
 
     float2 atlasUv = rect.xy + uv * rect.zw;
-    float2 o = 0.5 * ShadowTexelSize / max(rect.zw, 0.0001);
     float2 lo = rect.xy;
     float2 hi = rect.xy + rect.zw;
     float lit = 0;
-    lit += current - bias > tex2Dlod(shadowSampler, float4(clamp(atlasUv + float2(-o.x, -o.y), lo, hi), 0, 0)).r ? 0.0 : 1.0;
-    lit += current - bias > tex2Dlod(shadowSampler, float4(clamp(atlasUv + float2(o.x, -o.y), lo, hi), 0, 0)).r ? 0.0 : 1.0;
-    lit += current - bias > tex2Dlod(shadowSampler, float4(clamp(atlasUv + float2(-o.x, o.y), lo, hi), 0, 0)).r ? 0.0 : 1.0;
-    lit += current - bias > tex2Dlod(shadowSampler, float4(clamp(atlasUv + float2(o.x, o.y), lo, hi), 0, 0)).r ? 0.0 : 1.0;
-    return lerp(1.0, lit * 0.25, saturate(ShadowStrength));
+    if (p.w > 0.5)
+    {
+        float2 o = 0.5 * ShadowTexelSize / max(rect.zw, 0.0001);
+        lit += current - bias > tex2Dlod(shadowSampler, float4(clamp(atlasUv + float2(-o.x, -o.y), lo, hi), 0, 0)).r ? 0.0 : 1.0;
+        lit += current - bias > tex2Dlod(shadowSampler, float4(clamp(atlasUv + float2(o.x, -o.y), lo, hi), 0, 0)).r ? 0.0 : 1.0;
+        lit += current - bias > tex2Dlod(shadowSampler, float4(clamp(atlasUv + float2(-o.x, o.y), lo, hi), 0, 0)).r ? 0.0 : 1.0;
+        lit += current - bias > tex2Dlod(shadowSampler, float4(clamp(atlasUv + float2(o.x, o.y), lo, hi), 0, 0)).r ? 0.0 : 1.0;
+        lit *= 0.25;
+    }
+    else
+    {
+        lit = current - bias > tex2Dlod(shadowSampler, float4(clamp(atlasUv, lo, hi), 0, 0)).r ? 0.0 : 1.0;
+    }
+
+    return ApplyShadowFactor(lit, p.z, ShadowTintNearOf(slot).xyz);
 }
 
 // One atlas tap for direction d (light → sample). 0 = umbra, 1 = lit.
@@ -189,7 +222,9 @@ float PointFaceLit(
     float4 rect,
     float3 d,
     float range,
-    float ndotl)
+    float ndotl,
+    float nearPlane,
+    float shadowBias)
 {
     float ax = abs(d.x);
     float ay = abs(d.y);
@@ -250,7 +285,7 @@ float PointFaceLit(
         }
     }
 
-    float n = 0.2;
+    float n = max(nearPlane, 0.05);
     if (dist <= n)
     {
         return 1;
@@ -276,7 +311,7 @@ float PointFaceLit(
     // Store stays clip z/w. Compare look-axis distance: with far=range, z/w is
     // already ~0.98 at 8 units, so NDC texel bias ate contact (peter-panning)
     // and dropped the umbra at High while Very High still showed it.
-    float worldBias = 0.02 + 0.03 * (1.0 - ndotl);
+    float worldBias = max(shadowBias, 0.001) * 20.0 + 0.03 * (1.0 - ndotl);
     worldBias += 8.0 * dist * ShadowTexelSize / max(faceSize.x, 0.0001);
     float texel = ShadowTexelSize;
     float2 uvMax = faceMin + faceSize - texel;
@@ -285,14 +320,15 @@ float PointFaceLit(
     return dist - worldBias > lookDist ? 0.0 : 1.0;
 }
 
-float SamplePointShadow(
+float3 SamplePointShadow(
     sampler2D shadowSampler,
     float4 rect,
     float3 lightPos,
     float range,
     float3 worldPos,
     float ndotl,
-    float3 toLight)
+    float3 toLight,
+    float slot)
 {
     // Do not reconstruct CreateLookAt as a float4x4 here. Uniform matrices are
     // transposed on upload; a PS-built matrix is not. -Y's 3x3 equals its
@@ -300,13 +336,22 @@ float SamplePointShadow(
     // lamp only showed the -Y stamp under the cube.
     // 1 tap. Receiver PCF cannot move a quantized caster silhouette: the umbra
     // edge still jumps by 1 face texel × length when the lamp moves. Atlas UV
-    // 2×2 grew crosses; a large direction kernel only softened Low. Jump size
-    // is reduced by doubling the atlas at each Settings quality step.
+    // 2×2 grew crosses; a large direction kernel only softened Low. Point Soft
+    // stays 1 tap (ISS-E11-01).
+    float4 p = ShadowParamsOf(slot);
+    float4 tn = ShadowTintNearOf(slot);
     float toLightDist = length(worldPos - lightPos);
-    float push = ShadowNormalBias * saturate(toLightDist / 25.0);
+    float push = (p.y > 0 ? p.y : ShadowNormalBias) * saturate(toLightDist / 25.0);
     float3 samplePos = worldPos - toLight * push;
-    float lit = PointFaceLit(shadowSampler, rect, samplePos - lightPos, range, ndotl);
-    return lerp(1.0, lit, saturate(ShadowStrength));
+    float lit = PointFaceLit(
+        shadowSampler,
+        rect,
+        samplePos - lightPos,
+        range,
+        ndotl,
+        tn.w > 0 ? tn.w : 0.2,
+        p.x > 0 ? p.x : ShadowBias);
+    return ApplyShadowFactor(lit, p.z, tn.xyz);
 }
 
 float3 LightContribution(
@@ -321,7 +366,8 @@ float3 LightContribution(
     float outer,
     sampler2D shadowSampler,
     float4x4 lightViewProjection,
-    float4 shadowRect)
+    float4 shadowRect,
+    float slot)
 {
     if (type < 0)
     {
@@ -354,9 +400,9 @@ float3 LightContribution(
     }
 
     float ndotl = saturate(dot(normal, toLight));
-    float shadow = type > 0.5 && type < 1.5
-        ? SamplePointShadow(shadowSampler, shadowRect, position, range, worldPos, ndotl, toLight)
-        : SampleShadow(shadowSampler, lightViewProjection, shadowRect, worldPos, ndotl, toLight);
+    float3 shadow = type > 0.5 && type < 1.5
+        ? SamplePointShadow(shadowSampler, shadowRect, position, range, worldPos, ndotl, toLight, slot)
+        : SampleShadow(shadowSampler, lightViewProjection, shadowRect, worldPos, ndotl, toLight, slot);
     return color * ndotl * atten * shadow;
 }
 
@@ -398,13 +444,14 @@ float3 AdditionalContribution(float3 worldPos, float3 normal, float slot)
     }
 
     float ndotl = saturate(dot(normal, toLight));
-    float shadow = 1;
+    float3 shadow = float3(1, 1, 1);
     if (d.y > 0.5)
     {
         float4 rect = tex2Dlod(AdditionalLightsSampler, float4((baseU + 4.0) / 72.0, 0.5, 0, 0));
+        float slot = d.z;
         if (a.w > 0.5 && a.w < 1.5)
         {
-            shadow = SamplePointShadow(ShadowMapSampler0, rect, b.xyz, b.w, worldPos, ndotl, toLight);
+            shadow = SamplePointShadow(ShadowMapSampler0, rect, b.xyz, b.w, worldPos, ndotl, toLight, slot);
         }
         else
         {
@@ -413,7 +460,7 @@ float3 AdditionalContribution(float3 worldPos, float3 normal, float slot)
             float4 r2 = tex2Dlod(AdditionalLightsSampler, float4((baseU + 7.0) / 72.0, 0.5, 0, 0));
             float4 r3 = tex2Dlod(AdditionalLightsSampler, float4((baseU + 8.0) / 72.0, 0.5, 0, 0));
             float4x4 vp = float4x4(r0, r1, r2, r3);
-            shadow = SampleShadow(ShadowMapSampler0, vp, rect, worldPos, ndotl, toLight);
+            shadow = SampleShadow(ShadowMapSampler0, vp, rect, worldPos, ndotl, toLight, slot);
         }
     }
 
@@ -435,7 +482,7 @@ float4 LitPS(LitVSOutput input) : COLOR
         lighting += LightContribution(
             input.WorldPos, n, LightColor0, LightPosition0, LightDirection0,
             LightType0, LightRange0, LightInner0, LightOuter0,
-            ShadowMapSampler0, LightViewProjection0, ShadowRect0);
+            ShadowMapSampler0, LightViewProjection0, ShadowRect0, 0);
     }
 
     if (LightCount > 1.5)
@@ -443,7 +490,7 @@ float4 LitPS(LitVSOutput input) : COLOR
         lighting += LightContribution(
             input.WorldPos, n, LightColor1, LightPosition1, LightDirection1,
             LightType1, LightRange1, LightInner1, LightOuter1,
-            ShadowMapSampler0, LightViewProjection1, ShadowRect1);
+            ShadowMapSampler0, LightViewProjection1, ShadowRect1, 1);
     }
 
     if (LightCount > 2.5)
@@ -451,7 +498,7 @@ float4 LitPS(LitVSOutput input) : COLOR
         lighting += LightContribution(
             input.WorldPos, n, LightColor2, LightPosition2, LightDirection2,
             LightType2, LightRange2, LightInner2, LightOuter2,
-            ShadowMapSampler0, LightViewProjection2, ShadowRect2);
+            ShadowMapSampler0, LightViewProjection2, ShadowRect2, 2);
     }
 
     if (AdditionalLightCount > 0.5) lighting += AdditionalContribution(input.WorldPos, n, 0);

@@ -198,7 +198,14 @@ public static class SceneEquivalence
 
         if (a.Kind != b.Kind
             || !VectorsEqual(a.Color, b.Color)
-            || MathF.Abs(a.Intensity - b.Intensity) > 1e-4f)
+            || MathF.Abs(a.Intensity - b.Intensity) > 1e-4f
+            || a.ShadowType != b.ShadowType
+            || !VectorsEqual(a.ShadowColor, b.ShadowColor)
+            || MathF.Abs(a.ShadowStrength - b.ShadowStrength) > 1e-4f
+            || a.ShadowResolution != b.ShadowResolution
+            || MathF.Abs(a.ShadowBias - b.ShadowBias) > 1e-4f
+            || MathF.Abs(a.ShadowNormalBias - b.ShadowNormalBias) > 1e-4f
+            || MathF.Abs(a.ShadowNearPlane - b.ShadowNearPlane) > 1e-4f)
         {
             return false;
         }

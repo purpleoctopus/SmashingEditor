@@ -422,6 +422,62 @@ public static class WorldCodeWriter
             ref changed);
         updated = SetAssignment(
             updated,
+            "ShadowType",
+            isLight && light.ShadowType != LightShadowType.Soft
+                ? WorldLiterals.ShadowTypeExpression(layout.ShadowTypeEnumName, light.ShadowType)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ShadowColor",
+            isLight && !IsBlack(light.ShadowColor)
+                ? WorldLiterals.VectorExpression(layout.VectorTypeName, light.ShadowColor)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ShadowStrength",
+            isLight && ShouldWriteFloat(light.ShadowStrength, LightData.DefaultShadowStrength)
+                ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.ShadowStrength))
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ShadowResolution",
+            isLight && light.ShadowResolution != LightData.DefaultShadowResolution
+                ? WorldLiterals.IntExpression(light.ShadowResolution)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ShadowBias",
+            isLight && ShouldWriteFloat(light.ShadowBias, LightData.DefaultShadowBias)
+                ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.ShadowBias))
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ShadowNormalBias",
+            isLight && ShouldWriteFloat(light.ShadowNormalBias, LightData.DefaultShadowNormalBias)
+                ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.ShadowNormalBias))
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ShadowNearPlane",
+            isLight && ShouldWriteFloat(light.ShadowNearPlane, LightData.DefaultShadowNearPlane)
+                ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.ShadowNearPlane))
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
             "Tags",
             sceneObject.Tags.Count == 0 ? null : WorldLiterals.TagsExpression(sceneObject.Tags),
             layout,
@@ -574,6 +630,43 @@ public static class WorldCodeWriter
                 {
                     lines.Add($"OuterConeDegrees = {WorldLiterals.FormatFloat(light.OuterConeDegrees)}");
                 }
+            }
+
+            if (light.ShadowType != LightShadowType.Soft)
+            {
+                lines.Add($"ShadowType = {layout.ShadowTypeEnumName}.{light.ShadowType}");
+            }
+
+            if (!IsBlack(light.ShadowColor))
+            {
+                Vector3Data c = light.ShadowColor;
+                lines.Add(
+                    $"ShadowColor = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(c.X)}, {WorldLiterals.FormatFloat(c.Y)}, {WorldLiterals.FormatFloat(c.Z)})");
+            }
+
+            if (ShouldWriteFloat(light.ShadowStrength, LightData.DefaultShadowStrength))
+            {
+                lines.Add($"ShadowStrength = {WorldLiterals.FormatFloat(light.ShadowStrength)}");
+            }
+
+            if (light.ShadowResolution != LightData.DefaultShadowResolution)
+            {
+                lines.Add($"ShadowResolution = {light.ShadowResolution}");
+            }
+
+            if (ShouldWriteFloat(light.ShadowBias, LightData.DefaultShadowBias))
+            {
+                lines.Add($"ShadowBias = {WorldLiterals.FormatFloat(light.ShadowBias)}");
+            }
+
+            if (ShouldWriteFloat(light.ShadowNormalBias, LightData.DefaultShadowNormalBias))
+            {
+                lines.Add($"ShadowNormalBias = {WorldLiterals.FormatFloat(light.ShadowNormalBias)}");
+            }
+
+            if (ShouldWriteFloat(light.ShadowNearPlane, LightData.DefaultShadowNearPlane))
+            {
+                lines.Add($"ShadowNearPlane = {WorldLiterals.FormatFloat(light.ShadowNearPlane)}");
             }
         }
 
@@ -800,6 +893,13 @@ public static class WorldCodeWriter
         "Range" => WorldLiterals.TryReadFloat(existing, out float range) && MathF.Abs(range - 10f) <= 1e-5f,
         "InnerConeDegrees" => WorldLiterals.TryReadFloat(existing, out float inner) && MathF.Abs(inner - 20f) <= 1e-5f,
         "OuterConeDegrees" => WorldLiterals.TryReadFloat(existing, out float outer) && MathF.Abs(outer - 30f) <= 1e-5f,
+        "ShadowType" => WorldLiterals.TryReadShadowType(existing, out LightShadowType shadowType) && shadowType == LightShadowType.Soft,
+        "ShadowColor" => WorldLiterals.TryReadVector(existing, out Vector3Data shadowColor) && IsBlack(shadowColor),
+        "ShadowStrength" => WorldLiterals.TryReadFloat(existing, out float shadowStrength) && MathF.Abs(shadowStrength - LightData.DefaultShadowStrength) <= 1e-5f,
+        "ShadowResolution" => WorldLiterals.TryReadInt(existing, out int shadowResolution) && shadowResolution == LightData.DefaultShadowResolution,
+        "ShadowBias" => WorldLiterals.TryReadFloat(existing, out float shadowBias) && MathF.Abs(shadowBias - LightData.DefaultShadowBias) <= 1e-5f,
+        "ShadowNormalBias" => WorldLiterals.TryReadFloat(existing, out float shadowNormal) && MathF.Abs(shadowNormal - LightData.DefaultShadowNormalBias) <= 1e-5f,
+        "ShadowNearPlane" => WorldLiterals.TryReadFloat(existing, out float shadowNear) && MathF.Abs(shadowNear - LightData.DefaultShadowNearPlane) <= 1e-5f,
         _ => false
     };
 
@@ -813,6 +913,9 @@ public static class WorldCodeWriter
 
     private static bool IsWhite(Vector3Data value) =>
         MathF.Abs(value.X - 1f) <= 1e-5f && MathF.Abs(value.Y - 1f) <= 1e-5f && MathF.Abs(value.Z - 1f) <= 1e-5f;
+
+    private static bool IsBlack(Vector3Data value) =>
+        MathF.Abs(value.X) <= 1e-5f && MathF.Abs(value.Y) <= 1e-5f && MathF.Abs(value.Z) <= 1e-5f;
 
     private static bool CamerasEqual(CameraSettings a, CameraSettings b) =>
         VectorsEqual(a.Position, b.Position)

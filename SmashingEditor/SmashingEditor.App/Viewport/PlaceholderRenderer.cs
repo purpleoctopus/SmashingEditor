@@ -44,8 +44,11 @@ internal sealed class PlaceholderRenderer : IDisposable
     private readonly Rectangle[] _packedPixels = new Rectangle[SceneLighting.MaxAtlasLights];
     private readonly Vector4[] _packedRects = new Vector4[SceneLighting.MaxAtlasLights];
     private readonly bool[] _packedIsPoint = new bool[SceneLighting.MaxAtlasLights];
+    private readonly int[] _packedRequested = new int[SceneLighting.MaxAtlasLights];
     private readonly Texture2D _additionalBuffer;
     private readonly Vector4[] _additionalScratch = new Vector4[SceneLighting.AdditionalTextureWidth];
+    private readonly Texture2D _shadowParamBuffer;
+    private readonly Vector4[] _shadowParamScratch = new Vector4[SceneLighting.ShadowParamTextureWidth];
     private IReadOnlyList<SceneObject> _drawObjects = [];
     private int _visibleLightCount;
     private int _shadowCasterCount;
@@ -81,6 +84,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         _whiteAlbedo = new Texture2D(graphicsDevice, 1, 1);
         _whiteAlbedo.SetData([Color.White]);
         _additionalBuffer = SceneLighting.CreateAdditionalBuffer(graphicsDevice);
+        _shadowParamBuffer = SceneLighting.CreateShadowParamBuffer(graphicsDevice);
 
         _lineEffect = new BasicEffect(graphicsDevice)
         {
@@ -132,13 +136,15 @@ internal sealed class PlaceholderRenderer : IDisposable
                 for (int i = 0; i < shadowLights; i++)
                 {
                     _packedIsPoint[i] = _shadowCameras[i].IsPoint;
+                    _packedRequested[i] = _shadowCameras[i].Sample.Resolution;
                 }
 
                 int packed = ShadowAtlas.Pack(
                     _packedIsPoint.AsSpan(0, shadowLights),
                     _shadows.MapSize,
                     _packedPixels,
-                    out _);
+                    out _,
+                    _packedRequested.AsSpan(0, shadowLights));
                 _shadowLightCount = packed;
                 for (int i = 0; i < packed; i++)
                 {
@@ -159,6 +165,7 @@ internal sealed class PlaceholderRenderer : IDisposable
                     _packedRects,
                     _shadowLightCount,
                     shadowStrength);
+                BindShadowParams(_shadows.Effect);
             }
             graphicsDevice.SamplerStates[0] = SamplerState.LinearClamp;
             graphicsDevice.BlendState = BlendState.Opaque;
@@ -249,6 +256,18 @@ internal sealed class PlaceholderRenderer : IDisposable
             _shadowObjects.AsSpan(0, _shadowLightCount),
             _packedRects.AsSpan(0, _shadowLightCount),
             _shadowCameras.AsSpan(0, _shadowLightCount));
+        BindShadowParams(effect);
+    }
+
+    private void BindShadowParams(Effect effect)
+    {
+        SceneLighting.BindShadowParams(
+            effect,
+            _shadowParamBuffer,
+            _shadowParamScratch,
+            _shadowCameras.AsSpan(0, _shadowLightCount),
+            _shadowLightCount,
+            _shadowStrength);
     }
 
     public void Dispose()
@@ -263,6 +282,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         _lineEffect.Dispose();
         _whiteAlbedo.Dispose();
         _additionalBuffer.Dispose();
+        _shadowParamBuffer.Dispose();
         _shadows.Dispose();
     }
 
@@ -342,7 +362,13 @@ internal sealed class PlaceholderRenderer : IDisposable
                 float closedInset = SceneShadows.ClosedCasterInset(faceSize);
                 for (int face = 0; face < ShadowProjection.CubeFaceCount; face++)
                 {
-                    if (!ShadowProjection.TryPointFace(camera.Position, camera.Range, face, out Matrix faceView, out Matrix faceProj))
+                    if (!ShadowProjection.TryPointFace(
+                            camera.Position,
+                            camera.Range,
+                            face,
+                            out Matrix faceView,
+                            out Matrix faceProj,
+                            camera.Sample.Near))
                     {
                         continue;
                     }

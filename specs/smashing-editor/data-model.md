@@ -56,7 +56,7 @@ Sprites default to `render.billboard: true`. That is a Y-axis (cylindrical) bill
 
 ### Light objects (E11)
 
-Lights are the same objects as meshes, sprites, and cameras: they live in `objects`, use `transform` (gizmos and inspector), and use `render.visible` as enabled. **Object → Add Light** places directional / point / spot. Identity rotation aims down `(0, -1, 0)`. Colour, intensity, range, and spot cones are on `light`. No extra lights (or all hidden) keeps the editor's default key-light direction.
+Lights are the same objects as meshes, sprites, and cameras: they live in `objects`, use `transform` (gizmos and inspector), and use `render.visible` as enabled. **Object → Add Light** places directional / point / spot. Identity rotation aims down `(0, -1, 0)`. Colour, intensity, range, spot cones, and **per-light shadows** (type, color, strength, resolution, bias, normal bias, near plane) are on `light`. JSON `light.shadowType` is `none` / `hard` / `soft`. World files write `ShadowType`, `ShadowColor`, `ShadowStrength`, `ShadowResolution`, `ShadowBias`, `ShadowNormalBias`, and `ShadowNearPlane` when they differ from Soft / black / 1 / 4096 / 0.001 / 0.04 / 0.2. Do **not** bump `version`.
 
 JSON `light.kind` is `directional` / `point` / `spot` via `JsonStringEnumConverter<SceneLightKind>`. World files write `Kind = WorldObjectKind.Light` plus `LightKind`, `Color`, `Intensity`, `Range`, and cone fields when they differ from the defaults. Lights do not use `asset`.
 

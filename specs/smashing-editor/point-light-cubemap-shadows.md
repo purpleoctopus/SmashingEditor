@@ -18,7 +18,7 @@ Unity’s point shadows are a **cubemap**: six 90° faces from the origin (±X, 
 
 - **Point** lights: six 90° depth faces from the light origin, far plane = range. Sample by direction `worldPos - lightPos` (cubemap or equivalent face select). Gizmo rotation still ignored.
 - **Directional** and **spot**: unchanged 2D maps (sun fitted to the scene; spot cone from origin).
-- No new world fields. **Settings → Shadow resolution / strength** still apply. Six faces pack into a 4×2 block on the **shared** square atlas (`face = tile / 4`). GPU atlas is the Settings size (1024 / 2048 / 4096 / 8192). Shader slots stay three; extra packed casters sample the same atlas.
+- No extra cubemap-only world fields. Per-light **shadow** type / color / strength / resolution / bias / near are the E11 inspector fields; cubemap sampling still uses those plus Settings atlas size / strength. Six faces pack into a 4×2 block on the **shared** square atlas (`face = tile / 4`). GPU atlas is the Settings size (1024 / 2048 / 4096 / 8192). Shader slots stay three; extra packed casters sample the same atlas.
 - Casters, bias, PCF, thin-vs-closed cull, Y-flip, and `Lighting.xnb` via Wine stay the E11 rules unless T01 records a cubemap-specific exception.
 
 ## DesktopGL

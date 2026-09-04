@@ -59,6 +59,7 @@ public static class WorldCodeReader
         string filterEnumName = WorldFileLayout.DefaultFilterEnumName;
         string vectorTypeName = WorldFileLayout.DefaultVectorTypeName;
         string lightKindEnumName = WorldFileLayout.DefaultLightKindEnumName;
+        string shadowTypeEnumName = WorldFileLayout.DefaultShadowTypeEnumName;
 
         foreach (CollectionElementSyntax element in objectsCollection.Elements)
         {
@@ -84,7 +85,8 @@ public static class WorldCodeReader
                 ref meshShapeEnumName,
                 ref filterEnumName,
                 ref vectorTypeName,
-                ref lightKindEnumName);
+                ref lightKindEnumName,
+                ref shadowTypeEnumName);
             if (!ids.Add(parsed.Id))
             {
                 throw Fail(path, LineOf(creation), $"Duplicate id '{parsed.Id}'.");
@@ -170,6 +172,7 @@ public static class WorldCodeReader
                 CameraTypeName = cameraTypeName,
                 LightTypeName = lightTypeName,
                 LightKindEnumName = lightKindEnumName,
+                ShadowTypeEnumName = shadowTypeEnumName,
                 ClassName = worldClass.Identifier.Text,
                 NamespaceName = namespaceName,
                 NewLine = newLine
@@ -184,7 +187,8 @@ public static class WorldCodeReader
         ref string meshShapeEnumName,
         ref string filterEnumName,
         ref string vectorTypeName,
-        ref string lightKindEnumName)
+        ref string lightKindEnumName,
+        ref string shadowTypeEnumName)
     {
         string id = string.Empty;
         SceneObjectKind kind = SceneObjectKind.Mesh;
@@ -219,6 +223,20 @@ public static class WorldCodeReader
         bool hasRange = false;
         bool hasInnerCone = false;
         bool hasOuterCone = false;
+        LightShadowType shadowType = LightShadowType.Soft;
+        Vector3Data shadowColor = Vector3Data.Zero;
+        float shadowStrength = LightData.DefaultShadowStrength;
+        int shadowResolution = LightData.DefaultShadowResolution;
+        float shadowBias = LightData.DefaultShadowBias;
+        float shadowNormalBias = LightData.DefaultShadowNormalBias;
+        float shadowNearPlane = LightData.DefaultShadowNearPlane;
+        bool hasShadowType = false;
+        bool hasShadowColor = false;
+        bool hasShadowStrength = false;
+        bool hasShadowResolution = false;
+        bool hasShadowBias = false;
+        bool hasShadowNormalBias = false;
+        bool hasShadowNearPlane = false;
         string? parent = null;
         string[] tags = [];
         bool hasId = false;
@@ -454,6 +472,68 @@ public static class WorldCodeReader
 
                     hasOuterCone = true;
                     break;
+                case "ShadowType":
+                    if (assignment.Right is MemberAccessExpressionSyntax shadowTypeMember)
+                    {
+                        shadowTypeEnumName = shadowTypeMember.Expression.ToString();
+                    }
+
+                    if (!WorldLiterals.TryReadShadowType(assignment.Right, out shadowType))
+                    {
+                        throw Fail(path, line, "ShadowType must be an enum member such as WorldShadowType.Soft.");
+                    }
+
+                    hasShadowType = true;
+                    break;
+                case "ShadowColor":
+                    CaptureVectorType(assignment.Right, ref vectorTypeName);
+                    if (!WorldLiterals.TryReadVector(assignment.Right, out shadowColor))
+                    {
+                        throw Fail(path, line, "ShadowColor must be `new Vector3(x, y, z)` with numeric literals.");
+                    }
+
+                    hasShadowColor = true;
+                    break;
+                case "ShadowStrength":
+                    if (!WorldLiterals.TryReadFloat(assignment.Right, out shadowStrength))
+                    {
+                        throw Fail(path, line, "ShadowStrength must be a numeric literal.");
+                    }
+
+                    hasShadowStrength = true;
+                    break;
+                case "ShadowResolution":
+                    if (!WorldLiterals.TryReadInt(assignment.Right, out shadowResolution))
+                    {
+                        throw Fail(path, line, "ShadowResolution must be an integer literal.");
+                    }
+
+                    hasShadowResolution = true;
+                    break;
+                case "ShadowBias":
+                    if (!WorldLiterals.TryReadFloat(assignment.Right, out shadowBias))
+                    {
+                        throw Fail(path, line, "ShadowBias must be a numeric literal.");
+                    }
+
+                    hasShadowBias = true;
+                    break;
+                case "ShadowNormalBias":
+                    if (!WorldLiterals.TryReadFloat(assignment.Right, out shadowNormalBias))
+                    {
+                        throw Fail(path, line, "ShadowNormalBias must be a numeric literal.");
+                    }
+
+                    hasShadowNormalBias = true;
+                    break;
+                case "ShadowNearPlane":
+                    if (!WorldLiterals.TryReadFloat(assignment.Right, out shadowNearPlane))
+                    {
+                        throw Fail(path, line, "ShadowNearPlane must be a numeric literal.");
+                    }
+
+                    hasShadowNearPlane = true;
+                    break;
                 case "Tags":
                     if (!WorldLiterals.TryReadStringArray(assignment.Right, out tags))
                     {
@@ -497,7 +577,8 @@ public static class WorldCodeReader
         }
 
         LightData? light = null;
-        if (kind == SceneObjectKind.Light || hasLightKind || hasColor || hasIntensity || hasRange || hasInnerCone || hasOuterCone)
+        if (kind == SceneObjectKind.Light || hasLightKind || hasColor || hasIntensity || hasRange || hasInnerCone || hasOuterCone
+            || hasShadowType || hasShadowColor || hasShadowStrength || hasShadowResolution || hasShadowBias || hasShadowNormalBias || hasShadowNearPlane)
         {
             light = new LightData
             {
@@ -506,7 +587,14 @@ public static class WorldCodeReader
                 Intensity = intensity,
                 Range = range,
                 InnerConeDegrees = innerCone,
-                OuterConeDegrees = outerCone
+                OuterConeDegrees = outerCone,
+                ShadowType = shadowType,
+                ShadowColor = shadowColor,
+                ShadowStrength = shadowStrength,
+                ShadowResolution = shadowResolution,
+                ShadowBias = shadowBias,
+                ShadowNormalBias = shadowNormalBias,
+                ShadowNearPlane = shadowNearPlane
             };
         }
 

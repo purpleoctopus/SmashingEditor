@@ -221,6 +221,20 @@ public static class WorldCodeSelfTest
                 : directionalRangeMismatch);
         sun.Light.Range = sunRange;
 
+        LightShadowType sunShadow = sun.Light.ShadowType;
+        sun.Light.ShadowType = LightShadowType.Hard;
+        sun.Light.ShadowStrength = 0.6f;
+        sun.Light.ShadowResolution = 2048;
+        string shadowFields = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        Check(shadowFields.Contains("ShadowType = WorldShadowType.Hard", StringComparison.Ordinal), "non-default shadow type written");
+        WorldReadResult shadowRead = WorldCodeReader.Read(shadowFields, sampleWorldPath);
+        Check(
+            shadowRead.Scene.Objects[3].Light is { ShadowType: LightShadowType.Hard, ShadowStrength: 0.6f, ShadowResolution: 2048 },
+            "per-light shadow fields round-trip");
+        sun.Light.ShadowType = sunShadow;
+        sun.Light.ShadowStrength = 1f;
+        sun.Light.ShadowResolution = LightData.DefaultShadowResolution;
+
         crate.Parent = "main";
         string withParent = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
         Check(withParent.Contains("Parent = \"main\"", StringComparison.Ordinal), "parent id written");
@@ -328,6 +342,14 @@ public static class WorldCodeSelfTest
                     .Contains("BeginAtlas", StringComparison.Ordinal),
                 "runtime helpers pack casters into one shared atlas");
             Check(
+                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs"))
+                    .Contains("ShadowLightParams", StringComparison.Ordinal),
+                "runtime binds per-light shadow params");
+            Check(
+                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldLighting.cs"))
+                    .Contains("ShadowParamTextureWidth", StringComparison.Ordinal),
+                "runtime helpers include the shadow-param buffer width");
+            Check(
                 File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldLighting.cs"))
                     .Contains("MaxVisibleLights = 256", StringComparison.Ordinal),
                 "runtime helpers include WorldLighting.MaxVisibleLights");
@@ -355,6 +377,10 @@ public static class WorldCodeSelfTest
                 !File.ReadAllText(project.Project.ProjectPath).Contains("WorldMath.cs", StringComparison.Ordinal),
                 "runtime sources are not world compiles");
             string projectTypes = File.ReadAllText(Path.Combine(projectDir, WorldScaffolder.TypesFileName));
+            Check(
+                projectTypes.Contains("enum WorldShadowType", StringComparison.Ordinal)
+                && projectTypes.Contains("ShadowResolution", StringComparison.Ordinal),
+                "new WorldTypes include per-light shadow fields");
 
             bool refusedExisting = false;
             try

@@ -974,6 +974,130 @@ public sealed class EditorSceneState
         }, coalesceKey);
     }
 
+    public bool TrySetSelectedLightShadowType(LightShadowType type)
+    {
+        if (!Enum.IsDefined(type))
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.ShadowType = type;
+        });
+    }
+
+    public bool TrySetSelectedLightShadowColor(Vector3Data color, string? coalesceKey = null)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.ShadowColor = color;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedLightShadowStrength(float strength, string? coalesceKey = null)
+    {
+        if (!float.IsFinite(strength))
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.ShadowStrength = Math.Clamp(strength, 0f, 1f);
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedLightShadowResolution(int resolution)
+    {
+        int clamped = SceneShadows.ClampResolution(resolution);
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.ShadowResolution = clamped;
+        });
+    }
+
+    public bool TrySetSelectedLightShadowBias(float bias, string? coalesceKey = null)
+    {
+        if (!float.IsFinite(bias) || bias < 0f)
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.ShadowBias = bias;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedLightShadowNormalBias(float bias, string? coalesceKey = null)
+    {
+        if (!float.IsFinite(bias) || bias < 0f)
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.ShadowNormalBias = bias;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedLightShadowNearPlane(float nearPlane, string? coalesceKey = null)
+    {
+        if (!float.IsFinite(nearPlane) || nearPlane <= 0f)
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (!SceneLights.IsLight(obj))
+            {
+                return;
+            }
+
+            obj.Light ??= new LightData();
+            obj.Light.ShadowNearPlane = Math.Clamp(nearPlane, 0.05f, 50f);
+        }, coalesceKey);
+    }
+
     public bool TrySetCameraPreset(CameraSettings preset, bool overwrite, string? cameraId = null)
     {
         SceneObject? camera = cameraId is string id

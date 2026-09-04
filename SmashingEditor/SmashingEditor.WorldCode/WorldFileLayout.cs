@@ -15,6 +15,7 @@ public sealed class WorldFileLayout
     public const string DefaultCameraTypeName = "CameraSettings";
     public const string DefaultLightTypeName = "WorldLight";
     public const string DefaultLightKindEnumName = "WorldLightKind";
+    public const string DefaultShadowTypeEnumName = "WorldShadowType";
     public const string DefaultEffectMapTypeName = "WorldEffectMap";
     public const string DefaultEffectParamTypeName = "WorldEffectParam";
     public const string SettingsMemberName = "Settings";
@@ -37,6 +38,8 @@ public sealed class WorldFileLayout
     public string LightTypeName { get; init; } = DefaultLightTypeName;
 
     public string LightKindEnumName { get; init; } = DefaultLightKindEnumName;
+
+    public string ShadowTypeEnumName { get; init; } = DefaultShadowTypeEnumName;
 
     public string EffectMapTypeName { get; init; } = DefaultEffectMapTypeName;
 

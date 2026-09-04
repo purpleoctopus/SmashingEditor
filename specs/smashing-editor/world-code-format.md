@@ -95,6 +95,11 @@ Property initializers are used rather than constructor arguments because they ar
 | `Color`, `Intensity` | Light colour (linear 0–1) and intensity. Omit = white / 1. |
 | `Range` | Point/spot range. Omit = 10. |
 | `InnerConeDegrees`, `OuterConeDegrees` | Spot cone. Omit = 20 / 30. |
+| `ShadowType` | Optional `WorldShadowType.None` / `Hard` (omit = Soft). |
+| `ShadowColor` | Umbra tint. Omit = black. |
+| `ShadowStrength` | 0–1. Omit = 1. |
+| `ShadowResolution` | Requested atlas tile (1024 / 2048 / 4096 / 8192). Omit = 4096. Capped by Settings atlas size. |
+| `ShadowBias`, `ShadowNormalBias`, `ShadowNearPlane` | Per-light bias / near. Omit = 0.001 / 0.04 / 0.2. |
 | `Layer` | Integer literal |
 | `Visible`, `Billboard` | `true` / `false` |
 | `Tags` | Collection expression of string literals, e.g. `["solid", "breakable"]` |
@@ -134,6 +139,8 @@ public enum WorldObjectKind { Mesh, Sprite, Camera, Light }
 public enum WorldTextureFilter { Point, Linear }
 
 public enum WorldLightKind { Directional, Point, Spot }
+
+public enum WorldShadowType { None, Hard, Soft }
 
 public sealed class WorldSettings
 {
@@ -200,6 +207,13 @@ public sealed class WorldObject
     public float Range { get; init; } = 10f;
     public float InnerConeDegrees { get; init; } = 20f;
     public float OuterConeDegrees { get; init; } = 30f;
+    public WorldShadowType ShadowType { get; init; } = WorldShadowType.Soft;
+    public Vector3 ShadowColor { get; init; }
+    public float ShadowStrength { get; init; } = 1f;
+    public int ShadowResolution { get; init; } = 4096;
+    public float ShadowBias { get; init; } = 0.001f;
+    public float ShadowNormalBias { get; init; } = 0.04f;
+    public float ShadowNearPlane { get; init; } = 0.2f;
     public string[] Tags { get; init; } = [];
 }
 ```

@@ -34,6 +34,10 @@ internal static class SceneLighting
 
     public const int AdditionalTextureWidth = MaxAdditionalLights * AdditionalTexelsPerLight;
 
+    public const int ShadowParamTexelsPerLight = 2;
+
+    public const int ShadowParamTextureWidth = MaxAtlasLights * ShadowParamTexelsPerLight;
+
     /// <summary>
     /// <see cref="BasicEffect.EnableDefaultLighting"/> key light (light 0). Used for lighting and
     /// shadow maps when the world has no visible authored lights.
@@ -83,7 +87,8 @@ internal static class SceneLighting
         int limit = Math.Min(dest.Length, MaxAtlasLights);
         for (int i = 0; i < visible.Length && n < limit; i++)
         {
-            if (visible[i].Light?.Kind == SceneLightKind.Directional)
+            if (visible[i].Light?.Kind == SceneLightKind.Directional
+                && (visible[i].Light?.CastsShadows ?? true))
             {
                 dest[n++] = visible[i];
             }
@@ -91,6 +96,11 @@ internal static class SceneLighting
 
         for (int i = 0; i < visible.Length && n < limit; i++)
         {
+            if (visible[i].Light is { CastsShadows: false })
+            {
+                continue;
+            }
+
             if (!Contains(dest, n, visible[i]))
             {
                 dest[n++] = visible[i];
@@ -170,6 +180,41 @@ internal static class SceneLighting
     public static Texture2D CreateAdditionalBuffer(GraphicsDevice device) =>
         new(device, AdditionalTextureWidth, 1, false, SurfaceFormat.Vector4);
 
+    public static Texture2D CreateShadowParamBuffer(GraphicsDevice device) =>
+        new(device, ShadowParamTextureWidth, 1, false, SurfaceFormat.Vector4);
+
+    public static void BindShadowParams(
+        Effect effect,
+        Texture2D buffer,
+        Vector4[] scratch,
+        ReadOnlySpan<ShadowCamera> cameras,
+        int count,
+        float globalStrength)
+    {
+        if (effect.Parameters["ShadowLightParams"] is null)
+        {
+            return;
+        }
+
+        Array.Clear(scratch);
+        float scale = Math.Clamp(globalStrength, 0f, 1f);
+        int n = Math.Min(count, MaxAtlasLights);
+        for (int i = 0; i < n; i++)
+        {
+            ShadowSample sample = cameras[i].Sample;
+            int o = i * ShadowParamTexelsPerLight;
+            scratch[o] = new Vector4(
+                sample.Bias,
+                sample.NormalBias,
+                sample.Strength * scale,
+                sample.Soft && !cameras[i].IsPoint ? 1f : 0f);
+            scratch[o + 1] = new Vector4(sample.Tint, sample.Near);
+        }
+
+        buffer.SetData(scratch);
+        effect.Parameters["ShadowLightParams"]?.SetValue(buffer);
+    }
+
     public static void BindAdditionalLights(
         Effect effect,
         Texture2D buffer,
@@ -201,7 +246,7 @@ internal static class SceneLighting
             scratch[o + 2] = new Vector4(direction, inner);
             int packedIndex = IndexOf(packed, additional[i]);
             bool shadowed = packedIndex >= 0 && packedIndex < packedRects.Length;
-            scratch[o + 3] = new Vector4(outer, shadowed ? 1f : 0f, 0f, 0f);
+            scratch[o + 3] = new Vector4(outer, shadowed ? 1f : 0f, shadowed ? packedIndex : 0f, 0f);
             if (shadowed)
             {
                 scratch[o + 4] = packedRects[packedIndex];

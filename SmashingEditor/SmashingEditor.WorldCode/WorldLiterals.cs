@@ -212,6 +212,18 @@ internal static class WorldLiterals
                && Enum.IsDefined(kind);
     }
 
+    public static bool TryReadShadowType(ExpressionSyntax expression, out LightShadowType type)
+    {
+        type = default;
+        if (expression is not MemberAccessExpressionSyntax member)
+        {
+            return false;
+        }
+
+        return Enum.TryParse(member.Name.Identifier.Text, ignoreCase: false, out type)
+               && Enum.IsDefined(type);
+    }
+
     public static bool TryReadLights(ExpressionSyntax expression, out List<SceneLight> lights, out string typeName, out string kindEnumName)
     {
         lights = [];
@@ -667,6 +679,9 @@ internal static class WorldLiterals
 
     public static ExpressionSyntax LightKindExpression(string lightKindEnumName, SceneLightKind kind) =>
         SyntaxFactory.ParseExpression($"{lightKindEnumName}.{kind}");
+
+    public static ExpressionSyntax ShadowTypeExpression(string shadowTypeEnumName, LightShadowType type) =>
+        SyntaxFactory.ParseExpression($"{shadowTypeEnumName}.{type}");
 
     public static ExpressionSyntax KindExpression(string kindEnumName, SceneObjectKind kind) =>
         SyntaxFactory.ParseExpression($"{kindEnumName}.{kind}");

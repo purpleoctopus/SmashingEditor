@@ -7,6 +7,7 @@ namespace SmashingEditor.App;
 /// Packs several shadow casters into one square depth atlas (Unity URP additional-shadow style).
 /// Point lights keep the existing 4×2 cubemap layout inside a 4×2 tile block. Spot and
 /// directional lights occupy one tile. VRAM stays one map; leftover lights light without a tile.
+/// Per-light resolution is a requested tile size capped by the atlas (and by a point block).
 /// </summary>
 internal static class ShadowAtlas
 {
@@ -20,14 +21,19 @@ internal static class ShadowAtlas
 
     public static int PointBlockHeight(int tile) => tile * PointRows;
 
+    public static int MaxTile(bool isPoint, int atlasSize) =>
+        isPoint ? Math.Max(atlasSize / PointColumns, MinTile) : Math.Max(atlasSize, MinTile);
+
     /// <summary>
-    /// Largest tile that packs as many lights as possible (count first, then tile size).
+    /// Largest tiles that pack as many lights as possible (count first, then texel sum).
+    /// When <paramref name="requested"/> is empty, each light asks for <see cref="MaxTile"/>.
     /// </summary>
     public static int Pack(
         ReadOnlySpan<bool> isPoint,
         int atlasSize,
         Span<Rectangle> dest,
-        out int tileSize)
+        out int tileSize,
+        ReadOnlySpan<int> requested = default)
     {
         tileSize = MinTile;
         if (atlasSize < MinTile || dest.Length == 0 || isPoint.Length == 0)
@@ -35,22 +41,42 @@ internal static class ShadowAtlas
             return 0;
         }
 
+        int[] cap = new int[isPoint.Length];
+        int ceiling = MinTile;
+        for (int i = 0; i < isPoint.Length; i++)
+        {
+            int max = MaxTile(isPoint[i], atlasSize);
+            int want = i < requested.Length && requested[i] > 0 ? requested[i] : max;
+            cap[i] = Math.Clamp(FloorPowerOfTwo(want), MinTile, max);
+            ceiling = Math.Max(ceiling, cap[i]);
+        }
+
         int bestCount = 0;
+        int bestScore = -1;
         int bestTile = MinTile;
         Rectangle[] scratch = new Rectangle[dest.Length];
-        int maxTile = atlasSize / PointColumns;
-        for (int tile = maxTile; tile >= MinTile; tile /= 2)
+        int[] tiles = new int[isPoint.Length];
+        for (int limit = ceiling; limit >= MinTile; limit /= 2)
         {
-            if (PointBlockWidth(tile) > atlasSize || PointBlockHeight(tile) > atlasSize)
+            for (int i = 0; i < isPoint.Length; i++)
             {
-                continue;
+                tiles[i] = Math.Min(cap[i], limit);
             }
 
-            int n = TryPack(isPoint, atlasSize, tile, scratch);
-            if (n > bestCount || (n == bestCount && n > 0 && tile > bestTile))
+            int n = TryPack(isPoint, tiles, atlasSize, scratch);
+            int score = 0;
+            int minTile = int.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                score += tiles[i];
+                minTile = Math.Min(minTile, tiles[i]);
+            }
+
+            if (n > bestCount || (n == bestCount && n > 0 && score > bestScore))
             {
                 bestCount = n;
-                bestTile = tile;
+                bestScore = score;
+                bestTile = n == 0 ? MinTile : minTile;
                 for (int i = 0; i < n; i++)
                 {
                     dest[i] = scratch[i];
@@ -64,12 +90,25 @@ internal static class ShadowAtlas
 
     public static int TryPack(ReadOnlySpan<bool> isPoint, int atlasSize, int tile, Span<Rectangle> dest)
     {
+        int[] tiles = new int[isPoint.Length];
+        Array.Fill(tiles, tile);
+        return TryPack(isPoint, tiles, atlasSize, dest);
+    }
+
+    public static int TryPack(
+        ReadOnlySpan<bool> isPoint,
+        ReadOnlySpan<int> tiles,
+        int atlasSize,
+        Span<Rectangle> dest)
+    {
         int x = 0;
         int y = 0;
         int rowH = 0;
         int n = 0;
-        for (int i = 0; i < isPoint.Length && n < dest.Length; i++)
+        int count = Math.Min(isPoint.Length, tiles.Length);
+        for (int i = 0; i < count && n < dest.Length; i++)
         {
+            int tile = Math.Max(tiles[i], 1);
             int w = isPoint[i] ? PointBlockWidth(tile) : tile;
             int h = isPoint[i] ? PointBlockHeight(tile) : tile;
             if (w > atlasSize || h > atlasSize)
@@ -146,5 +185,21 @@ internal static class ShadowAtlas
         dest[1] = new Vector4(t.M21, t.M22, t.M23, t.M24);
         dest[2] = new Vector4(t.M31, t.M32, t.M33, t.M34);
         dest[3] = new Vector4(t.M41, t.M42, t.M43, t.M44);
+    }
+
+    private static int FloorPowerOfTwo(int value)
+    {
+        if (value < MinTile)
+        {
+            return MinTile;
+        }
+
+        int tile = MinTile;
+        while (tile * 2 <= value)
+        {
+            tile *= 2;
+        }
+
+        return tile;
     }
 }
