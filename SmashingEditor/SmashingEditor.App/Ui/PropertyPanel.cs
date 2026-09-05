@@ -633,7 +633,8 @@ internal static class PropertyPanel
             ImGui.OpenPopup("##add-component");
         }
 
-        ImGui.SetNextWindowSize(new Vector2(MathF.Max(220f, ImGui.GetWindowWidth() - 16f), 240f), ImGuiCond.Appearing);
+        const float menuWidth = 260f;
+        ImGui.SetNextWindowSizeConstraints(new Vector2(menuWidth, 120f), new Vector2(menuWidth, 320f));
         if (!ImGui.BeginPopup("##add-component"))
         {
             return;
@@ -645,8 +646,9 @@ internal static class PropertyPanel
             _focusAddComponentSearch = false;
         }
 
-        ImGui.SetNextItemWidth(-1f);
+        ImGui.PushItemWidth(menuWidth - ImGui.GetStyle().WindowPadding.X * 2f);
         ImGui.InputTextWithHint("##add-search", "Search...", ref _addComponentSearch, 64);
+        ImGui.PopItemWidth();
         ImGui.Spacing();
 
         bool any = false;
