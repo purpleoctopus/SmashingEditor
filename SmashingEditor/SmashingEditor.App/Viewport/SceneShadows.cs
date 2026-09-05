@@ -66,9 +66,9 @@ internal sealed class SceneShadows : IDisposable
 
     public float ClosedCasterInset() => ClosedCasterInset(_mapSize);
 
-    public RasterizerState CasterRaster(SceneObjectKind kind, BoundingBox worldBounds)
+    public RasterizerState CasterRaster(bool sprite, BoundingBox worldBounds)
     {
-        if (kind == SceneObjectKind.Sprite || !ShadowProjection.IsThinCaster(worldBounds))
+        if (sprite || !ShadowProjection.IsThinCaster(worldBounds))
         {
             return _depthRaster;
         }

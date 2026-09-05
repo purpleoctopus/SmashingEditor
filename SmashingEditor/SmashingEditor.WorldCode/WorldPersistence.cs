@@ -83,12 +83,6 @@ public static class WorldPersistence
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        string typesPath = WorldScaffolder.TypesPath(fullPath);
-        if (!File.Exists(typesPath))
-        {
-            AtomicTextFile.Write(typesPath, WorldScaffolder.TypesFile(namespaceName, newLine));
-        }
-
         AtomicTextFile.Write(fullPath, read.Text);
         return new WorldReadResult { Scene = read.Scene, Layout = read.Layout, Text = read.Text };
     }

@@ -8,7 +8,7 @@ Feasibility, performance, and round-trip fidelity were measured before adopting 
 
 | Benefit | Consequence |
 |---------|-------------|
-| The game references **nothing** — no `SmashingEditor.Core`, no JSON parsing, no file IO at startup | World data is compiled in, so it cannot drift from the code that uses it |
+| The game references **`SmashingEditor.World.dll`** (types) and the client **`SmashingEditor.World.Runtime.dll`** (playback). No `SmashingEditor.Core`, no Roslyn, no JSON parsing, no file IO at startup | World data is compiled in, so it cannot drift from the code that uses it |
 | Asset names, object kinds, and tags are checked by the C# compiler | A typo fails the build instead of failing in front of a player |
 | World data diffs and merges as source in code review | Editor writes must preserve formatting, or every save becomes an unreadable diff |
 
@@ -24,6 +24,9 @@ The editor owns two members, located by name, and treats everything else in the 
 ```csharp
 // The Objects list below is maintained by SmashingEditor. Keep it declarative: literal values only.
 // Comments and formatting outside the edited members are preserved across saves.
+using System.Numerics;
+using SmashingEditor.World;
+
 namespace SuperSmasher.World;
 
 public static class DemoWorld
@@ -38,14 +41,14 @@ public static class DemoWorld
         new WorldObject
         {
             Id = "main",
-            Kind = WorldObjectKind.Camera,
+            HasCamera = true,
             Position = new Vector3(0f, 5f, 10f),
             Main = true,
         },
         new WorldObject
         {
             Id = "sun",
-            Kind = WorldObjectKind.Light,
+            HasLight = true,
             Position = new Vector3(0f, 4f, 0f),
             Color = new Vector3(1f, 0.95f, 0.85f),
         },
@@ -53,7 +56,7 @@ public static class DemoWorld
         new WorldObject
         {
             Id = "crate_01",
-            Kind = WorldObjectKind.Mesh,
+            HasMesh = true,
             Asset = "props/crate",
             Position = new Vector3(2f, 0f, -3f),
             Scale = new Vector3(1.5f, 1f, 1f),
@@ -62,7 +65,7 @@ public static class DemoWorld
         new WorldObject
         {
             Id = "poster_01",
-            Kind = WorldObjectKind.Sprite,
+            HasSprite = true,
             Asset = "decals/poster",
             Position = new Vector3(-1.5f, 0f, 4.25f),
             Layer = 2,
@@ -81,7 +84,9 @@ Property initializers are used rather than constructor arguments because they ar
 | Object entry | Object creation with an initializer of `Name = value` assignments |
 | `Id`, `Asset` | String literal |
 | `Parent` | Optional string literal, id of another object. Omit = scene root. Transform is local to the parent. |
-| `Kind` | Member access on the kind enum, e.g. `WorldObjectKind.Mesh`, `WorldObjectKind.Camera`, or `WorldObjectKind.Light` |
+| `HasMesh` | `true` when a mesh component is present. Omit false. |
+| `HasSprite` | `true` when a sprite component is present. Omit false. |
+| `Kind` | Legacy object type. Still read (`WorldObjectKind.Mesh` / `Sprite` / `Camera` / `Light`); new writes omit it. |
 | `Shape` | Optional `WorldMeshShape.Sphere` (omit = cube). Scaffolded types include `WorldMeshShape`. |
 | `Filter` | Optional `WorldTextureFilter.Linear` (omit = point). Scaffolded types include `WorldTextureFilter`. Sprites honour it in preview; meshes ignore it. |
 | `Effect` | Optional string literal, asset-root id of a compiled effect (`effects/tint`). Omit = `BasicEffect`. |
@@ -91,6 +96,10 @@ Property initializers are used rather than constructor arguments because they ar
 | `Target` | Legacy camera look-at. Still read; omitted Rotation is migrated from it. New saves drop it. |
 | `FovDegrees` | Camera vertical FOV. Omit = 45. |
 | `Main` | `true` on the scene's Main Camera. Exactly one camera should have this. |
+| `HasCamera` | `true` when a camera component is present. Omit false. |
+| `CameraEnabled` | Camera component on/off. Omit = true. |
+| `HasLight` | `true` when a light component is present. Omit false. |
+| `LightEnabled` | Light component on/off. Omit = true. |
 | `LightKind` | Optional `WorldLightKind.Point` / `Spot` (omit = directional). |
 | `Color`, `Intensity` | Light colour (linear 0–1) and intensity. Omit = white / 1. |
 | `Range` | Point/spot range. Omit = 10. |
@@ -101,13 +110,14 @@ Property initializers are used rather than constructor arguments because they ar
 | `ShadowResolution` | Requested atlas tile (1024 / 2048 / 4096 / 8192). Omit = 4096. Capped by Settings atlas size. |
 | `ShadowBias`, `ShadowNormalBias`, `ShadowNearPlane` | Per-light bias / near. Omit = 0.001 / 0.04 / 0.2. |
 | `Layer` | Integer literal |
-| `Visible`, `Billboard` | `true` / `false` |
+| `Visible`, `Billboard` | `true` / `false`. `Visible` is object active. |
+| `RendererEnabled` | Mesh/sprite component on/off. Omit = true. |
 | `Tags` | Collection expression of string literals, e.g. `["solid", "breakable"]` |
 | `Settings.GroundY` | Numeric literal |
 | `Settings.Camera` | Optional `new CameraSettings { Position = new Vector3(...), Target = new Vector3(...), FovDegrees = n }` |
 | `Settings.Lights` | Legacy. Still read and promoted into light objects; new files omit it. |
 
-Omitted properties take their default. The editor writes only values that differ from the default, except `Id`, `Kind`, and `Position`, which are always written so every entry is identifiable at a glance.
+Omitted properties take their default. The editor writes only values that differ from the default, except `Id` and `Position`, plus `HasMesh` / `HasSprite` / `HasCamera` / `HasLight` when those components are present.
 
 ### What the editor refuses
 
@@ -129,110 +139,25 @@ After writing, the editor re-parses its own output and compares it to the in-mem
 
 ## Type ownership
 
-The game owns the types; the editor only reads and writes the *shape*. A world project therefore contains a small hand-owned types file:
+World data types live in **`SmashingEditor.World`**, a shared class library with no MonoGame dependency. Authored world files `using SmashingEditor.World;` and compile against `SmashingEditor.World.dll`. Playback (`WorldRenderer`, lights, shadows) lives in **`SmashingEditor.World.Runtime`**, which the game client references as a second DLL.
 
-```csharp
-namespace SuperSmasher.World;
+`WorldObject` has a `List<Component> Components` (`MeshComponent`, `SpriteComponent`, `LightComponent`, `CameraComponent`) plus `GetComponent<T>()`. Legacy object-level flags (`Kind`, `HasMesh`, `HasLight`, `Asset`, `LightKind`, …) still compile and still play: `GetComponent` synthesizes a component from those fields when the list does not already contain that type. The editor currently writes the flag form (`HasMesh`, `HasLight`, …); world files may also author `Components = [ new LightComponent { … } ]` by hand.
 
-public enum WorldObjectKind { Mesh, Sprite, Camera, Light }
+`Vector3` on world data is `System.Numerics.Vector3`. Runtime converts to MonoGame `Vector3` at the playback boundary.
 
-public enum WorldTextureFilter { Point, Linear }
+The editor never rewrites the shared assemblies. Type names in a world file are still read from the file being opened, so a project may rename `WorldObject` in source; new files use the names from `SmashingEditor.World`.
 
-public enum WorldLightKind { Directional, Point, Spot }
+A world project contains scene files only. `Asset` stays an opaque string that the consuming game resolves through its own content pipeline (`SmashingEditor.World.Runtime.WorldAssets` calls `Content.Load`). The editor does **not** put `Content.mgcb` or art into the class library: on **File → New** / **Save As** (new project) it writes a sibling `editor.profile.json` and an `assets/` folder (copied from `Library/`) that are not compile items. Preview of real art is [asset-preview.md](./asset-preview.md) and does not change this format. Save still rewrites only `Settings` and `Objects`.
 
-public enum WorldShadowType { None, Hard, Soft }
+The editor identifies world files from the opened `.csproj`: `Compile` items whose metadata `<Category>Scene</Category>` is set. `EnableDefaultCompileItems` is false so only listed files compile. Nested folders with their own `.csproj` are irrelevant because they are not in this project's `Compile` list. World files carry no format header.
 
-public sealed class WorldSettings
-{
-    public float GroundY { get; init; }
-    public CameraSettings? Camera { get; init; }
-    public WorldLight[] Lights { get; init; } = [];
-}
-
-public sealed class CameraSettings
-{
-    public Vector3 Position { get; init; }
-    public Vector3 Target { get; init; }
-    public float FovDegrees { get; init; } = 45f;
-}
-
-public sealed class WorldLight
-{
-    public required string Id { get; init; }
-    public WorldLightKind Kind { get; init; }
-    public bool Enabled { get; init; } = true;
-    public Vector3 Color { get; init; } = Vector3.One;
-    public float Intensity { get; init; } = 1f;
-    public Vector3 Direction { get; init; } = new(0f, -1f, 0f);
-    public Vector3 Position { get; init; }
-    public float Range { get; init; } = 10f;
-    public float InnerConeDegrees { get; init; } = 20f;
-    public float OuterConeDegrees { get; init; } = 30f;
-}
-
-public sealed class WorldEffectMap
-{
-    public required string Parameter { get; init; }
-    public string Asset { get; init; } = string.Empty;
-}
-
-public sealed class WorldEffectParam
-{
-    public required string Name { get; init; }
-    public float[] Value { get; init; } = [];
-}
-
-public sealed class WorldObject
-{
-    public required string Id { get; init; }
-    public WorldObjectKind Kind { get; init; }
-    public string Asset { get; init; } = string.Empty;
-    public string Parent { get; init; } = string.Empty;
-    public Vector3 Position { get; init; }
-    public Vector3 Rotation { get; init; }
-    public Vector3 Scale { get; init; } = Vector3.One;
-    public int Layer { get; init; }
-    public bool Visible { get; init; } = true;
-    public bool Billboard { get; init; }
-    public WorldTextureFilter Filter { get; init; }
-    public string Effect { get; init; } = string.Empty;
-    public WorldEffectMap[] Maps { get; init; } = [];
-    public WorldEffectParam[] Params { get; init; } = [];
-    public Vector3 Target { get; init; }
-    public float FovDegrees { get; init; } = 45f;
-    public bool Main { get; init; }
-    public WorldLightKind LightKind { get; init; }
-    public Vector3 Color { get; init; } = Vector3.One;
-    public float Intensity { get; init; } = 1f;
-    public float Range { get; init; } = 10f;
-    public float InnerConeDegrees { get; init; } = 20f;
-    public float OuterConeDegrees { get; init; } = 30f;
-    public WorldShadowType ShadowType { get; init; } = WorldShadowType.Soft;
-    public Vector3 ShadowColor { get; init; }
-    public float ShadowStrength { get; init; } = 1f;
-    public int ShadowResolution { get; init; } = 4096;
-    public float ShadowBias { get; init; } = 0.001f;
-    public float ShadowNormalBias { get; init; } = 0.04f;
-    public float ShadowNearPlane { get; init; } = 0.2f;
-    public string[] Tags { get; init; } = [];
-}
-```
-
-The editor scaffolds this file once when creating a new world and never touches it again. The game is free to add members, methods, or interfaces to these types; the editor only requires that the property names it writes exist. `Vector3` is whatever the file has in scope — `Microsoft.Xna.Framework.Vector3` for a MonoGame consumer.
-
-Type names are read from the file being opened, so a project may rename `WorldObject` or the kind enum. For new files the names above are the defaults.
-
-A world project contains these types and its world files. `Asset` stays an opaque string that the consuming game resolves through its own content pipeline. The editor does **not** put `Content.mgcb` or art into the class library: on **File → New** / **Save As** (new project) it writes a sibling `editor.profile.json` and an `assets/` folder (copied from `Library/`) that are not compile items. Preview of real art is [asset-preview.md](./asset-preview.md) and does not change this format. Save still rewrites only `Settings` and `Objects`.
-
-The editor identifies world files from the opened `.csproj`: `Compile` items whose metadata `<Category>Scene</Category>` is set. `EnableDefaultCompileItems` is false so only listed files compile — `WorldTypes.cs` is included without that category and is never opened as a world. Nested folders with their own `.csproj` are irrelevant because they are not in this project's `Compile` list. World files carry no format header.
-
-`new` scaffolds the library as a folder you can drop into a game repo: `{Name}.csproj`, `WorldTypes.cs`, a first `World.cs`, `editor.profile.json`, `assets/` copied from `Library/`, and a nested `Runtime/` project with MonoGame playback helpers (transforms, lights, placeholders). The runtime csproj is not a Scene compile; the game references it from the client. Adding either csproj to a parent `.sln` is left to the game author. Save of an existing project writes those runtime files only if they are missing, so a custom asset map is kept.
+`new` scaffolds the library as a folder you can drop into a game repo: `{Name}.csproj` (HintPath to `lib/SmashingEditor.World.dll`), a first `World.cs`, `editor.profile.json`, `assets/` copied from `Library/`, and copies of `SmashingEditor.World.dll` plus `SmashingEditor.World.Runtime.dll` into `lib/`. The game client references those DLLs by HintPath. SuperSmasher vendors the same pair under `SuperSmasher.World/lib/` so a clone of the game repo builds without the editor source. Adding the world csproj to a parent `.sln` is left to the game author. Save of an existing project refreshes those DLLs from the editor output.
 
 ## Relationship to `SmashingEditor.Core`
 
 Core's `SceneData` remains the editor's **in-memory** model. The world file is parsed into `SceneData` and written back from it, so scene editing, validation, and rendering are unaffected by the change of storage format.
 
-`SceneSerializer` and the JSON format stay in Core as an interchange and debugging format, and for games that prefer loading data at runtime. Core keeps zero dependencies: **Roslyn lives only in `SmashingEditor.WorldCode`**, which the app references and consumers never do.
+`SceneSerializer` and the JSON format stay in Core as an interchange and debugging format, and for games that prefer loading data at runtime. Core keeps zero dependencies: **Roslyn lives only in `SmashingEditor.WorldCode`**, which the app references and consumers never do. Consumers reference `SmashingEditor.World` / `SmashingEditor.World.Runtime`, not Core or WorldCode.
 
 ## Versioning
 

@@ -8,11 +8,22 @@ namespace SmashingEditor.App;
 /// <summary>ImGui inspector for the current selection. Edits go through <see cref="EditorSceneState"/>.</summary>
 internal static class PropertyPanel
 {
-    private static readonly string[] KindNames = ["mesh", "sprite", "camera", "light"];
+    private static readonly string[] ShapeNames = ["cube", "sphere"];
     private static readonly string[] FilterNames = ["point", "linear"];
     private static readonly string[] LightKindNames = ["directional", "point", "spot"];
     private static readonly string[] ShadowTypeNames = ["none", "hard", "soft"];
     private static readonly string[] ShadowResolutionNames = ["Low (1024)", "Medium (2048)", "High (4096)", "Very High (8192)"];
+
+    private static string _addComponentSearch = string.Empty;
+    private static bool _focusAddComponentSearch;
+    private static readonly (string Name, AddableComponent Component, string[] Aliases)[] AddableItems =
+    [
+        ("Primitive Mesh", AddableComponent.PrimitiveMesh, ["mesh", "cube", "sphere", "primitive"]),
+        ("Mesh", AddableComponent.Mesh, ["model", "gltf", "imported"]),
+        ("Sprite", AddableComponent.Sprite, ["quad", "billboard", "sprite"]),
+        ("Light", AddableComponent.Light, ["lamp", "sun", "spot", "point"]),
+        ("Camera", AddableComponent.Camera, ["view", "fov"]),
+    ];
 
     public static bool Hovered { get; private set; }
 
@@ -53,58 +64,81 @@ internal static class PropertyPanel
         {
             ImGui.TextUnformatted(selected.Id);
         }
-        ImGui.Separator();
 
-        int kind = selected.Kind switch
+        bool active = selected.Render.Visible;
+        if (ImGui.Checkbox("Active", ref active))
         {
-            SceneObjectKind.Sprite => 1,
-            SceneObjectKind.Camera => 2,
-            SceneObjectKind.Light => 3,
-            _ => 0
-        };
-        bool lockKind = SceneCameras.IsMain(selected);
-        if (lockKind)
-        {
-            ImGui.BeginDisabled();
+            scene.TrySetSelectedVisible(active);
         }
 
-        if (ImGui.Combo("Kind", ref kind, KindNames, KindNames.Length) && !lockKind)
+        if (ImGui.IsItemHovered())
         {
-            SceneObjectKind next = kind switch
-            {
-                1 => SceneObjectKind.Sprite,
-                2 => SceneObjectKind.Camera,
-                3 => SceneObjectKind.Light,
-                _ => SceneObjectKind.Mesh
-            };
-            scene.TrySetSelectedKind(next);
+            ImGui.SetTooltip("Object on/off (same as the eye in Objects). Each component has its own checkbox.");
         }
 
-        if (lockKind)
+        DrawParent(scene, selected);
+
+        string tags = string.Join(", ", selected.Tags);
+        if (ImGui.InputText("Tags", ref tags, 512) && ImGui.IsItemDeactivatedAfterEdit())
         {
-            ImGui.EndDisabled();
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            {
-                ImGui.SetTooltip("Main Camera cannot change kind. Add another camera and make it Main first.");
-            }
+            scene.TrySetSelectedTags(ParseTags(tags));
         }
+
+        ImGui.Spacing();
+        DrawTransform(scene, selected);
 
         ProjectProfile? profile = ProjectProfileStore.LoadBeside(
             scene.FilePath,
             scene.Project?.ProjectPath,
             out _);
         string? assetRoot = profile?.ResolvedAssetRoot;
-
-        if (selected.Kind is not SceneObjectKind.Camera and not SceneObjectKind.Light)
+        foreach (Component component in selected.Components)
         {
-            AssetKind assetKind = selected.Kind == SceneObjectKind.Sprite ? AssetKind.Sprite : AssetKind.Model;
-            List<string> assetIds = AssetBrowser.ListIds(assetRoot, profile, assetKind);
-            if (DrawIdCombo("Asset", selected.Asset, assetIds, manifest.Entries, out string asset))
+            switch (component)
             {
-                scene.TrySetSelectedAsset(asset);
+                case MeshData when SceneComponents.HasPrimitiveMesh(selected):
+                    DrawPrimitiveMesh(scene, selected, assetRoot, profile, effects);
+                    break;
+                case MeshData:
+                    DrawMesh(scene, selected, assetRoot, profile, manifest, effects);
+                    break;
+                case SpriteData:
+                    DrawSprite(scene, selected, assetRoot, profile, manifest, effects);
+                    break;
+                case LightData:
+                    DrawLight(scene, selected);
+                    break;
+                case CameraData:
+                    DrawCamera(scene, selected);
+                    break;
             }
         }
 
+        DrawAddComponent(scene, selected);
+
+        ImGui.End();
+    }
+
+    private static Vector3 ToNumerics(Vector3Data value) => new(value.X, value.Y, value.Z);
+
+    private static Vector3Data FromNumerics(Vector3 value) => new(value.X, value.Y, value.Z);
+
+    private static List<string> ParseTags(string text)
+    {
+        List<string> tags = [];
+        foreach (string part in text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!tags.Contains(part, StringComparer.Ordinal))
+            {
+                tags.Add(part);
+            }
+        }
+
+        return tags;
+    }
+
+    private static void DrawParent(EditorSceneState scene, SceneObject selected)
+    {
         string parent = selected.Parent ?? string.Empty;
         string parentPreview = string.IsNullOrEmpty(parent) ? "(none)" : parent;
         if (ImGui.BeginCombo("Parent", parentPreview))
@@ -140,6 +174,14 @@ internal static class PropertyPanel
         {
             ImGui.SetTooltip("Local transform follows this object. Empty is world.");
         }
+    }
+
+    private static void DrawTransform(EditorSceneState scene, SceneObject selected)
+    {
+        if (!BeginComponent("Transform"))
+        {
+            return;
+        }
 
         Vector3 position = ToNumerics(selected.Transform.Position);
         if (ImGui.DragFloat3("Position", ref position, 0.05f))
@@ -167,117 +209,131 @@ internal static class PropertyPanel
 
         LocalTransformTooltip(selected);
 
-        if (selected.Kind == SceneObjectKind.Camera)
+        Vector3 scale = ToNumerics(selected.Transform.Scale);
+        if (ImGui.DragFloat3("Scale", ref scale, 0.01f))
         {
-            DrawCamera(scene, selected);
-        }
-        else
-        {
-
-            Vector3 scale = ToNumerics(selected.Transform.Scale);
-            if (ImGui.DragFloat3("Scale", ref scale, 0.01f))
-            {
-                scene.TrySetSelectedScale(FromNumerics(scale), "inspector-scale");
-            }
-
-            if (ImGui.IsItemDeactivatedAfterEdit())
-            {
-                scene.Undo.EndCoalesce();
-            }
-
-            LocalTransformTooltip(selected);
-
-            int layer = selected.Render.Layer;
-            if (ImGui.InputInt("Layer", ref layer))
-            {
-                scene.TrySetSelectedLayer(layer, "inspector-layer");
-            }
-
-            if (ImGui.IsItemDeactivatedAfterEdit())
-            {
-                scene.Undo.EndCoalesce();
-            }
-
-            bool visible = selected.Render.Visible;
-            if (ImGui.Checkbox("Visible", ref visible))
-            {
-                scene.TrySetSelectedVisible(visible);
-            }
-
-            if (selected.Kind == SceneObjectKind.Light)
-            {
-                DrawLight(scene, selected);
-            }
-            else
-            {
-                bool billboard = selected.Render.Billboard;
-                if (selected.Kind != SceneObjectKind.Sprite)
-                {
-                    ImGui.BeginDisabled();
-                    ImGui.Checkbox("Billboard", ref billboard);
-                    ImGui.EndDisabled();
-                }
-                else if (ImGui.Checkbox("Billboard", ref billboard))
-                {
-                    scene.TrySetSelectedBillboard(billboard);
-                }
-
-                int filter = selected.Render.Filter == SpriteFilter.Linear ? 1 : 0;
-                if (selected.Kind != SceneObjectKind.Sprite)
-                {
-                    ImGui.BeginDisabled();
-                    ImGui.Combo("Filter", ref filter, FilterNames, FilterNames.Length);
-                    ImGui.EndDisabled();
-                }
-                else if (ImGui.Combo("Filter", ref filter, FilterNames, FilterNames.Length))
-                {
-                    scene.TrySetSelectedFilter(filter == 1 ? SpriteFilter.Linear : SpriteFilter.Point);
-                }
-
-                List<string> effectIds = AssetBrowser.ListIds(assetRoot, profile, AssetKind.Effect);
-                if (DrawIdCombo("Effect", selected.Render.Effect ?? string.Empty, effectIds, manifest: null, out string effect))
-                {
-                    scene.TrySetSelectedEffect(effect);
-                }
-
-                if (ImGui.IsItemHovered())
-                {
-                    ImGui.SetTooltip("Compiled .mgfxo under the asset root (or .fx). Missing files keep BasicEffect.");
-                }
-
-                DrawEffectInputs(scene, selected, assetRoot, profile, effects);
-            }
+            scene.TrySetSelectedScale(FromNumerics(scale), "inspector-scale");
         }
 
-        string tags = string.Join(", ", selected.Tags);
-        if (ImGui.InputText("Tags", ref tags, 512) && ImGui.IsItemDeactivatedAfterEdit())
+        if (ImGui.IsItemDeactivatedAfterEdit())
         {
-            scene.TrySetSelectedTags(ParseTags(tags));
+            scene.Undo.EndCoalesce();
         }
 
-        ImGui.End();
+        LocalTransformTooltip(selected);
+        EndComponent();
     }
 
-    private static Vector3 ToNumerics(Vector3Data value) => new(value.X, value.Y, value.Z);
-
-    private static Vector3Data FromNumerics(Vector3 value) => new(value.X, value.Y, value.Z);
-
-    private static List<string> ParseTags(string text)
+    private static void DrawPrimitiveMesh(
+        EditorSceneState scene,
+        SceneObject selected,
+        string? assetRoot,
+        ProjectProfile? profile,
+        EffectPreviewSession effects)
     {
-        List<string> tags = [];
-        foreach (string part in text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        if (!BeginComponent(
+            "Primitive Mesh",
+            scene,
+            AddableComponent.PrimitiveMesh,
+            SceneComponents.RendererEnabled(selected),
+            value => scene.TrySetSelectedRendererEnabled(value)))
         {
-            if (!tags.Contains(part, StringComparer.Ordinal))
-            {
-                tags.Add(part);
-            }
+            return;
         }
 
-        return tags;
+        int shape = selected.Shape == MeshShape.Sphere ? 1 : 0;
+        if (ImGui.Combo("Shape", ref shape, ShapeNames, ShapeNames.Length))
+        {
+            scene.TrySetSelectedShape(shape == 1 ? MeshShape.Sphere : MeshShape.Cube);
+        }
+
+        DrawLayer(scene, selected);
+        DrawEffect(scene, selected, assetRoot, profile, effects);
+        EndComponent();
+    }
+
+    private static void DrawMesh(
+        EditorSceneState scene,
+        SceneObject selected,
+        string? assetRoot,
+        ProjectProfile? profile,
+        ManifestSession manifest,
+        EffectPreviewSession effects)
+    {
+        if (!BeginComponent(
+            "Mesh",
+            scene,
+            AddableComponent.Mesh,
+            SceneComponents.RendererEnabled(selected),
+            value => scene.TrySetSelectedRendererEnabled(value)))
+        {
+            return;
+        }
+
+        List<string> assetIds = AssetBrowser.ListIds(assetRoot, profile, AssetKind.Model);
+        if (DrawIdCombo("Asset", selected.Asset, assetIds, manifest.Entries, out string asset))
+        {
+            scene.TrySetSelectedAsset(asset);
+        }
+
+        DrawLayer(scene, selected);
+        DrawEffect(scene, selected, assetRoot, profile, effects);
+        EndComponent();
+    }
+
+    private static void DrawSprite(
+        EditorSceneState scene,
+        SceneObject selected,
+        string? assetRoot,
+        ProjectProfile? profile,
+        ManifestSession manifest,
+        EffectPreviewSession effects)
+    {
+        if (!BeginComponent(
+            "Sprite",
+            scene,
+            AddableComponent.Sprite,
+            SceneComponents.RendererEnabled(selected),
+            value => scene.TrySetSelectedRendererEnabled(value)))
+        {
+            return;
+        }
+
+        List<string> assetIds = AssetBrowser.ListIds(assetRoot, profile, AssetKind.Sprite);
+        if (DrawIdCombo("Asset", selected.Asset, assetIds, manifest.Entries, out string asset))
+        {
+            scene.TrySetSelectedAsset(asset);
+        }
+
+        bool billboard = selected.Render.Billboard;
+        if (ImGui.Checkbox("Billboard", ref billboard))
+        {
+            scene.TrySetSelectedBillboard(billboard);
+        }
+
+        int filter = selected.Render.Filter == SpriteFilter.Linear ? 1 : 0;
+        if (ImGui.Combo("Filter", ref filter, FilterNames, FilterNames.Length))
+        {
+            scene.TrySetSelectedFilter(filter == 1 ? SpriteFilter.Linear : SpriteFilter.Point);
+        }
+
+        DrawLayer(scene, selected);
+        DrawEffect(scene, selected, assetRoot, profile, effects);
+        EndComponent();
     }
 
     private static void DrawCamera(EditorSceneState scene, SceneObject selected)
     {
+        if (!BeginComponent(
+            "Camera",
+            scene,
+            SceneCameras.IsMain(selected) ? null : AddableComponent.Camera,
+            selected.Camera?.Enabled ?? true,
+            value => scene.TrySetSelectedCameraEnabled(value)))
+        {
+            return;
+        }
+
         CameraData data = selected.Camera ?? new CameraData();
         float fov = data.FovDegrees;
         if (ImGui.DragFloat("FOV", ref fov, 0.25f, 1f, 179f))
@@ -288,12 +344,6 @@ internal static class PropertyPanel
         if (ImGui.IsItemDeactivatedAfterEdit())
         {
             scene.Undo.EndCoalesce();
-        }
-
-        bool visible = selected.Render.Visible;
-        if (ImGui.Checkbox("Visible", ref visible))
-        {
-            scene.TrySetSelectedVisible(visible);
         }
 
         bool main = data.Main;
@@ -307,10 +357,23 @@ internal static class PropertyPanel
         {
             scene.TrySetMainCamera(selected.Id);
         }
+
+        EndComponent();
     }
 
     private static void DrawLight(EditorSceneState scene, SceneObject selected)
     {
+        if (!BeginComponent(
+            "Light",
+            scene,
+            AddableComponent.Light,
+            selected.Light?.Enabled ?? true,
+            value => scene.TrySetSelectedLightEnabled(value)))
+        {
+            return;
+        }
+
+        DrawLayerIfNoRenderer(scene, selected);
         LightData data = selected.Light ?? new LightData();
         int kind = data.Kind switch
         {
@@ -318,7 +381,7 @@ internal static class PropertyPanel
             SceneLightKind.Spot => 2,
             _ => 0
         };
-        if (ImGui.Combo("Light", ref kind, LightKindNames, LightKindNames.Length))
+        if (ImGui.Combo("Type", ref kind, LightKindNames, LightKindNames.Length))
         {
             SceneLightKind next = kind switch
             {
@@ -390,29 +453,36 @@ internal static class PropertyPanel
             }
         }
 
-        ImGui.Separator();
-        int shadowType = data.ShadowType switch
+        if (ImGui.CollapsingHeader("Shadows", ImGuiTreeNodeFlags.DefaultOpen))
         {
-            LightShadowType.None => 0,
-            LightShadowType.Hard => 1,
-            _ => 2
-        };
-        if (ImGui.Combo("Shadow Type", ref shadowType, ShadowTypeNames, ShadowTypeNames.Length))
-        {
-            LightShadowType next = shadowType switch
+            int shadowType = data.ShadowType switch
             {
-                0 => LightShadowType.None,
-                1 => LightShadowType.Hard,
-                _ => LightShadowType.Soft
+                LightShadowType.None => 0,
+                LightShadowType.Hard => 1,
+                _ => 2
             };
-            scene.TrySetSelectedLightShadowType(next);
+            if (ImGui.Combo("Shadow Type", ref shadowType, ShadowTypeNames, ShadowTypeNames.Length))
+            {
+                LightShadowType next = shadowType switch
+                {
+                    0 => LightShadowType.None,
+                    1 => LightShadowType.Hard,
+                    _ => LightShadowType.Soft
+                };
+                scene.TrySetSelectedLightShadowType(next);
+            }
+
+            if (data.ShadowType != LightShadowType.None)
+            {
+                DrawLightShadows(scene, data);
+            }
         }
 
-        if (data.ShadowType == LightShadowType.None)
-        {
-            return;
-        }
+        EndComponent();
+    }
 
+    private static void DrawLightShadows(EditorSceneState scene, LightData data)
+    {
         Vector3 shadowColor = ToNumerics(data.ShadowColor);
         if (ImGui.ColorEdit3("Shadow Color", ref shadowColor))
         {
@@ -480,6 +550,195 @@ internal static class PropertyPanel
         {
             scene.Undo.EndCoalesce();
         }
+    }
+
+    private static bool BeginComponent(
+        string name,
+        EditorSceneState? scene = null,
+        AddableComponent? removable = null,
+        bool? enabled = null,
+        Action<bool>? setEnabled = null)
+    {
+        ImGui.PushID(name);
+        if (enabled is bool on && setEnabled is not null)
+        {
+            bool value = on;
+            if (ImGui.Checkbox("##enabled", ref value) && value != on)
+            {
+                setEnabled(value);
+            }
+
+            ImGui.SameLine();
+        }
+
+        bool open = ImGui.CollapsingHeader(
+            name,
+            ImGuiTreeNodeFlags.DefaultOpen | ImGuiTreeNodeFlags.SpanAvailWidth);
+        if (scene is not null && ImGui.BeginPopupContextItem("##component-menu"))
+        {
+            if (removable is AddableComponent component)
+            {
+                if (ImGui.MenuItem("Remove Component"))
+                {
+                    scene.TryRemoveComponent(component);
+                }
+            }
+            else
+            {
+                ImGui.BeginDisabled();
+                ImGui.MenuItem("Remove Component");
+                ImGui.EndDisabled();
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                {
+                    ImGui.SetTooltip("Main Camera cannot remove Camera. Add another camera and make it Main first.");
+                }
+            }
+
+            ImGui.EndPopup();
+        }
+
+        if (!open)
+        {
+            ImGui.PopID();
+            return false;
+        }
+
+        ImGui.Indent();
+        return true;
+    }
+
+    private static void EndComponent()
+    {
+        ImGui.Unindent();
+        ImGui.PopID();
+    }
+
+    private static void DrawLayerIfNoRenderer(EditorSceneState scene, SceneObject selected)
+    {
+        if (!SceneComponents.HasRenderer(selected))
+        {
+            DrawLayer(scene, selected);
+        }
+    }
+
+    private static void DrawAddComponent(EditorSceneState scene, SceneObject selected)
+    {
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.Spacing();
+        if (ImGui.Button("Add Component", new Vector2(-1f, 0f)))
+        {
+            _addComponentSearch = string.Empty;
+            _focusAddComponentSearch = true;
+            ImGui.OpenPopup("##add-component");
+        }
+
+        ImGui.SetNextWindowSize(new Vector2(MathF.Max(220f, ImGui.GetWindowWidth() - 16f), 240f), ImGuiCond.Appearing);
+        if (!ImGui.BeginPopup("##add-component"))
+        {
+            return;
+        }
+
+        if (_focusAddComponentSearch)
+        {
+            ImGui.SetKeyboardFocusHere();
+            _focusAddComponentSearch = false;
+        }
+
+        ImGui.SetNextItemWidth(-1f);
+        ImGui.InputTextWithHint("##add-search", "Search...", ref _addComponentSearch, 64);
+        ImGui.Spacing();
+
+        bool any = false;
+        foreach ((string name, AddableComponent component, string[] aliases) in AddableItems)
+        {
+            if (!CanAdd(selected, component) || !MatchesAddSearch(name, aliases, _addComponentSearch))
+            {
+                continue;
+            }
+
+            any = true;
+            if (ImGui.Selectable(name))
+            {
+                scene.TryAddComponent(component);
+                ImGui.CloseCurrentPopup();
+            }
+        }
+
+        if (!any)
+        {
+            ImGui.TextDisabled("No matching components.");
+        }
+
+        ImGui.EndPopup();
+    }
+
+    private static bool CanAdd(SceneObject selected, AddableComponent component) => component switch
+    {
+        AddableComponent.PrimitiveMesh or AddableComponent.Mesh or AddableComponent.Sprite
+            => !SceneComponents.HasRenderer(selected),
+        AddableComponent.Light => selected.Light is null,
+        AddableComponent.Camera => selected.Camera is null,
+        _ => false
+    };
+
+    private static bool MatchesAddSearch(string name, string[] aliases, string search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+        {
+            return true;
+        }
+
+        if (name.Contains(search, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        for (int i = 0; i < aliases.Length; i++)
+        {
+            if (aliases[i].Contains(search, StringComparison.OrdinalIgnoreCase)
+                || search.Contains(aliases[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void DrawLayer(EditorSceneState scene, SceneObject selected)
+    {
+        int layer = selected.Render.Layer;
+        if (ImGui.InputInt("Layer", ref layer))
+        {
+            scene.TrySetSelectedLayer(layer, "inspector-layer");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
+        }
+    }
+
+    private static void DrawEffect(
+        EditorSceneState scene,
+        SceneObject selected,
+        string? assetRoot,
+        ProjectProfile? profile,
+        EffectPreviewSession effects)
+    {
+        List<string> effectIds = AssetBrowser.ListIds(assetRoot, profile, AssetKind.Effect);
+        if (DrawIdCombo("Effect", selected.Render.Effect ?? string.Empty, effectIds, manifest: null, out string effect))
+        {
+            scene.TrySetSelectedEffect(effect);
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Compiled .mgfxo under the asset root (or .fx). Missing files keep BasicEffect.");
+        }
+
+        DrawEffectInputs(scene, selected, assetRoot, profile, effects);
     }
 
     private static void LocalTransformTooltip(SceneObject selected)

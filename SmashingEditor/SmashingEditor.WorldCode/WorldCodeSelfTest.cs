@@ -20,7 +20,7 @@ public static class WorldCodeSelfTest
         string original = File.ReadAllText(sampleWorldPath);
         WorldReadResult read = WorldCodeReader.Read(original, sampleWorldPath);
         Check(read.Scene.Objects.Count == 6, $"sample has 6 objects (got {read.Scene.Objects.Count})");
-        Check(read.Scene.Objects[0] is { Id: "main", Kind: SceneObjectKind.Camera }, "sample has Main Camera");
+        Check(read.Scene.Objects[0] is { Id: "main", Camera: { Main: true } }, "sample has Main Camera");
         Check(read.Scene.Objects[0].Camera is { Main: true }, "sample Main Camera is marked Main");
         Vector3Data expectedLook = SceneCameras.LookRotation(SceneCameras.DefaultPosition, Vector3Data.Zero);
         Check(
@@ -30,14 +30,16 @@ public static class WorldCodeSelfTest
         Check(
             read.Scene.Objects[1].Transform.Position is { X: 2f, Y: 0f, Z: -3f },
             "crate position includes a negative Z");
+        Check(read.Scene.Objects[1].Mesh is not null, "crate has a mesh component");
+        Check(read.Scene.Objects[2].Sprite is not null, "poster has a sprite component");
         Check(read.Scene.Objects[2].Render.Billboard, "poster is billboarded");
         Check(read.Scene.Objects[2].Render.Filter == SpriteFilter.Point, "poster defaults to point filter");
         Check(read.Scene.Settings.Lights is null, "sample lights live on objects, not Settings");
-        Check(read.Scene.Objects[3] is { Id: "sun", Kind: SceneObjectKind.Light }, "sample sun is a light object");
+        Check(read.Scene.Objects[3] is { Id: "sun", Light: not null }, "sample sun is a light object");
         Check(read.Scene.Objects[3].Light?.Kind == SceneLightKind.Directional, "sample sun is directional");
-        Check(read.Scene.Objects[4] is { Id: "lamp", Kind: SceneObjectKind.Light }, "sample lamp is a light object");
+        Check(read.Scene.Objects[4] is { Id: "lamp", Light: not null }, "sample lamp is a light object");
         Check(read.Scene.Objects[4].Light?.Kind == SceneLightKind.Point, "sample lamp is a point light");
-        Check(read.Scene.Objects[5] is { Id: "spot", Kind: SceneObjectKind.Light }, "sample spot is a light object");
+        Check(read.Scene.Objects[5] is { Id: "spot", Light: not null }, "sample spot is a light object");
         Check(read.Scene.Objects[5].Light?.Kind == SceneLightKind.Spot, "sample spot is a spot light");
 
         Vector3Data identityDir = LightOrientation.DirectionFromRotation(Vector3Data.Zero);
@@ -91,7 +93,7 @@ public static class WorldCodeSelfTest
         WorldReadResult legacyRead = WorldCodeReader.Read(legacyLights, "legacy-lights.cs");
         Check(legacyRead.Scene.Settings.Lights is null, "legacy Settings.Lights is promoted off Settings");
         Check(
-            legacyRead.Scene.Objects is [_, { Id: "old_sun", Kind: SceneObjectKind.Light }],
+            legacyRead.Scene.Objects is [_, { Id: "old_sun", Light: not null }],
             "legacy Settings.Lights becomes a light object");
         Check(legacyRead.Scene.Objects[1].Light?.Kind == SceneLightKind.Directional, "promoted sun stays directional");
         string migrated = WorldCodeWriter.Apply(legacyLights, legacyRead.Scene, legacyRead.Layout, "legacy-lights.cs");
@@ -235,6 +237,27 @@ public static class WorldCodeSelfTest
         sun.Light.ShadowStrength = 1f;
         sun.Light.ShadowResolution = LightData.DefaultShadowResolution;
 
+        crate.Light = new LightData { Kind = SceneLightKind.Point, Range = 8f, Enabled = false };
+        SceneComponents.SetRendererEnabled(crate, false);
+        string stacked = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        Check(stacked.Contains("HasLight = true", StringComparison.Ordinal), "mesh+light writes HasLight");
+        Check(stacked.Contains("HasMesh = true", StringComparison.Ordinal), "mesh+light writes HasMesh");
+        Check(stacked.Contains("LightEnabled = false", StringComparison.Ordinal), "disabled light component is written");
+        Check(stacked.Contains("RendererEnabled = false", StringComparison.Ordinal), "disabled renderer is written");
+        Check(!stacked.Contains("Kind = WorldObjectKind", StringComparison.Ordinal), "stacked light does not write object kind");
+        WorldReadResult stackedRead = WorldCodeReader.Read(stacked, sampleWorldPath);
+        Check(
+            stackedRead.Scene.Objects[1] is
+            {
+                Mesh: not null,
+                Render.Enabled: false,
+                Render.Visible: true,
+                Light: { Enabled: false, Kind: SceneLightKind.Point, Range: 8f }
+            },
+            "mesh+light enabled flags round-trip");
+        crate.Light = null;
+        SceneComponents.SetRendererEnabled(crate, true);
+
         crate.Parent = "main";
         string withParent = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
         Check(withParent.Contains("Parent = \"main\"", StringComparison.Ordinal), "parent id written");
@@ -292,16 +315,20 @@ public static class WorldCodeSelfTest
             string newPath = Path.Combine(tempDir, "FreshWorld.cs");
             WorldReadResult created = WorldPersistence.CreateNew(newPath, "Temp.World");
             Check(File.Exists(newPath), "new world file written");
-            Check(File.Exists(WorldScaffolder.TypesPath(newPath)), "types file scaffolded");
-            Check(created.Scene.Objects is [{ Id: "main", Kind: SceneObjectKind.Camera }], "new world has Main Camera");
+            Check(
+                !File.Exists(Path.Combine(tempDir, WorldScaffolder.TypesFileName)),
+                "new world does not scaffold WorldTypes.cs");
+            Check(
+                File.ReadAllText(newPath).Contains("using SmashingEditor.World;", StringComparison.Ordinal),
+                "new world imports SmashingEditor.World");
+            Check(created.Scene.Objects is [{ Id: "main", Camera: { Main: true } }], "new world has Main Camera");
             Check(
                 MathF.Abs(created.Scene.Objects[0].Transform.Rotation.X - expectedLook.X) <= 1e-4f,
                 "new world Main Camera pitches toward the origin");
-            string typesBefore = File.ReadAllText(WorldScaffolder.TypesPath(newPath));
             WorldPersistence.CreateNew(Path.Combine(tempDir, "OtherWorld.cs"), "Temp.World");
             Check(
-                File.ReadAllText(WorldScaffolder.TypesPath(newPath)) == typesBefore,
-                "re-scaffold does not overwrite types");
+                !File.Exists(Path.Combine(tempDir, WorldScaffolder.TypesFileName)),
+                "re-scaffold does not write WorldTypes.cs");
 
             string projectDir = Path.Combine(tempDir, "Fresh.World");
             WorldOpenResult project = WorldPersistence.CreateProject(projectDir, "Fresh.World");
@@ -322,65 +349,70 @@ public static class WorldCodeSelfTest
                     .Contains($"<Category>{WorldProjectFile.SceneCategory}</Category>", StringComparison.Ordinal),
                 "first world is a Scene compile item");
             Check(
-                File.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "Fresh.World.Runtime.csproj")),
-                "new project writes a Runtime csproj");
+                File.ReadAllText(project.Project.ProjectPath)
+                    .Contains("HintPath>lib\\SmashingEditor.World.dll", StringComparison.Ordinal),
+                "csproj references SmashingEditor.World.dll");
             Check(
-                File.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldCamera.cs")),
-                "new project writes WorldCamera.cs");
+                File.Exists(WorldRuntimeScaffolder.WorldAssemblyPath(projectDir)),
+                "new project copies SmashingEditor.World.dll");
             Check(
-                File.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs")),
-                "new project writes WorldShadows.cs");
+                File.Exists(WorldRuntimeScaffolder.RuntimeAssemblyPath(projectDir)),
+                "new project copies SmashingEditor.World.Runtime.dll");
             Check(
-                File.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadowAtlas.cs")),
-                "new project writes WorldShadowAtlas.cs");
+                !File.Exists(Path.Combine(projectDir, WorldScaffolder.TypesFileName)),
+                "new project does not write WorldTypes.cs");
             Check(
-                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs"))
-                    .Contains("TryPointFaceViewProjection", StringComparison.Ordinal),
-                "runtime helpers include WorldShadows.TryPointFaceViewProjection");
-            Check(
-                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs"))
-                    .Contains("BeginAtlas", StringComparison.Ordinal),
-                "runtime helpers pack casters into one shared atlas");
-            Check(
-                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldShadows.cs"))
-                    .Contains("ShadowLightParams", StringComparison.Ordinal),
-                "runtime binds per-light shadow params");
-            Check(
-                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldLighting.cs"))
-                    .Contains("ShadowParamTextureWidth", StringComparison.Ordinal),
-                "runtime helpers include the shadow-param buffer width");
-            Check(
-                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldLighting.cs"))
-                    .Contains("MaxVisibleLights = 256", StringComparison.Ordinal),
-                "runtime helpers include WorldLighting.MaxVisibleLights");
-            Check(
-                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldLighting.cs"))
-                    .Contains("MaxAtlasLights = 8", StringComparison.Ordinal),
-                "runtime helpers pack extra casters into the shared atlas");
-            Check(
-                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldLighting.cs"))
-                    .Contains("objectRadius", StringComparison.Ordinal),
-                "runtime additional lights use mesh radius, not origin-only range");
-            Check(
-                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldCamera.cs"))
-                    .Contains("TrySwitch", StringComparison.Ordinal),
-                "runtime helpers include WorldCamera.TrySwitch");
-            Check(
-                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldMath.cs"))
-                    .Contains("ViewMatrix", StringComparison.Ordinal),
-                "runtime helpers include ViewMatrix");
-            Check(
-                File.ReadAllText(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName, "WorldMath.cs"))
-                    .Contains("namespace Fresh.World.Runtime", StringComparison.Ordinal),
-                "runtime helpers use the world namespace");
+                !Directory.Exists(Path.Combine(projectDir, WorldRuntimeScaffolder.FolderName)),
+                "new project does not scaffold Runtime source");
             Check(
                 !File.ReadAllText(project.Project.ProjectPath).Contains("WorldMath.cs", StringComparison.Ordinal),
                 "runtime sources are not world compiles");
-            string projectTypes = File.ReadAllText(Path.Combine(projectDir, WorldScaffolder.TypesFileName));
+
+            string? shadowsSource = FindRuntimeSource(sampleWorldPath, "WorldShadows.cs");
+            string? lightingSource = FindRuntimeSource(sampleWorldPath, "WorldLighting.cs");
+            string? cameraSource = FindRuntimeSource(sampleWorldPath, "WorldCamera.cs");
+            string? mathSource = FindRuntimeSource(sampleWorldPath, "WorldMath.cs");
+            Check(shadowsSource is not null, "shared WorldShadows.cs is on disk");
             Check(
-                projectTypes.Contains("enum WorldShadowType", StringComparison.Ordinal)
-                && projectTypes.Contains("ShadowResolution", StringComparison.Ordinal),
-                "new WorldTypes include per-light shadow fields");
+                shadowsSource is not null
+                && File.ReadAllText(shadowsSource).Contains("TryPointFaceViewProjection", StringComparison.Ordinal),
+                "runtime helpers include WorldShadows.TryPointFaceViewProjection");
+            Check(
+                shadowsSource is not null
+                && File.ReadAllText(shadowsSource).Contains("BeginAtlas", StringComparison.Ordinal),
+                "runtime helpers pack casters into one shared atlas");
+            Check(
+                shadowsSource is not null
+                && File.ReadAllText(shadowsSource).Contains("ShadowLightParams", StringComparison.Ordinal),
+                "runtime binds per-light shadow params");
+            Check(
+                lightingSource is not null
+                && File.ReadAllText(lightingSource).Contains("ShadowParamTextureWidth", StringComparison.Ordinal),
+                "runtime helpers include the shadow-param buffer width");
+            Check(
+                lightingSource is not null
+                && File.ReadAllText(lightingSource).Contains("MaxVisibleLights = 256", StringComparison.Ordinal),
+                "runtime helpers include WorldLighting.MaxVisibleLights");
+            Check(
+                lightingSource is not null
+                && File.ReadAllText(lightingSource).Contains("MaxAtlasLights = 8", StringComparison.Ordinal),
+                "runtime helpers pack extra casters into the shared atlas");
+            Check(
+                lightingSource is not null
+                && File.ReadAllText(lightingSource).Contains("objectRadius", StringComparison.Ordinal),
+                "runtime additional lights use mesh radius, not origin-only range");
+            Check(
+                cameraSource is not null
+                && File.ReadAllText(cameraSource).Contains("TrySwitch", StringComparison.Ordinal),
+                "runtime helpers include WorldCamera.TrySwitch");
+            Check(
+                mathSource is not null
+                && File.ReadAllText(mathSource).Contains("ViewMatrix", StringComparison.Ordinal),
+                "runtime helpers include ViewMatrix");
+            Check(
+                mathSource is not null
+                && File.ReadAllText(mathSource).Contains("namespace SmashingEditor.World.Runtime", StringComparison.Ordinal),
+                "runtime helpers use the shared World.Runtime namespace");
 
             bool refusedExisting = false;
             try
@@ -401,7 +433,7 @@ public static class WorldCodeSelfTest
             Check(
                 !File.ReadAllText(project.Project.ProjectPath).Contains("Cave.cs", StringComparison.Ordinal),
                 "drafting a world does not register it in the csproj");
-            Check(draft.Read.Scene.Objects is [{ Id: "main", Kind: SceneObjectKind.Camera }], "draft world has Main Camera");
+            Check(draft.Read.Scene.Objects is [{ Id: "main", Camera: { Main: true } }], "draft world has Main Camera");
 
             WorldOpenResult added = WorldPersistence.AddWorldFile(projectDir, "Arena", "Fresh.World");
             Check(added.Project!.WorldFiles.Count == 2, "adding a world file lists both");
@@ -412,8 +444,8 @@ public static class WorldCodeSelfTest
                 File.ReadAllText(project.Project.ProjectPath).Contains("Arena.cs", StringComparison.Ordinal),
                 "adding a world registers it in the csproj");
             Check(
-                File.ReadAllText(Path.Combine(projectDir, WorldScaffolder.TypesFileName)) == projectTypes,
-                "adding a world does not overwrite types");
+                File.Exists(WorldRuntimeScaffolder.WorldAssemblyPath(projectDir)),
+                "adding a world does not remove the shared assembly");
 
             string arenaPath = Path.Combine(projectDir, "Arena.cs");
             string pitPath = Path.Combine(projectDir, "Pit.cs");
@@ -508,5 +540,25 @@ public static class WorldCodeSelfTest
 
         Console.WriteLine($"FAIL: {failures} check(s) failed.");
         return 1;
+    }
+
+    private static string? FindRuntimeSource(string startPath, string fileName)
+    {
+        foreach (string origin in new[] { startPath, AppContext.BaseDirectory })
+        {
+            string? dir = Path.GetDirectoryName(Path.GetFullPath(origin));
+            while (dir is not null)
+            {
+                string candidate = Path.Combine(dir, "SmashingEditor.World.Runtime", fileName);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+
+                dir = Directory.GetParent(dir)?.FullName;
+            }
+        }
+
+        return null;
     }
 }

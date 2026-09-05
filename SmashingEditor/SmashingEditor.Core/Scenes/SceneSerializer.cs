@@ -49,6 +49,7 @@ public static class SceneSerializer
         }
 
         SceneLights.PromoteSettingsLights(scene);
+        SceneComponents.MigrateLegacyKind(scene);
 
         IReadOnlyList<string> errors = SceneValidator.Validate(scene);
 

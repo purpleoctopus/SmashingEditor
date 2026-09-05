@@ -31,7 +31,7 @@ Because every project publishes with Native AOT, the model must stay **source-ge
 
 `settings.camera` is optional authoring metadata. SmashingEditor uses it as a “game view” preset (E5). Consumers may ignore it or adopt it as a default gameplay camera.
 
-Legacy `settings.lights` is still read and promoted into `kind: "light"` objects. New files omit it. Do **not** bump `version`.
+Legacy `settings.lights` is still read and promoted into objects with a light component. New files omit it. Do **not** bump `version`.
 
 ## 2.5D authoring contract
 
@@ -56,9 +56,9 @@ Sprites default to `render.billboard: true`. That is a Y-axis (cylindrical) bill
 
 ### Light objects (E11)
 
-Lights are the same objects as meshes, sprites, and cameras: they live in `objects`, use `transform` (gizmos and inspector), and use `render.visible` as enabled. **Object → Add Light** places directional / point / spot. Identity rotation aims down `(0, -1, 0)`. Colour, intensity, range, spot cones, and **per-light shadows** (type, color, strength, resolution, bias, normal bias, near plane) are on `light`. JSON `light.shadowType` is `none` / `hard` / `soft`. World files write `ShadowType`, `ShadowColor`, `ShadowStrength`, `ShadowResolution`, `ShadowBias`, `ShadowNormalBias`, and `ShadowNearPlane` when they differ from Soft / black / 1 / 4096 / 0.001 / 0.04 / 0.2. Do **not** bump `version`.
+Lights are the same objects as meshes, sprites, and cameras: they live in `objects`, use `transform` (gizmos and inspector), and use `render.visible` as **object** active (hierarchy eye). The light **component** has its own `light.enabled` (default true; omit when true). A mesh can carry a light; objects have no type tag. **Add Component** in the inspector stacks Light / Camera on a mesh; Primitive Mesh / Mesh / Sprite stay exclusive. Right-click a component header → **Remove Component**. Transform cannot be removed; the Main Camera cannot lose Camera. Object → Add Light still places a light-only object. Identity rotation aims down `(0, -1, 0)`. Colour, intensity, range, spot cones, and **per-light shadows** (type, color, strength, resolution, bias, normal bias, near plane) are on `light`. JSON `light.shadowType` is `none` / `hard` / `soft`. World files write `HasLight = true` whenever a light component is present, `LightEnabled = false` when the component is off, plus `ShadowType`, `ShadowColor`, `ShadowStrength`, `ShadowResolution`, `ShadowBias`, `ShadowNormalBias`, and `ShadowNearPlane` when they differ from Soft / black / 1 / 4096 / 0.001 / 0.04 / 0.2. Do **not** bump `version`.
 
-JSON `light.kind` is `directional` / `point` / `spot` via `JsonStringEnumConverter<SceneLightKind>`. World files write `Kind = WorldObjectKind.Light` plus `LightKind`, `Color`, `Intensity`, `Range`, and cone fields when they differ from the defaults. Lights do not use `asset`.
+JSON `light.kind` is `directional` / `point` / `spot` via `JsonStringEnumConverter<SceneLightKind>`. World files write `HasLight = true` plus `LightKind`, `Color`, `Intensity`, `Range`, and cone fields when they differ from the defaults. Lights do not use `asset`.
 
 Legacy `settings.lights` (and `WorldSettings.Lights`) is still read and promoted into objects on load; a save writes objects and drops the settings list.
 
@@ -83,9 +83,9 @@ Sprite world size is texture pixels divided by `pixelsPerUnit`, then multiplied 
 ```json
 {
   "id": "crate_01",
-  "kind": "mesh",
   "asset": "Models/crate",
   "parent": "platform_01",
+  "mesh": {},
   "transform": {
     "position": { "x": 0, "y": 0, "z": 0 },
     "rotation": { "x": 0, "y": 0, "z": 0 },
@@ -94,34 +94,39 @@ Sprite world size is texture pixels divided by `pixelsPerUnit`, then multiplied 
   "render": {
     "layer": 0,
     "visible": true,
+    "enabled": true,
     "billboard": false
   },
   "tags": []
 }
 ```
 
-### `kind` values (MVP)
+### Components
 
-| Value | Meaning | Editor fallback when the asset cannot be loaded |
-|-------|---------|-------------------|
-| `mesh` | 3D object | Colored cube |
+An object has no type. In memory it holds a list of `Component` subclasses (`MeshData`, `SpriteData`, `LightData`, `CameraData`) with shared `enabled`. JSON still uses named `mesh` / `sprite` / `light` / `camera` objects (no polymorphic `$type` array — Native AOT). One object may have a mesh **and** a light. Primitive Mesh vs imported Mesh is empty vs non-empty `asset` on the mesh component. Sprite vs mesh stay exclusive.
+
+| Component | Meaning | Editor fallback when the asset cannot be loaded |
+|-----------|---------|-------------------|
+| `mesh` | 3D object (cube/sphere placeholder, or `asset` model) | Colored cube |
 | `sprite` | 2D element in world space | Colored quad |
 | `camera` | Authored camera (eye at `transform.position`) | Frustum marker |
 | `light` | Authored light (origin at `transform.position`) | Cross + direction marker |
+
+Older JSON/world files stored a single `kind` (`mesh` / `sprite` / `camera` / `light`). Loaders copy that onto components and drop the tag. New writes omit `kind`. Do **not** bump `version`.
 
 From E8 onward the editor renders the real asset and falls back to these shapes only when one is missing or unsupported ([asset-preview.md](./asset-preview.md)). Cameras and lights do not use `asset`.
 
 ### Camera objects (E11)
 
-Each world should have exactly one **Main Camera** (`camera.main: true`, default id `main`). Extra cameras are added with **Object → Add Camera**. Eye position is `transform.position`; aim is `transform.rotation` (identity looks along −Z; X/Y/Z = pitch/yaw/roll in degrees). Vertical FOV is `camera.fovDegrees` (default 45). The editor looks through Main with **View → Main Camera** / `V` (toggles free orbit). **View → Cameras** lists extras. Capture writes the current view into the camera you are looking through (or Main). The Main Camera cannot be deleted or have its kind changed.
+Each world should have exactly one **Main Camera** (`camera.main: true`, default id `main`). Extra cameras are added with **Object → Add Camera** or inspector **Add Component**. Eye position is `transform.position`; aim is `transform.rotation` (identity looks along −Z; X/Y/Z = pitch/yaw/roll in degrees). Vertical FOV is `camera.fovDegrees` (default 45). `camera.enabled` is the component (default true). The editor looks through Main with **View → Main Camera** / `V` (toggles free orbit). **View → Cameras** lists extras. Capture writes the current view into the camera you are looking through (or Main). The Main Camera cannot be deleted or have Camera removed.
 
 Legacy `settings.camera` (E5) is still read as a game-view preset (position + look-at target). New worlds author cameras as objects. World files that still have `Target` and omit `Rotation` are migrated on load. Do **not** bump `version`.
 
-Serialized as a string-backed enum using the generic `JsonStringEnumConverter<SceneObjectKind>`. New kinds are added to the enum and to the editor's explicit `switch` — never resolved dynamically by type name, which AOT would trim.
+Legacy `kind` used the generic `JsonStringEnumConverter<SceneObjectKind>`. New files omit it.
 
 ### Mesh placeholder shape (E7)
 
-Optional `shape` on mesh objects. Omit or `cube` (default) keeps the cube placeholder; `sphere` selects a UV-sphere. Existing worlds without the field load unchanged. Do **not** bump `version`. Imported models (E9) ignore the hint and use `asset`. JSON uses `JsonStringEnumConverter<MeshShape>`. World files write `Shape = WorldMeshShape.Sphere` only when not cube; scaffolded `WorldObject` includes the property.
+Optional `shape` on mesh objects. Omit or `cube` (default) keeps the cube placeholder; `sphere` selects a UV-sphere. Existing worlds without the field load unchanged. Do **not** bump `version`. Imported models (E9) ignore the hint and use `asset`. The inspector shows **Primitive Mesh** (shape, layer, effect) or **Mesh** (asset, layer, effect), never both: empty `asset` is the primitive. Each foldout has a component **enabled** checkbox, separate from object **Active** / `render.visible`. JSON uses `JsonStringEnumConverter<MeshShape>`. World files write `Shape = WorldMeshShape.Sphere` only when not cube; scaffolded `WorldObject` includes the property.
 
 ### `asset` field
 
@@ -161,7 +166,7 @@ Optional string array for consumer-specific filtering (e.g. `"spawn"`, `"collisi
 
 Optional id of another object in the same `objects` list. Omit or null when the object is a scene root. `transform` is **local to the parent**: moving, rotating, or scaling the parent composes through every descendant. World placement is `localTRS * parentWorld` (XNA row-vector order), at any depth. Reparenting preserves world transform. A missing id, a self-parent, or a cycle is a validation error. Do **not** bump `version`.
 
-JSON writes `"parent": "crate_01"` only when set. World files write `Parent = "crate_01"` only when set. Scaffolded `WorldObject` includes the property; older world type files need `string Parent { get; init; } = string.Empty;` before a parented save will compile in the game.
+JSON writes `"parent": "crate_01"` only when set. World files write `Parent = "crate_01"` only when set. `WorldObject.Parent` lives on the shared `SmashingEditor.World` type.
 
 The editor Objects panel is a tree (drag onto a row to parent, onto **(scene)** to unparent). **Object → Parent** parents the rest of the selection to the primary (last selected). Delete removes descendants with the parent. Duplicate remaps `Parent` onto the copies when the parent was also duplicated.
 
@@ -170,7 +175,6 @@ The editor Objects panel is a tree (drag onto a row to parent, onto **(scene)** 
 - Supported `version` only (`1` initially).
 - Unique `id` per object in `objects`.
 - Non-zero scale components.
-- Known `kind` values only.
 - At most one Main Camera (`camera.main`).
 - Camera FOV must be between 0 and 180 degrees.
 - Point/spot `range` must be a positive finite number.

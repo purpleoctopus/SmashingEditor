@@ -3,12 +3,10 @@ using System.Text.Json.Serialization;
 namespace SmashingEditor.Core.Scenes;
 
 /// <summary>
-/// Authored light on a <see cref="SceneObjectKind.Light"/> object. Origin is
-/// <see cref="TransformData.Position"/>; travel direction comes from
-/// <see cref="TransformData.Rotation"/> (identity aims down). Enabled is
-/// <see cref="RenderData.Visible"/>.
+/// Authored light. May stack on a mesh or sprite. Origin is <see cref="TransformData.Position"/>;
+/// travel direction comes from <see cref="TransformData.Rotation"/> (identity aims down).
 /// </summary>
-public sealed class LightData
+public sealed class LightData : Component
 {
     public const int DefaultShadowResolution = 4096;
 
@@ -52,8 +50,9 @@ public sealed class LightData
     [JsonIgnore]
     public bool SoftShadows => ShadowType == LightShadowType.Soft;
 
-    public LightData Clone() => new()
+    public override LightData Clone() => new()
     {
+        Enabled = Enabled,
         Kind = Kind,
         Color = Color,
         Intensity = Intensity,

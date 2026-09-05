@@ -1,6 +1,6 @@
 # SmashingEditor — Product Specs
 
-**SmashingEditor** is a standalone desktop **scene editor** for MonoGame-style projects. Authors place 2D and 3D objects in a viewport, and the editor writes the layout back into the game's own **C# world file** — so world data is compiled into the game and checked by the compiler, and the game references nothing from the editor. A `.scene.json` format is retained for interchange and for consumers that prefer runtime data. SuperSmasher 2.5D is the first reference consumer, not a hard dependency.
+**SmashingEditor** is a standalone desktop **scene editor** for MonoGame-style projects. Authors place 2D and 3D objects in a viewport, and the editor writes the layout back into the game's own **C# world file** — so world data is compiled into the game and checked by the compiler. The game references **`SmashingEditor.World`** (types) and **`SmashingEditor.World.Runtime`** (playback DLLs), not the editor, Core, or Roslyn. A `.scene.json` format is retained for interchange and for consumers that prefer runtime data. SuperSmasher 2.5D is the first reference consumer, not a hard dependency.
 
 ## Platform baseline
 
@@ -13,7 +13,7 @@ All projects target **.NET 10 (`net10.0`)**. **Games and `SmashingEditor.Core` p
 | **No game coupling** | SmashingEditor projects must not reference `SuperSmasher.Client` or game-specific code. |
 | **Generic scene format** | The world-code subset and the JSON schema are both game-agnostic; `asset` paths are opaque strings interpreted by each consumer. |
 | **Portable folder** | Everything needed to build the editor lives under `SmashingEditor/` and can move to its own repository later. |
-| **Zero consumer dependency** | A game using world code references nothing from SmashingEditor; the editor edits a source file by path. Referencing `SmashingEditor.Core` is opt-in, only for reading `.scene.json`. |
+| **Shared world assemblies** | A game using world code references `SmashingEditor.World.dll` and `SmashingEditor.World.Runtime.dll`. The editor still never references the game. Referencing `SmashingEditor.Core` is opt-in, only for reading `.scene.json`. |
 | **Editor never reformats** | Writing into a game's source file must preserve everything the editor did not change, and refuse files it cannot round-trip. The same rule applies to a game's `Content.mgcb`. |
 | **Assets by path, not by reference** | Preview and import read a game's assets through a per-project profile. **New** writes a default (`assets/` beside the world); existing games still add or edit the file by hand. No profile still means a working editor. |
 | **AOT-clean core** | `SmashingEditor.Core` ships zero trim/AOT warnings so any consumer can publish Native AOT without extra work. |

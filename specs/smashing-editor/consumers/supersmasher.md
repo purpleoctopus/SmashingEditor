@@ -1,6 +1,6 @@
 # Reference consumer — SuperSmasher.Client
 
-SuperSmasher 2.5D is the **first consumer** of SmashingEditor. Its world data lives in a `SuperSmasher.World` project as compiled C#, which the editor opens and rewrites by path. The client references **no** SmashingEditor assembly, and SmashingEditor never references the client.
+SuperSmasher 2.5D is the **first consumer** of SmashingEditor. Its world data lives in a `SuperSmasher.World` project as compiled C#, which the editor opens and rewrites by path. That project references **`SmashingEditor.World.dll`** from `SuperSmasher.World/lib/`. The client references **`SmashingEditor.World.Runtime.dll`** from the same folder. Neither references `SmashingEditor.Core`, `SmashingEditor.WorldCode`, Roslyn, or the editor source tree. SmashingEditor never references the client.
 
 **Not part of SmashingEditor MVP.** The editor is complete at Epic E4; this track validates the format in a real game.
 
@@ -37,7 +37,7 @@ The client shares the platform baseline: **`net10.0` + Native AOT**, per [aot-co
 **Acceptance criteria**
 
 - [ ] `SuperSmasher.World/` class library on the same baseline, referenced by `SuperSmasher.Client`.
-- [ ] Owns its `WorldObject`, `WorldObjectKind`, and `WorldSettings` types; `Vector3` is MonoGame's.
+- [ ] World types come from `SmashingEditor.World` (`WorldObject`, components). `Vector3` is `System.Numerics.Vector3`.
 - [ ] No reference to `SmashingEditor.Core`, `SmashingEditor.WorldCode`, or Roslyn — verified in the client's publish output.
 - [ ] Contains at least one world file the editor can reopen.
 
@@ -70,7 +70,7 @@ The client shares the platform baseline: **`net10.0` + Native AOT**, per [aot-co
 - [ ] Mapping is an explicit `switch`/dictionary of known assets — no `Type.GetType` or `Activator.CreateInstance` (AOT).
 - [ ] Any content type failing under AOT registered via `ContentTypeReaderManager.AddTypeCreator(...)` in the `Game1` constructor.
 - [ ] Empty `Asset` uses placeholder mesh/sprite matching editor visuals.
-- [ ] Mapping lives in the generated `Runtime` project (or the client), not in SmashingEditor and not in the authored World data project.
+- [ ] Mapping lives in `SmashingEditor.World.Runtime` (or a game override in the client), not in authored World data files.
 - [ ] `Asset` strings follow the content-relative naming convention in [../data-model.md](../data-model.md), so no translation table is needed.
 - [ ] Sprite sizing applies the **same rule** as the editor: world size `(textureWidth / pixelsPerUnit) * scale.X` by `(textureHeight / pixelsPerUnit) * scale.Y` ([data-model.md](../data-model.md#sprite-sizing)). Default `pixelsPerUnit` is 100. A mismatch misscales every sprite.
 

@@ -91,7 +91,7 @@ internal static class AuthoringCommands
             return "nothing selected";
         }
 
-        if (scene.SelectedObject.Kind != SceneObjectKind.Sprite)
+        if (scene.SelectedObject.Sprite is null)
         {
             return "billboard is ignored on mesh objects";
         }

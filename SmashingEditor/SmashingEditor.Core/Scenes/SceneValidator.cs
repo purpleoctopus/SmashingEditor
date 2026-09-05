@@ -33,11 +33,6 @@ public static class SceneValidator
                 errors.Add($"Object {label}: duplicate id.");
             }
 
-            if (!Enum.IsDefined(sceneObject.Kind))
-            {
-                errors.Add($"Object {label}: unknown kind '{sceneObject.Kind}'.");
-            }
-
             if (!Enum.IsDefined(sceneObject.Shape))
             {
                 errors.Add($"Object {label}: unknown shape '{sceneObject.Shape}'.");
@@ -55,18 +50,18 @@ public static class SceneValidator
                 errors.Add($"Object {label}: scale components must be non-zero (was {scale.X}, {scale.Y}, {scale.Z}).");
             }
 
-            if (sceneObject.Kind == SceneObjectKind.Camera)
+            if (sceneObject.Camera is not null)
             {
-                CameraData camera = sceneObject.Camera ?? new CameraData();
+                CameraData camera = sceneObject.Camera;
                 if (!float.IsFinite(camera.FovDegrees) || camera.FovDegrees <= 0f || camera.FovDegrees >= 180f)
                 {
                     errors.Add($"Object {label}: camera FOV must be between 0 and 180 degrees.");
                 }
             }
 
-            if (sceneObject.Kind == SceneObjectKind.Light)
+            if (sceneObject.Light is not null)
             {
-                LightData light = sceneObject.Light ?? new LightData();
+                LightData light = sceneObject.Light;
                 if (!Enum.IsDefined(light.Kind))
                 {
                     errors.Add($"Object {label}: unknown light kind '{light.Kind}'.");

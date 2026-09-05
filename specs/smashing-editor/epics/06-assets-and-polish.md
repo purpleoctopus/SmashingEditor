@@ -40,7 +40,8 @@ The editor is JIT, so ImGui.NET + native cimgui is allowed in App. Core and game
 
 **Acceptance criteria**
 
-- [x] Fields: position, rotation, scale, kind, asset, layer, tags, visible.
+- [x] Fields: position, rotation, scale, asset, layer, tags, visible.
+- [x] Inspector groups **Transform** on every object (not a component), then the object's `Components` list (**Mesh** or **Primitive Mesh** / **Sprite** / **Light** / **Camera**) as Unity-style foldouts. Objects have no type. A mesh object shows Primitive Mesh when `asset` is empty and Mesh when a model is assigned. Component `enabled` lives on the `Component` base; object Active is `render.visible`. Right-click a component header removes it (not Transform; not Camera on Main). **Add Component** at the bottom offers Primitive Mesh, Mesh, Sprite, Light, Camera (searchable). Renderer types stay exclusive; Light and Camera can stack.
 - [x] Live viewport update on change.
 - [x] Chosen ImGui binding verified for the **editor** (JIT + native cimgui); AOT-publishable is no longer required for App.
 

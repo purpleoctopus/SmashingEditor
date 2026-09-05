@@ -40,9 +40,17 @@ public static class SceneEquivalence
                 return false;
             }
 
-            if (left.Kind != right.Kind)
+            if (left.Mesh is null != right.Mesh is null
+                || left.Sprite is null != right.Sprite is null)
             {
-                mismatch = $"'{left.Id}' kind {left.Kind} != {right.Kind}";
+                mismatch = $"'{left.Id}' renderer mismatch";
+                return false;
+            }
+
+            if ((left.Mesh is not null && left.Mesh.Enabled != right.Mesh!.Enabled)
+                || (left.Sprite is not null && left.Sprite.Enabled != right.Sprite!.Enabled))
+            {
+                mismatch = $"'{left.Id}' renderer enabled mismatch";
                 return false;
             }
 
@@ -84,6 +92,7 @@ public static class SceneEquivalence
 
             if (left.Render.Layer != right.Render.Layer
                 || left.Render.Visible != right.Render.Visible
+                || left.Render.Enabled != right.Render.Enabled
                 || left.Render.Billboard != right.Render.Billboard
                 || left.Render.Filter != right.Render.Filter
                 || !string.Equals(left.Render.Effect, right.Render.Effect, StringComparison.Ordinal)
@@ -181,6 +190,7 @@ public static class SceneEquivalence
         }
 
         return a.Main == b.Main
+               && a.Enabled == b.Enabled
                && MathF.Abs(a.FovDegrees - b.FovDegrees) <= 1e-4f;
     }
 
@@ -197,6 +207,7 @@ public static class SceneEquivalence
         }
 
         if (a.Kind != b.Kind
+            || a.Enabled != b.Enabled
             || !VectorsEqual(a.Color, b.Color)
             || MathF.Abs(a.Intensity - b.Intensity) > 1e-4f
             || a.ShadowType != b.ShadowType

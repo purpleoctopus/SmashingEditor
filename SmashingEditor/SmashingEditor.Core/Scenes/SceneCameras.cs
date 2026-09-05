@@ -15,7 +15,7 @@ public static class SceneCameras
     public static SceneObject CreateMain() =>
         SceneObject.CreateCamera(MainId, DefaultPosition, DefaultFovDegrees, main: true);
 
-    public static bool IsCamera(SceneObject obj) => obj.Kind == SceneObjectKind.Camera;
+    public static bool IsCamera(SceneObject obj) => obj.Camera is not null;
 
     public static bool IsMain(SceneObject obj) => IsCamera(obj) && obj.Camera is { Main: true };
 
@@ -73,7 +73,6 @@ public static class SceneCameras
 
     public static void ApplySettings(SceneObject obj, CameraSettings settings)
     {
-        obj.Kind = SceneObjectKind.Camera;
         obj.Transform.Position = settings.Position;
         obj.Transform.Rotation = IsNearlyZero(settings.Rotation)
             ? LookRotation(settings.Position, settings.Target)

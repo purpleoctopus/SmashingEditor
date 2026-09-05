@@ -83,13 +83,13 @@ internal static class ShadowProjection
         for (int i = 0; i < objects.Count; i++)
         {
             SceneObject obj = objects[i];
-            if (!obj.Render.Visible || obj.Kind is SceneObjectKind.Camera or SceneObjectKind.Light)
+            if (!SceneComponents.IsDrawable(obj))
             {
                 continue;
             }
 
             PreviewSlot slot = preview?.Invoke(obj) ?? PreviewSlot.Unassigned;
-            Vector3 scale = obj.Kind == SceneObjectKind.Sprite
+            Vector3 scale = obj.Sprite is not null
                 ? ObjectTransform.VisualScale(
                     obj,
                     slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
@@ -158,7 +158,7 @@ internal static class ShadowProjection
     {
         camera = default;
         _ = casters;
-        if (!SceneLights.IsLight(light) || !light.Render.Visible)
+        if (!SceneComponents.ContributesLight(light))
         {
             return false;
         }

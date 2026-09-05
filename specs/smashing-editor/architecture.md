@@ -18,6 +18,8 @@ SmashingEditor/
 │   │   ├── SceneSerializer.cs
 │   │   └── SceneValidator.cs
 │   └── SmashingEditor.Core.csproj
+├── SmashingEditor.World/           # Shared world types (WorldObject, components). No MonoGame.
+├── SmashingEditor.World.Runtime/   # MonoGame playback; game client references the DLL
 ├── SmashingEditor.WorldCode/       # net10.0 class library; the ONLY project using Roslyn
 │   ├── WorldCodeReader.cs          # C# world file  -> SceneData
 │   ├── WorldCodeWriter.cs          # SceneData      -> edits applied in place
@@ -57,29 +59,33 @@ Full rules live in [aot-constraints.md](./aot-constraints.md): Core and games st
 
 ```
 SmashingEditor.App       ──►  SmashingEditor.WorldCode  ──►  SmashingEditor.Core
+SmashingEditor.App       ──►  SmashingEditor.World.Runtime  ──►  SmashingEditor.World
 SmashingEditor.App       ──►  SmashingEditor.Assets     ──►  SmashingEditor.Core
 SmashingEditor.App       ──►  SmashingEditor.Core
 SmashingEditor.WorldCode ──►  Microsoft.CodeAnalysis.CSharp
+SmashingEditor.World.Runtime ──►  MonoGame.Framework.DesktopGL
 SmashingEditor.Assets    ──►  MonoGame.Framework.DesktopGL + hand-written glTF/OBJ readers
 SmashingEditor.Core      ──►  (BCL only)
+SmashingEditor.World     ──►  (BCL + System.Numerics)
 ```
 
-Heavy or risky dependencies are each confined to one project: Roslyn to `WorldCode`, MonoGame and asset loaders to `Assets`. Core stays dependency-free and cheap to reference. Consumers of the world-code workflow reference **nothing**:
+Heavy or risky dependencies are each confined to one project: Roslyn to `WorldCode`, MonoGame and asset loaders to `Assets` and `World.Runtime`. Core stays dependency-free. World data types are shared:
 
 ```
-SuperSmasher.Client  ──►  (nothing from SmashingEditor)   # world data is its own compiled C#
-FutureGame.Client    ──►  SmashingEditor.Core             # only if it prefers loading .scene.json
+SuperSmasher.World    ──►  SmashingEditor.World.dll
+SuperSmasher.Client   ──►  SmashingEditor.World.Runtime.dll  ──►  SmashingEditor.World.dll
+FutureGame.Client     ──►  SmashingEditor.Core               # only if it prefers loading .scene.json
 ```
 
-The editor never references a consumer project. It reads and writes a consumer's *source file* by path, which is not a build-time dependency in either direction. The same holds for assets: the editor loads a game's source art and may append entries to its `Content.mgcb`, both by configured path — coupling to a file format, never to a game assembly ([asset-pipeline-integration.md](./asset-pipeline-integration.md)).
+The editor never references a consumer project. It reads and writes a consumer's *source file* by path, which is not a build-time dependency on the game. The same holds for assets: the editor loads a game's source art and may append entries to its `Content.mgcb`, both by configured path — coupling to a file format, never to a game assembly ([asset-pipeline-integration.md](./asset-pipeline-integration.md)).
 
 ## Extraction path
 
 To use SmashingEditor with another repo later:
 
 1. Copy or submodule the `SmashingEditor/` folder (or publish `SmashingEditor.Core` as NuGet).
-2. Add a `GameName.World` class library (`new path/GameName.World` in the editor, or the types file from [world-code-format.md](./world-code-format.md)) — or reference `SmashingEditor.Core` instead if that game prefers `.scene.json`.
-3. Map `asset` strings to that game’s content system in consumer code — not in the editor.
+2. Add a `GameName.World` class library (`new path/GameName.World` in the editor) that references `SmashingEditor.World.dll` — or reference `SmashingEditor.Core` instead if that game prefers `.scene.json`.
+3. Reference `SmashingEditor.World.Runtime.dll` from the game client for playback.
 
 No SmashingEditor code changes required for a new consumer unless the shared schema evolves (version bump in Core).
 
@@ -120,7 +126,7 @@ Because both map to `SceneData`, scene editing and rendering never know which fo
 | Runtime | .NET 10; **editor JIT**, Core + games Native AOT | Tooling can use native UI libs; players still get a native game |
 | MonoGame backend | DesktopGL | Matches the game; WindowsDX is still banned for AOT consumers |
 | UI | ImGui menu bar + dockable Inspector / Assets / Worlds / Objects | File / Edit / Object / View / Settings ([E7](./epics/07-editor-ui.md)); folder browser and docking ([E10](./epics/10-asset-browser.md)); authoring speed ([E13](./epics/13-authoring-speed.md)); no command overlay |
-| World storage | C# source, edited via Roslyn syntax APIs | Compile-checked world data; consumers reference nothing ([spike](./spikes/roslyn-aot.md)) |
+| World storage | C# source, edited via Roslyn syntax APIs | Compile-checked world data; game references `SmashingEditor.World` / `.Runtime` ([world-code-format.md](./world-code-format.md)) |
 | Asset preview | Source assets, not built `.xnb` | Works on a fresh clone, no MonoGame version coupling, avoids the AOT content-reader problem ([design](./asset-preview.md)) |
 | Content registration | Text append to `Content.mgcb` | No MSBuild or MGCB API needed; same preserve-and-verify discipline as world files |
 | Serialization | `System.Text.Json` source generation | Zero extra deps, AOT-safe |

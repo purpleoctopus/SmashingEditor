@@ -50,7 +50,7 @@ internal static class SceneLighting
         for (int i = 0; i < objects.Count; i++)
         {
             SceneObject obj = objects[i];
-            if (SceneLights.IsLight(obj) && obj.Render.Visible)
+            if (SceneComponents.ContributesLight(obj))
             {
                 return true;
             }
@@ -523,7 +523,7 @@ internal static class SceneLighting
         Vector3 objectPosition,
         IReadOnlyList<SceneObject> objects)
     {
-        if (!obj.Render.Visible)
+        if (!SceneComponents.ContributesLight(obj))
         {
             return false;
         }
@@ -675,7 +675,7 @@ internal static class SceneLighting
 
     private static bool IsPreviewCandidate(SceneObject obj, IReadOnlyList<SceneObject> objects)
     {
-        if (!SceneLights.IsLight(obj) || !obj.Render.Visible)
+        if (!SceneComponents.ContributesLight(obj))
         {
             return false;
         }

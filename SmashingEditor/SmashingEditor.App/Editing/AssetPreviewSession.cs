@@ -92,9 +92,7 @@ internal sealed class AssetPreviewSession : IDisposable
         for (int i = 0; i < objects.Count; i++)
         {
             SceneObject obj = objects[i];
-            if (string.IsNullOrWhiteSpace(obj.Asset)
-                || obj.Kind == SceneObjectKind.Camera
-                || obj.Kind == SceneObjectKind.Light)
+            if (string.IsNullOrWhiteSpace(obj.Asset) || !SceneComponents.HasRenderer(obj))
             {
                 continue;
             }
@@ -183,7 +181,7 @@ internal sealed class AssetPreviewSession : IDisposable
 
     private float PipelineScale(SceneObject obj)
     {
-        if (obj.Kind != SceneObjectKind.Mesh || string.IsNullOrWhiteSpace(obj.Asset))
+        if (obj.Mesh is null || string.IsNullOrWhiteSpace(obj.Asset))
         {
             return 1f;
         }
@@ -223,7 +221,7 @@ internal sealed class AssetPreviewSession : IDisposable
             return;
         }
 
-        AssetKind kind = obj.Kind == SceneObjectKind.Sprite ? AssetKind.Sprite : AssetKind.Model;
+        AssetKind kind = obj.Sprite is not null ? AssetKind.Sprite : AssetKind.Model;
         AssetResolveResult resolved = _resolver.Resolve(obj.Asset, kind);
         if (!resolved.Found)
         {
@@ -363,7 +361,7 @@ internal sealed class AssetPreviewSession : IDisposable
     }
 
     private static string Key(SceneObject obj) =>
-        (obj.Kind == SceneObjectKind.Sprite ? "s:" : "m:") + obj.Asset;
+        (obj.Sprite is not null ? "s:" : "m:") + obj.Asset;
 
     private sealed class CacheEntry
     {

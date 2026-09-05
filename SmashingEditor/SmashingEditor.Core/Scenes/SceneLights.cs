@@ -5,7 +5,7 @@ public static class SceneLights
 {
     public static Vector3Data DefaultDirectionalPosition => new(0f, 4f, 0f);
 
-    public static bool IsLight(SceneObject obj) => obj.Kind == SceneObjectKind.Light;
+    public static bool IsLight(SceneObject obj) => obj.Light is not null;
 
     public static void PromoteSettingsLights(SceneData scene)
     {
@@ -47,7 +47,6 @@ public static class SceneLights
         return new SceneObject
         {
             Id = light.Id,
-            Kind = SceneObjectKind.Light,
             Transform = new TransformData { Position = position, Rotation = rotation },
             Render = new RenderData { Visible = light.Enabled },
             Light = ToData(light)

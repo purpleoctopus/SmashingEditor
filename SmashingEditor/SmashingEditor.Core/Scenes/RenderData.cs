@@ -10,7 +10,14 @@ public sealed class RenderData
 {
     public int Layer { get; set; }
 
+    /// <summary>Object active in the hierarchy (Objects-panel eye). Hidden objects draw nothing.</summary>
     public bool Visible { get; set; } = true;
+
+    /// <summary>
+    /// Drawable component (mesh / sprite / primitive). Independent of <see cref="Visible"/> so a
+    /// light on the same object can stay on when the mesh is off. Omit from world files when true.
+    /// </summary>
+    public bool Enabled { get; set; } = true;
 
     public bool Billboard { get; set; }
 

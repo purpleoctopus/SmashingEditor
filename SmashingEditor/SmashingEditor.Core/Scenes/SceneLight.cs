@@ -1,8 +1,7 @@
 namespace SmashingEditor.Core.Scenes;
 
 /// <summary>
-/// Legacy settings-list light. Loaders promote these into <see cref="SceneObjectKind.Light"/>
-/// objects. Colour channels are linear 0–1.
+/// Legacy settings-list light. Loaders promote these into objects with a light component.
 /// </summary>
 public sealed class SceneLight
 {

@@ -62,7 +62,7 @@ static int RoundTripFile(string scenePath)
     foreach (SceneObject sceneObject in scene.Objects)
     {
         Vector3Data position = sceneObject.Transform.Position;
-        Console.WriteLine($"  {sceneObject.Id} [{sceneObject.Kind}] at ({position.X}, {position.Y}, {position.Z})");
+        Console.WriteLine($"  {sceneObject.Id} at ({position.X}, {position.Y}, {position.Z})");
     }
 
     string roundTripped = SceneSerializer.ToJson(scene);
@@ -104,8 +104,8 @@ static int SelfTest()
             new SceneObject
             {
                 Id = "crate_01",
-                Kind = SceneObjectKind.Mesh,
                 Asset = "Models/crate",
+                Mesh = new MeshData(),
                 Transform = new TransformData
                 {
                     Position = new Vector3Data(1.5f, 0f, -2f),
@@ -135,11 +135,13 @@ static int SelfTest()
 
     string json = SceneSerializer.ToJson(original);
 
-    // The kind enum must serialize as lower-case strings, per specs/smashing-editor/data-model.md.
-    Expect(json.Contains("\"kind\": \"mesh\"", StringComparison.Ordinal), "mesh kind serialized as \"mesh\"", failures);
-    Expect(json.Contains("\"kind\": \"sprite\"", StringComparison.Ordinal), "sprite kind serialized as \"sprite\"", failures);
-    Expect(json.Contains("\"kind\": \"camera\"", StringComparison.Ordinal), "camera kind serialized as \"camera\"", failures);
-    Expect(json.Contains("\"kind\": \"light\"", StringComparison.Ordinal), "light kind serialized as \"light\"", failures);
+    Expect(json.Contains("\"mesh\":", StringComparison.Ordinal), "mesh component serialized", failures);
+    Expect(json.Contains("\"sprite\":", StringComparison.Ordinal), "sprite component serialized", failures);
+    Expect(json.Contains("\"camera\":", StringComparison.Ordinal), "camera component serialized", failures);
+    Expect(json.Contains("\"light\":", StringComparison.Ordinal), "light component serialized", failures);
+    Expect(!json.Contains("\"kind\": \"mesh\"", StringComparison.Ordinal), "object kind tag is omitted", failures);
+    Expect(!json.Contains("\"kind\": \"sprite\"", StringComparison.Ordinal), "sprite kind tag is omitted", failures);
+    Expect(!json.Contains("\"kind\": \"camera\"", StringComparison.Ordinal), "camera kind tag is omitted", failures);
     Expect(json.Contains("\"shape\": \"sphere\"", StringComparison.Ordinal), "sphere shape serialized", failures);
     Expect(!json.Contains("\"shape\": \"cube\"", StringComparison.Ordinal), "default cube shape omitted", failures);
     Expect(!json.Contains("\"filter\"", StringComparison.Ordinal), "default point filter omitted", failures);
@@ -171,7 +173,7 @@ static int SelfTest()
         """);
     Expect(promoted.Settings.Lights is null, "JSON settings.lights is promoted off settings", failures);
     Expect(
-        promoted.Objects is [{ Id: "old_sun", Kind: SceneObjectKind.Light }],
+        promoted.Objects is [{ Id: "old_sun", Light: not null }],
         "JSON settings.lights becomes a light object",
         failures);
 
@@ -186,7 +188,7 @@ static int SelfTest()
 
     SceneObject mesh = reloaded.Objects[0];
     Expect(mesh.Id == "crate_01", "mesh id preserved", failures);
-    Expect(mesh.Kind == SceneObjectKind.Mesh, "mesh kind preserved", failures);
+    Expect(mesh.Mesh is not null, "mesh component preserved", failures);
     Expect(mesh.Asset == "Models/crate", "mesh asset preserved", failures);
     Expect(mesh.Transform.Position == new Vector3Data(1.5f, 0f, -2f), "mesh position preserved", failures);
     Expect(mesh.Transform.Rotation == new Vector3Data(0f, 90f, 0f), "mesh rotation preserved", failures);
@@ -205,12 +207,12 @@ static int SelfTest()
     Expect(!json.Contains("\"parent\": \"main\"", StringComparison.Ordinal), "omitted parent stays omitted", failures);
 
     SceneObject mainCam = reloaded.Objects[3];
-    Expect(mainCam.Kind == SceneObjectKind.Camera, "camera kind preserved", failures);
+    Expect(mainCam.Camera is not null, "camera component preserved", failures);
     Expect(mainCam.Camera is { Main: true, FovDegrees: 45f }, "main camera data preserved", failures);
     Expect(json.Contains("\"main\": true", StringComparison.Ordinal), "main camera flag serialized", failures);
 
     SceneObject sun = reloaded.Objects[4];
-    Expect(sun.Kind == SceneObjectKind.Light, "sun kind preserved", failures);
+    Expect(sun.Light is not null, "sun light component preserved", failures);
     Expect(sun.Light is { Kind: SceneLightKind.Directional }, "directional light data preserved", failures);
     Expect(sun.Light!.Color == new Vector3Data(1f, 0.9f, 0.8f), "sun color preserved", failures);
 
@@ -235,8 +237,26 @@ static int SelfTest()
         "per-light shadow fields round-trip in JSON",
         failures);
 
+    SceneData stackedScene = SceneData.CreateEmpty("stacked");
+    SceneObject litMesh = SceneObject.CreateMesh("crate", new Vector3Data(1f, 0f, 0f));
+    litMesh.Light = new LightData { Kind = SceneLightKind.Point, Enabled = false, Range = 4f };
+    SceneComponents.SetRendererEnabled(litMesh, false);
+    stackedScene.Objects.Add(litMesh);
+    SceneObject stackedReloaded = SceneSerializer.FromJson(SceneSerializer.ToJson(stackedScene)).Objects[0];
+    Expect(
+        stackedReloaded is
+        {
+            Mesh: not null,
+            Render.Enabled: false,
+            Light: { Enabled: false, Kind: SceneLightKind.Point, Range: 4f }
+        }
+        && stackedReloaded.Components is [MeshData, LightData],
+        "JSON round-trips stacked light enabled separately from the mesh",
+        failures);
+    Expect(!SceneSerializer.ToJson(stackedScene).Contains("\"components\"", StringComparison.Ordinal), "component list is not a JSON array", failures);
+
     SceneObject sprite = reloaded.Objects[1];
-    Expect(sprite.Kind == SceneObjectKind.Sprite, "sprite kind preserved", failures);
+    Expect(sprite.Sprite is not null, "sprite component preserved", failures);
     Expect(sprite.Render.Billboard, "sprite billboards by default", failures);
     Expect(sprite.Render.Filter == SpriteFilter.Point, "omitted filter defaults to point", failures);
 
@@ -262,7 +282,7 @@ static int SelfTest()
     ExpectRejected(json.Replace("\"x\": 2,", "\"x\": 0,", StringComparison.Ordinal), "zero scale component", failures);
 
     SceneData missingId = SceneData.CreateEmpty("bad");
-    missingId.Objects.Add(new SceneObject { Kind = SceneObjectKind.Mesh });
+    missingId.Objects.Add(new SceneObject { Mesh = new MeshData() });
     Expect(SceneValidator.Validate(missingId).Count == 1, "empty id reported by validator", failures);
 
     SceneData cycle = SceneData.CreateEmpty("cycle");

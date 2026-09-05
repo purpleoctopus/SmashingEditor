@@ -5,12 +5,14 @@
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     </PropertyGroup>
     <ItemGroup>
-        <Compile Include="WorldTypes.cs" />
         <Compile Include="DemoWorld.cs">
             <Category>Scene</Category>
         </Compile>
         <Compile Include="EmptyWorld.cs">
             <Category>Scene</Category>
         </Compile>
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\SmashingEditor.World\SmashingEditor.World.csproj" />
     </ItemGroup>
 </Project>

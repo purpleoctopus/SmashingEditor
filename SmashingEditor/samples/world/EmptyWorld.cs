@@ -1,6 +1,7 @@
 // The Objects list below is maintained by SmashingEditor. Keep it declarative: literal values only.
 // Comments and formatting outside the edited members are preserved across saves.
 using System.Numerics;
+using SmashingEditor.World;
 
 namespace SmashingEditor.SampleWorld;
 
@@ -16,7 +17,7 @@ public static class EmptyWorld
         new WorldObject
         {
             Id = "main",
-            Kind = WorldObjectKind.Camera,
+            HasCamera = true,
             Position = new Vector3(0f, 5f, 10f),
             Main = true,
         },

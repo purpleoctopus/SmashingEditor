@@ -192,14 +192,14 @@ internal sealed class PlaceholderRenderer : IDisposable
                 selected.Add(obj);
             }
 
-            if (obj.Kind == SceneObjectKind.Sprite)
+            if (!SceneComponents.IsDrawable(obj))
             {
-                _sprites.Add(obj);
                 continue;
             }
 
-            if (obj.Kind is SceneObjectKind.Camera or SceneObjectKind.Light)
+            if (obj.Sprite is not null)
             {
+                _sprites.Add(obj);
                 continue;
             }
 
@@ -437,13 +437,13 @@ internal sealed class PlaceholderRenderer : IDisposable
         for (int i = 0; i < objects.Count; i++)
         {
             SceneObject obj = objects[i];
-            if (!obj.Render.Visible || obj.Kind is SceneObjectKind.Camera or SceneObjectKind.Light)
+            if (!SceneComponents.IsDrawable(obj))
             {
                 continue;
             }
 
             PreviewSlot slot = preview?.Invoke(obj) ?? PreviewSlot.Unassigned;
-            Vector3 scale = obj.Kind == SceneObjectKind.Sprite
+            Vector3 scale = obj.Sprite is not null
                 ? ObjectTransform.VisualScale(
                     obj,
                     slot.Status == PreviewStatus.Ready ? slot.PixelSize : null,
@@ -458,8 +458,8 @@ internal sealed class PlaceholderRenderer : IDisposable
             // Thin floors front-cull so the receiving face is not in its own map.
             // Closed cubes write both faces: a top-down map otherwise stores the farther
             // bottom, which shrinks in perspective and leaves a lit ring at contact.
-            graphicsDevice.RasterizerState = _shadows.CasterRaster(obj.Kind, worldBounds);
-            bool closed = obj.Kind != SceneObjectKind.Sprite && !ShadowProjection.IsThinCaster(worldBounds);
+            graphicsDevice.RasterizerState = _shadows.CasterRaster(obj.Sprite is not null, worldBounds);
+            bool closed = obj.Sprite is null && !ShadowProjection.IsThinCaster(worldBounds);
             effect.Parameters["CasterInset"]?.SetValue(closed ? closedInset : 0f);
             ResolveCaster(
                 obj,
@@ -489,7 +489,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         out IndexBuffer indices,
         out int primitives)
     {
-        if (obj.Kind == SceneObjectKind.Sprite)
+        if (obj.Sprite is not null)
         {
             Vector3 scale = ObjectTransform.VisualScale(
                 obj,

@@ -69,8 +69,9 @@ internal static class EditorSessionSelfTest
                 Directory.Exists(Path.Combine(projectDir, ProjectProfile.DefaultAssetRoot)),
                 "new project creates assets/");
             Check(
-                File.Exists(Path.Combine(projectDir, "Runtime", "Fresh.World.Runtime.csproj")),
-                "new project writes Runtime helpers");
+                File.Exists(WorldRuntimeScaffolder.WorldAssemblyPath(projectDir))
+                && File.Exists(WorldRuntimeScaffolder.RuntimeAssemblyPath(projectDir)),
+                "new project copies shared world assemblies");
 
             string drafted = WorldFileCommands.Execute(["newworld", "Arena"], scene);
 
@@ -114,7 +115,7 @@ internal static class EditorSessionSelfTest
             SceneObject? placed = null;
             for (int i = 0; i < scene.Objects.Count; i++)
             {
-                if (scene.Objects[i].Kind == SceneObjectKind.Mesh)
+                if (scene.Objects[i].Mesh is not null)
                 {
                     placed = scene.Objects[i];
                     break;
@@ -133,14 +134,20 @@ internal static class EditorSessionSelfTest
             Check(!scene.TrySetSelectedScale(new Vector3Data(0f, 1f, 1f)), "zero scale is refused");
             Check(scene.TrySetSelectedVisible(false), "inspector can set visible");
             Check(scene.SelectedObject?.Render.Visible == false, "visible stored");
-            Check(scene.TrySetSelectedKind(SceneObjectKind.Sprite), "inspector can change kind");
-            Check(scene.SelectedObject is { Kind: SceneObjectKind.Sprite, Render.Billboard: true }, "sprite kind defaults billboard on");
+            Check(scene.TryRemoveComponent(AddableComponent.Mesh), "can remove mesh component");
+            Check(scene.TryAddComponent(AddableComponent.Sprite), "can add sprite component");
+            Check(scene.SelectedObject is { Sprite: not null, Mesh: null, Render.Billboard: true }, "sprite defaults billboard on");
             Check(scene.TrySetSelectedFilter(SpriteFilter.Linear), "inspector can set filter");
             Check(scene.SelectedObject?.Render.Filter == SpriteFilter.Linear, "filter stored");
+            Check(scene.TryRemoveComponent(AddableComponent.Sprite), "can remove sprite component");
+            Check(scene.TryAddComponent(AddableComponent.Mesh), "can add mesh component");
+            Check(scene.TrySetSelectedShape(MeshShape.Sphere), "inspector can set mesh shape");
+            Check(scene.SelectedObject?.Shape == MeshShape.Sphere, "mesh shape stored");
             Check(scene.TrySetSelectedTags(["spawn", "breakable"]), "inspector can set tags");
             Check(scene.SelectedObject?.Tags is ["spawn", "breakable"], "tags stored");
 
             TestUndo(scene, Check);
+            TestStackedComponents(scene, Check);
             TestSphereRoundTrip(scene, arenaPath, Check);
             TestFilterRoundTrip(scene, Check);
             TestPreviewDoesNotAffectSave(scene, projectDir, Check);
@@ -252,6 +259,37 @@ internal static class EditorSessionSelfTest
         check(scene.Undo.Undo(scene) && scene.Objects.Count == before, "undo removes the placed object");
         check(scene.Undo.Redo(scene) && scene.Objects.Count == before + 1, "redo restores the placed object");
         check(scene.Undo.Undo(scene), "undo again after redo");
+    }
+
+    private static void TestStackedComponents(EditorSceneState scene, Action<bool, string> check)
+    {
+        WorldFileCommands.Execute(["world", "World"], scene);
+        scene.Place(SceneObjectKind.Mesh, new Vector3Data(5f, 0f, 0f));
+        check(scene.TryAddComponent(AddableComponent.Light), "can add a light component to a mesh");
+        check(
+            scene.SelectedObject is { Mesh: not null, Light: not null },
+            "adding a light keeps the mesh component");
+        check(scene.TrySetSelectedLightEnabled(false), "can disable the light component");
+        check(
+            scene.SelectedObject is { Light.Enabled: false, Render.Visible: true },
+            "object stays active when the light component is off");
+        check(scene.TrySetSelectedRendererEnabled(false), "can disable the mesh component");
+        check(
+            scene.SelectedObject is { Render.Enabled: false, Render.Visible: true },
+            "object stays active when the mesh component is off");
+        check(scene.TryAddComponent(AddableComponent.Camera), "can add a camera beside the light");
+        check(
+            scene.SelectedObject is { Camera: not null, Light: not null, Mesh: not null }
+            && scene.SelectedObject.Components is [MeshData, LightData, CameraData],
+            "camera stacks on the mesh with the light");
+        check(scene.TryRemoveComponent(AddableComponent.Camera), "can remove camera component");
+        check(scene.SelectedObject is { Camera: null, Light: not null, Mesh: not null }, "removing camera leaves mesh and light");
+        check(scene.TryRemoveComponent(AddableComponent.Light), "can remove light component");
+        check(scene.SelectedObject?.Light is null, "light component is gone");
+        scene.Select("main");
+        check(!scene.TryRemoveComponent(AddableComponent.Camera), "cannot remove Camera from Main Camera");
+        check(scene.SelectedObject?.Camera is not null, "Main Camera still has Camera");
+        WorldFileCommands.Execute(["world", "Arena"], scene);
     }
 
     private static void TestSphereRoundTrip(EditorSceneState scene, string arenaPath, Action<bool, string> check)
@@ -367,7 +405,7 @@ internal static class EditorSessionSelfTest
             profile,
             writeContentProject: false);
         check(placed.Placed && scene.Objects.Count == before + 1, $"import places an object ({placed.Message})");
-        check(scene.SelectedObject is { Asset: "props/crate", Kind: SceneObjectKind.Mesh }, "imported asset string is props/crate");
+        check(scene.SelectedObject is { Asset: "props/crate", Mesh: not null }, "imported asset string is props/crate");
         check(scene.Undo.Undo(scene) && scene.Objects.Count == before, "undo import is one step");
         check(File.Exists(crate), "undo does not delete staged files");
         scene.Undo.Redo(scene);
@@ -628,6 +666,20 @@ internal static class EditorSessionSelfTest
         int mixedVisible = SceneLighting.CollectVisibleLights(mixed, visible);
         int mixedShadow = SceneLighting.SelectShadowCasters(visible.AsSpan(0, mixedVisible), shadow);
         check(mixedVisible == 2 && mixedShadow == 1 && shadow[0].Id == "sun", "Shadow Type None is skipped by the atlas packer");
+        SceneObject disabled = SceneObject.CreateLight("disabled", SceneLightKind.Point, new Vector3Data(0f, 2f, 0f));
+        disabled.Light!.Enabled = false;
+        int disabledCount = SceneLighting.CollectVisibleLights([sun, disabled], visible);
+        check(disabledCount == 1 && visible[0].Id == "sun", "disabled light component is not a preview light");
+        SceneObject crateLamp = SceneObject.CreateMesh("crate_lamp", new Vector3Data(1f, 0f, 0f));
+        crateLamp.Light = new LightData { Kind = SceneLightKind.Point, Intensity = 1f };
+        int stackedCount = SceneLighting.CollectVisibleLights([crateLamp], visible);
+        check(stackedCount == 1 && visible[0].Id == "crate_lamp", "a mesh with a light component still lights the scene");
+        crateLamp.Render.Enabled = false;
+        int meshOff = SceneLighting.CollectVisibleLights([crateLamp], visible);
+        check(meshOff == 1, "disabling the mesh leaves the light on");
+        crateLamp.Light.Enabled = false;
+        int bothOff = SceneLighting.CollectVisibleLights([crateLamp], visible);
+        check(bothOff == 0, "disabling the light component stops contribution");
         bool[] twoPoints = [true, true];
         int packedPoints = ShadowAtlas.Pack(twoPoints, 8192, tiles, out int pointTile);
         check(packedPoints == 2 && pointTile == 2048, "two point lights keep 2048 faces in one 8192 atlas");
@@ -1111,7 +1163,7 @@ internal static class EditorSessionSelfTest
         string asset = AssetImportName.FromFile(glb, assets);
         check(asset == "props/banner", "existing file maps to an asset string without extension");
         scene.PlaceImported(SceneObjectKind.Mesh, new Vector3Data(5f, 0f, 0f), asset);
-        check(scene.SelectedObject is { Kind: SceneObjectKind.Mesh, Asset: "props/banner" }, "place from an existing asset stores the string");
+        check(scene.SelectedObject is { Mesh: not null, Asset: "props/banner" }, "place from an existing asset stores the string");
 
         AssetKind? unknown = AssetClassifier.Classify("notes.txt", null);
         check(unknown is null, "unknown extension is not a placeable asset");

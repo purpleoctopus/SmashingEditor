@@ -28,6 +28,7 @@ public static class WorldScaffolder
             // The Objects list below is maintained by SmashingEditor. Keep it declarative: literal values only.
             // Comments and formatting outside the edited members are preserved across saves.
             using System.Numerics;
+            using SmashingEditor.World;
 
             namespace __NS__;
 
@@ -43,7 +44,7 @@ public static class WorldScaffolder
                     new WorldObject
                     {
                         Id = "main",
-                        Kind = WorldObjectKind.Camera,
+                        HasCamera = true,
                         Position = new Vector3(0f, 5f, 10f),
                         Rotation = new Vector3(-26.565051f, 0f, 0f),
                         Main = true,
@@ -56,108 +57,6 @@ public static class WorldScaffolder
             .Replace("__CLASS__", className, StringComparison.Ordinal)
             .Replace("\n", newLine, StringComparison.Ordinal);
     }
-
-    public static string TypesFile(string namespaceName, string newLine = "\n")
-    {
-        string ns = string.IsNullOrWhiteSpace(namespaceName) ? "World" : namespaceName;
-        return """
-            using System.Numerics;
-
-            namespace __NS__;
-
-            public enum WorldObjectKind { Mesh, Sprite, Camera, Light }
-
-            public enum WorldMeshShape { Cube, Sphere }
-
-            public enum WorldTextureFilter { Point, Linear }
-
-            public sealed class WorldSettings
-            {
-                public float GroundY { get; init; }
-                public CameraSettings? Camera { get; init; }
-                public WorldLight[] Lights { get; init; } = [];
-            }
-
-            public sealed class CameraSettings
-            {
-                public Vector3 Position { get; init; }
-                public Vector3 Target { get; init; }
-                public float FovDegrees { get; init; } = 45f;
-            }
-
-            public enum WorldLightKind { Directional, Point, Spot }
-
-            public enum WorldShadowType { None, Hard, Soft }
-
-            public sealed class WorldLight
-            {
-                public required string Id { get; init; }
-                public WorldLightKind Kind { get; init; }
-                public bool Enabled { get; init; } = true;
-                public Vector3 Color { get; init; } = Vector3.One;
-                public float Intensity { get; init; } = 1f;
-                public Vector3 Direction { get; init; } = new(0f, -1f, 0f);
-                public Vector3 Position { get; init; }
-                public float Range { get; init; } = 10f;
-                public float InnerConeDegrees { get; init; } = 20f;
-                public float OuterConeDegrees { get; init; } = 30f;
-            }
-
-            public sealed class WorldEffectMap
-            {
-                public required string Parameter { get; init; }
-                public string Asset { get; init; } = string.Empty;
-            }
-
-            public sealed class WorldEffectParam
-            {
-                public required string Name { get; init; }
-                public float[] Value { get; init; } = [];
-            }
-
-            public sealed class WorldObject
-            {
-                public required string Id { get; init; }
-                public WorldObjectKind Kind { get; init; }
-                public WorldMeshShape Shape { get; init; }
-                public string Asset { get; init; } = string.Empty;
-                public string Parent { get; init; } = string.Empty;
-                public Vector3 Position { get; init; }
-                public Vector3 Rotation { get; init; }
-                public Vector3 Scale { get; init; } = Vector3.One;
-                public int Layer { get; init; }
-                public bool Visible { get; init; } = true;
-                public bool Billboard { get; init; }
-                public WorldTextureFilter Filter { get; init; }
-                public string Effect { get; init; } = string.Empty;
-                public WorldEffectMap[] Maps { get; init; } = [];
-                public WorldEffectParam[] Params { get; init; } = [];
-                public Vector3 Target { get; init; }
-                public float FovDegrees { get; init; } = 45f;
-                public bool Main { get; init; }
-                public WorldLightKind LightKind { get; init; }
-                public Vector3 Color { get; init; } = Vector3.One;
-                public float Intensity { get; init; } = 1f;
-                public float Range { get; init; } = 10f;
-                public float InnerConeDegrees { get; init; } = 20f;
-                public float OuterConeDegrees { get; init; } = 30f;
-                public WorldShadowType ShadowType { get; init; } = WorldShadowType.Soft;
-                public Vector3 ShadowColor { get; init; }
-                public float ShadowStrength { get; init; } = 1f;
-                public int ShadowResolution { get; init; } = 4096;
-                public float ShadowBias { get; init; } = 0.001f;
-                public float ShadowNormalBias { get; init; } = 0.04f;
-                public float ShadowNearPlane { get; init; } = 0.2f;
-                public string[] Tags { get; init; } = [];
-            }
-
-            """
-            .Replace("__NS__", ns, StringComparison.Ordinal)
-            .Replace("\n", newLine, StringComparison.Ordinal);
-    }
-
-    public static string TypesPath(string worldFilePath) =>
-        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(worldFilePath)) ?? ".", TypesFileName);
 
     public static string ProjectFile(
         string assemblyName,
@@ -181,10 +80,15 @@ public static class WorldScaffolder
                     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
                 </PropertyGroup>
                 <ItemGroup>
-                    <Compile Include="WorldTypes.cs" />
                     <Compile Include="__WORLD__">
                         <Category>Scene</Category>
                     </Compile>
+                </ItemGroup>
+                <ItemGroup>
+                    <Reference Include="SmashingEditor.World">
+                        <HintPath>lib\SmashingEditor.World.dll</HintPath>
+                        <Private>true</Private>
+                    </Reference>
                 </ItemGroup>
             </Project>
 
@@ -304,7 +208,8 @@ public static class WorldScaffolder
         }
 
         if (string.Equals(identifier, Path.GetFileNameWithoutExtension(TypesFileName), StringComparison.OrdinalIgnoreCase)
-            || string.Equals(identifier, WorldRuntimeScaffolder.FolderName, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(identifier, WorldRuntimeScaffolder.FolderName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(identifier, WorldRuntimeScaffolder.LibFolderName, StringComparison.OrdinalIgnoreCase))
         {
             identifier = string.Empty;
             error = "that name is reserved";

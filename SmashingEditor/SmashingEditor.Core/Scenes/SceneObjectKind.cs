@@ -3,21 +3,25 @@ using System.Text.Json.Serialization;
 namespace SmashingEditor.Core.Scenes;
 
 /// <summary>
-/// Kinds of object a scene can contain. Serialized as lower-case strings via the generic
-/// <see cref="JsonStringEnumConverter{TEnum}"/>, which is the Native AOT safe variant.
+/// Legacy object-type tag from older JSON/world files. New scenes omit it: components are
+/// <see cref="MeshData"/>, <see cref="SpriteData"/>, <see cref="LightData"/>, and
+/// <see cref="CameraData"/>. Kept so old files still deserialize.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SceneObjectKind>))]
 public enum SceneObjectKind
 {
+    [JsonStringEnumMemberName("none")]
+    None = 0,
+
     [JsonStringEnumMemberName("mesh")]
-    Mesh = 0,
+    Mesh = 1,
 
     [JsonStringEnumMemberName("sprite")]
-    Sprite = 1,
+    Sprite = 2,
 
     [JsonStringEnumMemberName("camera")]
-    Camera = 2,
+    Camera = 3,
 
     [JsonStringEnumMemberName("light")]
-    Light = 3
+    Light = 4
 }

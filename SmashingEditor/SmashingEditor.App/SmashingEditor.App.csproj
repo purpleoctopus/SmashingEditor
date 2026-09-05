@@ -13,6 +13,8 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\SmashingEditor.Core\SmashingEditor.Core.csproj"/>
+        <ProjectReference Include="..\SmashingEditor.World\SmashingEditor.World.csproj"/>
+        <ProjectReference Include="..\SmashingEditor.World.Runtime\SmashingEditor.World.Runtime.csproj"/>
         <ProjectReference Include="..\SmashingEditor.WorldCode\SmashingEditor.WorldCode.csproj"/>
         <ProjectReference Include="..\SmashingEditor.Assets\SmashingEditor.Assets.csproj"/>
     </ItemGroup>

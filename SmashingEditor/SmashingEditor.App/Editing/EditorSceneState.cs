@@ -457,9 +457,25 @@ public sealed class EditorSceneState
         return ForEachSelected(obj => obj.Transform.Scale = scale, coalesceKey);
     }
 
+    public bool TrySetSelectedShape(MeshShape shape)
+    {
+        if (!Enum.IsDefined(shape))
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (obj.Mesh is not null)
+            {
+                obj.Shape = shape;
+            }
+        });
+    }
+
     public bool TrySetSelectedKind(SceneObjectKind kind)
     {
-        if (!Enum.IsDefined(kind))
+        if (!Enum.IsDefined(kind) || kind == SceneObjectKind.None)
         {
             return false;
         }
@@ -470,38 +486,182 @@ public sealed class EditorSceneState
             return false;
         }
 
-        return ForEachSelected(obj =>
+        return ForEachSelected(obj => ApplyRendererKind(obj, kind));
+    }
+
+    private static void ApplyRendererKind(SceneObject obj, SceneObjectKind kind)
+    {
+        if (kind == SceneObjectKind.Sprite)
         {
-            obj.Kind = kind;
-            if (kind == SceneObjectKind.Sprite)
-            {
-                obj.Render.Billboard = true;
-                obj.Camera = null;
-                obj.Light = null;
-            }
-            else if (kind == SceneObjectKind.Camera)
-            {
-                obj.Camera ??= new CameraData();
-                obj.Render.Billboard = false;
-                obj.Light = null;
-            }
-            else if (kind == SceneObjectKind.Light)
-            {
-                obj.Light ??= new LightData();
-                obj.Camera = null;
-                obj.Render.Billboard = false;
-            }
-            else
-            {
-                obj.Camera = null;
-                obj.Light = null;
-            }
-        });
+            obj.Sprite ??= new SpriteData();
+            obj.Mesh = null;
+            obj.Render.Billboard = true;
+            obj.Render.Enabled = true;
+            obj.Sprite.Enabled = true;
+            return;
+        }
+
+        if (kind == SceneObjectKind.Mesh)
+        {
+            obj.Mesh ??= new MeshData();
+            obj.Sprite = null;
+            obj.Render.Billboard = false;
+            obj.Render.Enabled = true;
+            obj.Mesh.Enabled = true;
+            return;
+        }
+
+        if (kind == SceneObjectKind.Camera)
+        {
+            obj.Camera ??= new CameraData();
+            return;
+        }
+
+        if (kind == SceneObjectKind.Light)
+        {
+            obj.Light ??= new LightData();
+        }
     }
 
     public bool TrySetSelectedVisible(bool visible)
     {
         return ForEachSelected(obj => obj.Render.Visible = visible);
+    }
+
+    public bool TrySetSelectedRendererEnabled(bool enabled)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (SceneComponents.HasRenderer(obj))
+            {
+                SceneComponents.SetRendererEnabled(obj, enabled);
+            }
+        });
+    }
+
+    public bool TrySetSelectedLightEnabled(bool enabled)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Light is null)
+            {
+                return;
+            }
+
+            obj.Light.Enabled = enabled;
+        });
+    }
+
+    public bool TrySetSelectedCameraEnabled(bool enabled)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Camera is null)
+            {
+                return;
+            }
+
+            obj.Camera.Enabled = enabled;
+        });
+    }
+
+    public bool TryAddComponent(AddableComponent component)
+    {
+        if (!Enum.IsDefined(component))
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj => AddComponent(obj, component));
+    }
+
+    public bool TryRemoveComponent(AddableComponent component)
+    {
+        if (!Enum.IsDefined(component))
+        {
+            return false;
+        }
+
+        if (component == AddableComponent.Camera
+            && SelectedObjects().Exists(SceneCameras.IsMain))
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj => RemoveComponent(obj, component));
+    }
+
+    private static void AddComponent(SceneObject obj, AddableComponent component)
+    {
+        switch (component)
+        {
+            case AddableComponent.PrimitiveMesh:
+                if (SceneComponents.HasRenderer(obj))
+                {
+                    return;
+                }
+
+                obj.Mesh = new MeshData();
+                obj.Asset = string.Empty;
+                obj.Render.Billboard = false;
+                SceneComponents.SetRendererEnabled(obj, true);
+                break;
+            case AddableComponent.Mesh:
+                if (SceneComponents.HasRenderer(obj))
+                {
+                    return;
+                }
+
+                obj.Mesh = new MeshData();
+                obj.Render.Billboard = false;
+                SceneComponents.SetRendererEnabled(obj, true);
+                break;
+            case AddableComponent.Sprite:
+                if (SceneComponents.HasRenderer(obj))
+                {
+                    return;
+                }
+
+                obj.Sprite = new SpriteData();
+                obj.Render.Billboard = true;
+                SceneComponents.SetRendererEnabled(obj, true);
+                break;
+            case AddableComponent.Light:
+                obj.Light ??= new LightData();
+                break;
+            case AddableComponent.Camera:
+                obj.Camera ??= new CameraData();
+                break;
+        }
+    }
+
+    private static void RemoveComponent(SceneObject obj, AddableComponent component)
+    {
+        switch (component)
+        {
+            case AddableComponent.PrimitiveMesh:
+            case AddableComponent.Mesh:
+                obj.Mesh = null;
+                obj.Asset = obj.Sprite is null ? string.Empty : obj.Asset;
+                obj.Shape = MeshShape.Cube;
+                break;
+            case AddableComponent.Sprite:
+                obj.Sprite = null;
+                obj.Render.Billboard = false;
+                obj.Render.Filter = SpriteFilter.Point;
+                obj.Asset = obj.Mesh is null ? string.Empty : obj.Asset;
+                break;
+            case AddableComponent.Light:
+                obj.Light = null;
+                break;
+            case AddableComponent.Camera:
+                if (!SceneCameras.IsMain(obj))
+                {
+                    obj.Camera = null;
+                }
+
+                break;
+        }
     }
 
     public bool TrySetVisible(string id, bool visible)
@@ -522,7 +682,7 @@ public sealed class EditorSceneState
     {
         return ForEachSelected(obj =>
         {
-            if (obj.Kind == SceneObjectKind.Sprite)
+            if (obj.Sprite is not null)
             {
                 obj.Render.Billboard = billboard;
             }
@@ -538,7 +698,7 @@ public sealed class EditorSceneState
 
         return ForEachSelected(obj =>
         {
-            if (obj.Kind == SceneObjectKind.Sprite)
+            if (obj.Sprite is not null)
             {
                 obj.Render.Filter = filter;
             }
@@ -562,7 +722,7 @@ public sealed class EditorSceneState
     public bool TryToggleSelectedBillboard()
     {
         SceneObject? selected = SelectedObject;
-        if (selected is null || selected.Kind != SceneObjectKind.Sprite)
+        if (selected is null || selected.Sprite is null)
         {
             return false;
         }
@@ -1588,6 +1748,17 @@ public sealed class EditorSceneState
         return saved;
     }
 
+    public string NextId(SceneObject obj, ISet<string>? reserved = null)
+    {
+        SceneObjectKind kind =
+            obj.Sprite is not null ? SceneObjectKind.Sprite
+            : obj.Mesh is not null ? SceneObjectKind.Mesh
+            : obj.Light is not null ? SceneObjectKind.Light
+            : obj.Camera is not null ? SceneObjectKind.Camera
+            : SceneObjectKind.None;
+        return NextId(kind, reserved);
+    }
+
     public string NextId(SceneObjectKind kind, ISet<string>? reserved = null)
     {
         string prefix = kind switch
@@ -1795,7 +1966,7 @@ public sealed class EditorSceneState
         foreach (SceneObject obj in source)
         {
             SceneObject clone = obj.Clone();
-            clone.Id = NextId(clone.Kind, reserved);
+            clone.Id = NextId(clone, reserved);
             reserved.Add(clone.Id);
             if (clone.Camera is not null)
             {

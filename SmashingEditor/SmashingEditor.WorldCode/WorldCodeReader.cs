@@ -150,6 +150,7 @@ public static class WorldCodeReader
         };
 
         SceneLights.PromoteSettingsLights(scene);
+        SceneComponents.MigrateLegacyKind(scene);
 
         IReadOnlyList<string> validation = SceneValidator.Validate(scene);
         if (validation.Count > 0)
@@ -191,7 +192,7 @@ public static class WorldCodeReader
         ref string shadowTypeEnumName)
     {
         string id = string.Empty;
-        SceneObjectKind kind = SceneObjectKind.Mesh;
+        SceneObjectKind kind = SceneObjectKind.None;
         MeshShape shape = MeshShape.Cube;
         string asset = string.Empty;
         Vector3Data position = Vector3Data.Zero;
@@ -199,6 +200,7 @@ public static class WorldCodeReader
         Vector3Data scale = Vector3Data.One;
         int layer = 0;
         bool visible = true;
+        bool rendererEnabled = true;
         bool billboard = false;
         SpriteFilter filter = SpriteFilter.Point;
         string? effect = null;
@@ -210,6 +212,8 @@ public static class WorldCodeReader
         bool hasCameraTarget = false;
         bool hasFov = false;
         bool hasMain = false;
+        bool hasHasCamera = false;
+        bool cameraEnabled = true;
         bool hasRotation = false;
         SceneLightKind lightKind = SceneLightKind.Directional;
         Vector3Data lightColor = new(1f, 1f, 1f);
@@ -218,6 +222,10 @@ public static class WorldCodeReader
         float innerCone = 20f;
         float outerCone = 30f;
         bool hasLightKind = false;
+        bool hasHasLight = false;
+        bool hasHasMesh = false;
+        bool hasHasSprite = false;
+        bool lightEnabled = true;
         bool hasColor = false;
         bool hasIntensity = false;
         bool hasRange = false;
@@ -240,7 +248,6 @@ public static class WorldCodeReader
         string? parent = null;
         string[] tags = [];
         bool hasId = false;
-        bool hasKind = false;
         bool hasPosition = false;
 
         foreach (ExpressionSyntax expression in creation.Initializer!.Expressions)
@@ -275,7 +282,22 @@ public static class WorldCodeReader
                         throw Fail(path, line, "Kind must be an enum member such as WorldObjectKind.Mesh.");
                     }
 
-                    hasKind = true;
+                    break;
+                case "HasMesh":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out bool hasMeshFlag))
+                    {
+                        throw Fail(path, line, "HasMesh must be true or false.");
+                    }
+
+                    hasHasMesh = hasMeshFlag;
+                    break;
+                case "HasSprite":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out bool hasSpriteFlag))
+                    {
+                        throw Fail(path, line, "HasSprite must be true or false.");
+                    }
+
+                    hasHasSprite = hasSpriteFlag;
                     break;
                 case "Shape":
                     if (assignment.Right is MemberAccessExpressionSyntax shapeMember)
@@ -341,6 +363,13 @@ public static class WorldCodeReader
                     if (!WorldLiterals.TryReadBool(assignment.Right, out visible))
                     {
                         throw Fail(path, line, "Visible must be true or false.");
+                    }
+
+                    break;
+                case "RendererEnabled":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out rendererEnabled))
+                    {
+                        throw Fail(path, line, "RendererEnabled must be true or false.");
                     }
 
                     break;
@@ -417,6 +446,36 @@ public static class WorldCodeReader
                     }
 
                     hasMain = true;
+                    break;
+                case "HasCamera":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out bool hasCameraFlag))
+                    {
+                        throw Fail(path, line, "HasCamera must be true or false.");
+                    }
+
+                    hasHasCamera = hasCameraFlag;
+                    break;
+                case "CameraEnabled":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out cameraEnabled))
+                    {
+                        throw Fail(path, line, "CameraEnabled must be true or false.");
+                    }
+
+                    break;
+                case "HasLight":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out bool hasLightFlag))
+                    {
+                        throw Fail(path, line, "HasLight must be true or false.");
+                    }
+
+                    hasHasLight = hasLightFlag;
+                    break;
+                case "LightEnabled":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out lightEnabled))
+                    {
+                        throw Fail(path, line, "LightEnabled must be true or false.");
+                    }
+
                     break;
                 case "LightKind":
                     if (assignment.Right is MemberAccessExpressionSyntax lightKindMember)
@@ -552,36 +611,33 @@ public static class WorldCodeReader
             throw Fail(path, LineOf(creation), "Object is missing Id.");
         }
 
-        if (!hasKind)
-        {
-            throw Fail(path, LineOf(creation), $"Object '{id}' is missing Kind.");
-        }
-
         if (!hasPosition)
         {
             throw Fail(path, LineOf(creation), $"Object '{id}' is missing Position.");
         }
 
         CameraData? camera = null;
-        if (kind == SceneObjectKind.Camera || hasCameraTarget || hasFov || hasMain)
+        if (kind == SceneObjectKind.Camera || hasCameraTarget || hasFov || hasMain || hasHasCamera)
         {
             camera = new CameraData
             {
+                Enabled = cameraEnabled,
                 Main = cameraMain,
                 FovDegrees = fovDegrees
             };
-            if (kind == SceneObjectKind.Camera && !hasRotation)
+            if (!hasRotation)
             {
                 rotation = SceneCameras.LookRotation(position, cameraTarget);
             }
         }
 
         LightData? light = null;
-        if (kind == SceneObjectKind.Light || hasLightKind || hasColor || hasIntensity || hasRange || hasInnerCone || hasOuterCone
+        if (kind == SceneObjectKind.Light || hasHasLight || hasLightKind || hasColor || hasIntensity || hasRange || hasInnerCone || hasOuterCone
             || hasShadowType || hasShadowColor || hasShadowStrength || hasShadowResolution || hasShadowBias || hasShadowNormalBias || hasShadowNearPlane)
         {
             light = new LightData
             {
+                Enabled = lightEnabled,
                 Kind = lightKind,
                 Color = lightColor,
                 Intensity = intensity,
@@ -606,7 +662,23 @@ public static class WorldCodeReader
             Asset = asset,
             Parent = parent,
             Transform = new TransformData { Position = position, Rotation = rotation, Scale = scale },
-            Render = new RenderData { Layer = layer, Visible = visible, Billboard = billboard, Filter = filter, Effect = effect, Maps = maps, Params = parameters },
+            Render = new RenderData
+            {
+                Layer = layer,
+                Visible = visible,
+                Enabled = rendererEnabled,
+                Billboard = billboard,
+                Filter = filter,
+                Effect = effect,
+                Maps = maps,
+                Params = parameters
+            },
+            Mesh = kind == SceneObjectKind.Mesh || hasHasMesh
+                ? new MeshData { Enabled = rendererEnabled }
+                : null,
+            Sprite = kind == SceneObjectKind.Sprite || hasHasSprite
+                ? new SpriteData { Enabled = rendererEnabled }
+                : null,
             Camera = camera,
             Light = light,
             Tags = [.. tags]

@@ -252,16 +252,23 @@ public static class WorldCodeWriter
         InitializerExpressionSyntax initializer = creation.Initializer!;
         InitializerExpressionSyntax updated = initializer;
         updated = SetAssignment(updated, "Id", WorldLiterals.StringExpression(sceneObject.Id), layout, ref changed);
+        updated = SetAssignment(updated, "Kind", null, layout, ref changed);
         updated = SetAssignment(
             updated,
-            "Kind",
-            WorldLiterals.KindExpression(layout.KindEnumName, sceneObject.Kind),
+            "HasMesh",
+            sceneObject.Mesh is not null ? WorldLiterals.BoolExpression(true) : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "HasSprite",
+            sceneObject.Sprite is not null ? WorldLiterals.BoolExpression(true) : null,
             layout,
             ref changed);
         updated = SetAssignment(
             updated,
             "Shape",
-            sceneObject.Kind == SceneObjectKind.Mesh && sceneObject.Shape != MeshShape.Cube
+            sceneObject.Mesh is not null && sceneObject.Shape != MeshShape.Cube
                 ? WorldLiterals.MeshShapeExpression(layout.MeshShapeEnumName, sceneObject.Shape)
                 : null,
             layout,
@@ -287,7 +294,8 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "Rotation",
-            sceneObject.Kind == SceneObjectKind.Camera || !IsZero(sceneObject.Transform.Rotation)
+            sceneObject.Camera is not null
+            || !IsZero(sceneObject.Transform.Rotation)
                 ? WorldLiterals.VectorExpression(layout.VectorTypeName, sceneObject.Transform.Rotation)
                 : null,
             layout,
@@ -310,6 +318,13 @@ public static class WorldCodeWriter
             updated,
             "Visible",
             sceneObject.Render.Visible ? null : WorldLiterals.BoolExpression(false),
+            layout,
+            ref changed);
+        bool hasRenderer = SceneComponents.HasRenderer(sceneObject);
+        updated = SetAssignment(
+            updated,
+            "RendererEnabled",
+            hasRenderer && !SceneComponents.RendererEnabled(sceneObject) ? WorldLiterals.BoolExpression(false) : null,
             layout,
             ref changed);
         updated = SetAssignment(
@@ -348,7 +363,7 @@ public static class WorldCodeWriter
                 : null,
             layout,
             ref changed);
-        bool isCamera = sceneObject.Kind == SceneObjectKind.Camera;
+        bool hasCamera = sceneObject.Camera is not null;
         CameraData camera = sceneObject.Camera ?? new CameraData();
         updated = SetAssignment(
             updated,
@@ -359,7 +374,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "FovDegrees",
-            isCamera && ShouldWriteFloat(camera.FovDegrees, SceneCameras.DefaultFovDegrees)
+            hasCamera && ShouldWriteFloat(camera.FovDegrees, SceneCameras.DefaultFovDegrees)
                 ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(camera.FovDegrees))
                 : null,
             layout,
@@ -367,15 +382,39 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "Main",
-            isCamera && camera.Main ? WorldLiterals.BoolExpression(true) : null,
+            hasCamera && camera.Main ? WorldLiterals.BoolExpression(true) : null,
             layout,
             ref changed);
-        bool isLight = sceneObject.Kind == SceneObjectKind.Light;
+        updated = SetAssignment(
+            updated,
+            "HasCamera",
+            hasCamera ? WorldLiterals.BoolExpression(true) : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "CameraEnabled",
+            hasCamera && !camera.Enabled ? WorldLiterals.BoolExpression(false) : null,
+            layout,
+            ref changed);
+        bool hasLight = sceneObject.Light is not null;
         LightData light = sceneObject.Light ?? new LightData();
         updated = SetAssignment(
             updated,
+            "HasLight",
+            hasLight ? WorldLiterals.BoolExpression(true) : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "LightEnabled",
+            hasLight && !light.Enabled ? WorldLiterals.BoolExpression(false) : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
             "LightKind",
-            isLight && light.Kind != SceneLightKind.Directional
+            hasLight && light.Kind != SceneLightKind.Directional
                 ? WorldLiterals.LightKindExpression(layout.LightKindEnumName, light.Kind)
                 : null,
             layout,
@@ -383,7 +422,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "Color",
-            isLight && !IsWhite(light.Color)
+            hasLight && !IsWhite(light.Color)
                 ? WorldLiterals.VectorExpression(layout.VectorTypeName, light.Color)
                 : null,
             layout,
@@ -391,7 +430,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "Intensity",
-            isLight && ShouldWriteFloat(light.Intensity, 1f)
+            hasLight && ShouldWriteFloat(light.Intensity, 1f)
                 ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.Intensity))
                 : null,
             layout,
@@ -399,7 +438,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "Range",
-            isLight && light.Kind != SceneLightKind.Directional && ShouldWriteFloat(light.Range, 10f)
+            hasLight && light.Kind != SceneLightKind.Directional && ShouldWriteFloat(light.Range, 10f)
                 ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.Range))
                 : null,
             layout,
@@ -407,7 +446,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "InnerConeDegrees",
-            isLight && light.Kind == SceneLightKind.Spot && ShouldWriteFloat(light.InnerConeDegrees, 20f)
+            hasLight && light.Kind == SceneLightKind.Spot && ShouldWriteFloat(light.InnerConeDegrees, 20f)
                 ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.InnerConeDegrees))
                 : null,
             layout,
@@ -415,7 +454,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "OuterConeDegrees",
-            isLight && light.Kind == SceneLightKind.Spot && ShouldWriteFloat(light.OuterConeDegrees, 30f)
+            hasLight && light.Kind == SceneLightKind.Spot && ShouldWriteFloat(light.OuterConeDegrees, 30f)
                 ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.OuterConeDegrees))
                 : null,
             layout,
@@ -423,7 +462,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "ShadowType",
-            isLight && light.ShadowType != LightShadowType.Soft
+            hasLight && light.ShadowType != LightShadowType.Soft
                 ? WorldLiterals.ShadowTypeExpression(layout.ShadowTypeEnumName, light.ShadowType)
                 : null,
             layout,
@@ -431,7 +470,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "ShadowColor",
-            isLight && !IsBlack(light.ShadowColor)
+            hasLight && !IsBlack(light.ShadowColor)
                 ? WorldLiterals.VectorExpression(layout.VectorTypeName, light.ShadowColor)
                 : null,
             layout,
@@ -439,7 +478,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "ShadowStrength",
-            isLight && ShouldWriteFloat(light.ShadowStrength, LightData.DefaultShadowStrength)
+            hasLight && ShouldWriteFloat(light.ShadowStrength, LightData.DefaultShadowStrength)
                 ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.ShadowStrength))
                 : null,
             layout,
@@ -447,7 +486,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "ShadowResolution",
-            isLight && light.ShadowResolution != LightData.DefaultShadowResolution
+            hasLight && light.ShadowResolution != LightData.DefaultShadowResolution
                 ? WorldLiterals.IntExpression(light.ShadowResolution)
                 : null,
             layout,
@@ -455,7 +494,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "ShadowBias",
-            isLight && ShouldWriteFloat(light.ShadowBias, LightData.DefaultShadowBias)
+            hasLight && ShouldWriteFloat(light.ShadowBias, LightData.DefaultShadowBias)
                 ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.ShadowBias))
                 : null,
             layout,
@@ -463,7 +502,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "ShadowNormalBias",
-            isLight && ShouldWriteFloat(light.ShadowNormalBias, LightData.DefaultShadowNormalBias)
+            hasLight && ShouldWriteFloat(light.ShadowNormalBias, LightData.DefaultShadowNormalBias)
                 ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.ShadowNormalBias))
                 : null,
             layout,
@@ -471,7 +510,7 @@ public static class WorldCodeWriter
         updated = SetAssignment(
             updated,
             "ShadowNearPlane",
-            isLight && ShouldWriteFloat(light.ShadowNearPlane, LightData.DefaultShadowNearPlane)
+            hasLight && ShouldWriteFloat(light.ShadowNearPlane, LightData.DefaultShadowNearPlane)
                 ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(light.ShadowNearPlane))
                 : null,
             layout,
@@ -510,10 +549,19 @@ public static class WorldCodeWriter
         List<string> lines =
         [
             $"Id = {WorldLiterals.StringExpression(sceneObject.Id).ToFullString()}",
-            $"Kind = {layout.KindEnumName}.{sceneObject.Kind}",
         ];
 
-        if (sceneObject.Kind == SceneObjectKind.Mesh && sceneObject.Shape != MeshShape.Cube)
+        if (sceneObject.Mesh is not null)
+        {
+            lines.Add("HasMesh = true");
+        }
+
+        if (sceneObject.Sprite is not null)
+        {
+            lines.Add("HasSprite = true");
+        }
+
+        if (sceneObject.Mesh is not null && sceneObject.Shape != MeshShape.Cube)
         {
             lines.Add($"Shape = {layout.MeshShapeEnumName}.{sceneObject.Shape}");
         }
@@ -531,7 +579,7 @@ public static class WorldCodeWriter
         lines.Add(
             $"Position = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(sceneObject.Transform.Position.X)}, {WorldLiterals.FormatFloat(sceneObject.Transform.Position.Y)}, {WorldLiterals.FormatFloat(sceneObject.Transform.Position.Z)})");
 
-        if (sceneObject.Kind == SceneObjectKind.Camera || !IsZero(sceneObject.Transform.Rotation))
+        if (sceneObject.Camera is not null || !IsZero(sceneObject.Transform.Rotation))
         {
             Vector3Data r = sceneObject.Transform.Rotation;
             lines.Add(
@@ -553,6 +601,11 @@ public static class WorldCodeWriter
         if (!sceneObject.Render.Visible)
         {
             lines.Add("Visible = false");
+        }
+
+        if (SceneComponents.HasRenderer(sceneObject) && !SceneComponents.RendererEnabled(sceneObject))
+        {
+            lines.Add("RendererEnabled = false");
         }
 
         if (sceneObject.Render.Billboard)
@@ -580,9 +633,9 @@ public static class WorldCodeWriter
             lines.Add($"Params = {WorldLiterals.ParamsExpression(layout.EffectParamTypeName, parameters).ToFullString()}");
         }
 
-        if (sceneObject.Kind == SceneObjectKind.Camera)
+        if (sceneObject.Camera is not null)
         {
-            CameraData camera = sceneObject.Camera ?? new CameraData();
+            CameraData camera = sceneObject.Camera;
             if (ShouldWriteFloat(camera.FovDegrees, SceneCameras.DefaultFovDegrees))
             {
                 lines.Add($"FovDegrees = {WorldLiterals.FormatFloat(camera.FovDegrees)}");
@@ -592,11 +645,25 @@ public static class WorldCodeWriter
             {
                 lines.Add("Main = true");
             }
+
+            lines.Add("HasCamera = true");
+
+            if (!camera.Enabled)
+            {
+                lines.Add("CameraEnabled = false");
+            }
         }
 
-        if (sceneObject.Kind == SceneObjectKind.Light)
+        if (sceneObject.Light is not null)
         {
-            LightData light = sceneObject.Light ?? new LightData();
+            LightData light = sceneObject.Light;
+            lines.Add("HasLight = true");
+
+            if (!light.Enabled)
+            {
+                lines.Add("LightEnabled = false");
+            }
+
             if (light.Kind != SceneLightKind.Directional)
             {
                 lines.Add($"LightKind = {layout.LightKindEnumName}.{light.Kind}");
@@ -876,6 +943,7 @@ public static class WorldCodeWriter
         "Scale" => WorldLiterals.TryReadVector(existing, out Vector3Data scale) && IsOne(scale),
         "Layer" => WorldLiterals.TryReadInt(existing, out int layer) && layer == 0,
         "Visible" => WorldLiterals.TryReadBool(existing, out bool visible) && visible,
+        "RendererEnabled" => WorldLiterals.TryReadBool(existing, out bool rendererEnabled) && rendererEnabled,
         "Billboard" => WorldLiterals.TryReadBool(existing, out bool billboard) && !billboard,
         "Filter" => WorldLiterals.TryReadTextureFilter(existing, out SpriteFilter filter) && filter == SpriteFilter.Point,
         "Shape" => WorldLiterals.TryReadMeshShape(existing, out MeshShape shape) && shape == MeshShape.Cube,
@@ -887,6 +955,12 @@ public static class WorldCodeWriter
         "Target" => WorldLiterals.TryReadVector(existing, out Vector3Data target) && IsZero(target),
         "FovDegrees" => WorldLiterals.TryReadFloat(existing, out float fov) && MathF.Abs(fov - SceneCameras.DefaultFovDegrees) <= 1e-5f,
         "Main" => WorldLiterals.TryReadBool(existing, out bool main) && !main,
+        "HasMesh" => WorldLiterals.TryReadBool(existing, out bool hasMesh) && !hasMesh,
+        "HasSprite" => WorldLiterals.TryReadBool(existing, out bool hasSprite) && !hasSprite,
+        "HasCamera" => WorldLiterals.TryReadBool(existing, out bool hasCamera) && !hasCamera,
+        "CameraEnabled" => WorldLiterals.TryReadBool(existing, out bool cameraEnabled) && cameraEnabled,
+        "HasLight" => WorldLiterals.TryReadBool(existing, out bool hasLight) && !hasLight,
+        "LightEnabled" => WorldLiterals.TryReadBool(existing, out bool lightEnabled) && lightEnabled,
         "LightKind" => WorldLiterals.TryReadLightKind(existing, out SceneLightKind lightKind) && lightKind == SceneLightKind.Directional,
         "Color" => WorldLiterals.TryReadVector(existing, out Vector3Data color) && IsWhite(color),
         "Intensity" => WorldLiterals.TryReadFloat(existing, out float intensity) && MathF.Abs(intensity - 1f) <= 1e-5f,
