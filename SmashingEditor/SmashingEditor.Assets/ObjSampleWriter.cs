@@ -3,7 +3,7 @@ using Microsoft.Xna.Framework;
 
 namespace SmashingEditor.Assets;
 
-/// <summary>Writes a unit cube sitting on y = 0 as Wavefront OBJ, for tests.</summary>
+/// <summary>Writes a unit cube centered on the origin as Wavefront OBJ, for tests.</summary>
 public static class ObjSampleWriter
 {
     public static void WriteCube(string directory, string name = "crate")
@@ -17,12 +17,12 @@ public static class ObjSampleWriter
         List<Vector3> normals = [];
         List<Vector2> uvs = [];
         List<int> indices = [];
-        AddFace(positions, normals, uvs, indices, new(-0.5f, 0f, 0.5f), new(0.5f, 0f, 0.5f), new(0.5f, 1f, 0.5f), new(-0.5f, 1f, 0.5f), Vector3.Forward);
-        AddFace(positions, normals, uvs, indices, new(0.5f, 0f, -0.5f), new(-0.5f, 0f, -0.5f), new(-0.5f, 1f, -0.5f), new(0.5f, 1f, -0.5f), Vector3.Backward);
-        AddFace(positions, normals, uvs, indices, new(-0.5f, 0f, -0.5f), new(-0.5f, 0f, 0.5f), new(-0.5f, 1f, 0.5f), new(-0.5f, 1f, -0.5f), Vector3.Left);
-        AddFace(positions, normals, uvs, indices, new(0.5f, 0f, 0.5f), new(0.5f, 0f, -0.5f), new(0.5f, 1f, -0.5f), new(0.5f, 1f, 0.5f), Vector3.Right);
-        AddFace(positions, normals, uvs, indices, new(-0.5f, 1f, 0.5f), new(0.5f, 1f, 0.5f), new(0.5f, 1f, -0.5f), new(-0.5f, 1f, -0.5f), Vector3.Up);
-        AddFace(positions, normals, uvs, indices, new(-0.5f, 0f, -0.5f), new(0.5f, 0f, -0.5f), new(0.5f, 0f, 0.5f), new(-0.5f, 0f, 0.5f), Vector3.Down);
+        AddFace(positions, normals, uvs, indices, new(-0.5f, -0.5f, 0.5f), new(0.5f, -0.5f, 0.5f), new(0.5f, 0.5f, 0.5f), new(-0.5f, 0.5f, 0.5f), Vector3.Forward);
+        AddFace(positions, normals, uvs, indices, new(0.5f, -0.5f, -0.5f), new(-0.5f, -0.5f, -0.5f), new(-0.5f, 0.5f, -0.5f), new(0.5f, 0.5f, -0.5f), Vector3.Backward);
+        AddFace(positions, normals, uvs, indices, new(-0.5f, -0.5f, -0.5f), new(-0.5f, -0.5f, 0.5f), new(-0.5f, 0.5f, 0.5f), new(-0.5f, 0.5f, -0.5f), Vector3.Left);
+        AddFace(positions, normals, uvs, indices, new(0.5f, -0.5f, 0.5f), new(0.5f, -0.5f, -0.5f), new(0.5f, 0.5f, -0.5f), new(0.5f, 0.5f, 0.5f), Vector3.Right);
+        AddFace(positions, normals, uvs, indices, new(-0.5f, 0.5f, 0.5f), new(0.5f, 0.5f, 0.5f), new(0.5f, 0.5f, -0.5f), new(-0.5f, 0.5f, -0.5f), Vector3.Up);
+        AddFace(positions, normals, uvs, indices, new(-0.5f, -0.5f, -0.5f), new(0.5f, -0.5f, -0.5f), new(0.5f, -0.5f, 0.5f), new(-0.5f, -0.5f, 0.5f), Vector3.Down);
 
         for (int i = 0; i < positions.Count; i++)
         {

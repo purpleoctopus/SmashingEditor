@@ -111,8 +111,8 @@ An object has no type. In memory it holds a list of `Component` subclasses (`Mes
 | `sprite` | 2D element in world space | Colored quad |
 | `camera` | Authored camera (eye at `transform.position`) | Frustum marker |
 | `light` | Authored light (origin at `transform.position`) | Cross + direction marker |
-| `collider` | 3D overlap volume (`box` / `sphere`, local `center` / `size` / `radius`, `isTrigger`) | None (game-time) |
-| `collider2D` | XZ ground-plane overlap (`box` / `circle`; Y on center/size ignored) | None (game-time) |
+| `collider` | 3D overlap volume (`box` / `sphere`, local `center` / `size` / `radius`, `isTrigger`) | Green wire (box or three rings for a sphere) |
+| `collider2D` | XZ ground-plane overlap (`box` / `circle`; Y on center/size ignored) | Green wire in the XZ plane |
 
 Older JSON/world files stored a single `kind` (`mesh` / `sprite` / `camera` / `light`). Loaders copy that onto components and drop the tag. New writes omit `kind`. Do **not** bump `version`.
 
@@ -152,7 +152,7 @@ width  = (textureWidth  / pixelsPerUnit) * scale.X
 height = (textureHeight / pixelsPerUnit) * scale.Y
 ```
 
-The quad sits on `y = 0`, is centered on X, and extends along +Y. `scale.Z` does not affect sprites. `pixelsPerUnit` comes from the project profile (default **100**). Sampling is `render.filter` — see [Texture filter](#texture-filter).
+The quad is centered on the origin in XY (extent 1) and faces local −Z. `scale.Z` does not affect sprites. `pixelsPerUnit` comes from the project profile (default **100**). Sampling is `render.filter` — see [Texture filter](#texture-filter). Mesh cubes/spheres use the same centered pivot so the viewport gizmo sits in the volume. Click-to-place on the ground plane stores `GroundY + 0.5` (unit half-extent) so new objects still rest on the floor.
 
 **Worked example.** A 200×100 PNG at `pixelsPerUnit` 100 and scale `(1, 1, 1)` occupies **2 × 1** world units — the art's aspect ratio is preserved. Scale `(0.5, 1, 1)` occupies 1 × 1. A 100×100 PNG at the same PPU occupies 1 × 1 at scale 1, matching the placeholder quad.
 

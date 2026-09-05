@@ -9,6 +9,12 @@ namespace SmashingEditor.App;
 /// </summary>
 public static class ObjectTransform
 {
+    /// <summary>
+    /// Half-extent of a unit primitive. Click-to-place adds this on Y so a centered mesh/sprite
+    /// still rests on the ground plane.
+    /// </summary>
+    public const float PrimitiveHalfExtent = 0.5f;
+
     public static Vector3 ToXna(Vector3Data value) => new(value.X, value.Y, value.Z);
 
     public static Vector3Data FromXna(Vector3 value) => new(value.X, value.Y, value.Z);
@@ -375,20 +381,46 @@ public static class ObjectTransform
             position.X, position.Y, position.Z, 1f);
     }
 
+    public static Vector3 SitOnGround(Vector3 groundHit, SceneObjectKind kind)
+    {
+        if (kind is SceneObjectKind.Mesh or SceneObjectKind.Sprite)
+        {
+            groundHit.Y += PrimitiveHalfExtent;
+        }
+
+        return groundHit;
+    }
+
     /// <summary>
-    /// Local AABB. Mesh and sprite both sit on y = 0 so a ground-plane spawn does not bury them.
+    /// Lowest authored Y of the local AABB. Used to snap a centered mesh/sprite onto the ground.
+    /// </summary>
+    public static float AuthoredMinY(SceneObject obj, IReadOnlyList<SceneObject>? objects)
+    {
+        Vector3[] corners = LocalBounds(obj).GetCorners();
+        Matrix world = AuthoredWorldMatrix(obj, objects);
+        float min = float.PositiveInfinity;
+        for (int i = 0; i < corners.Length; i++)
+        {
+            min = MathF.Min(min, Vector3.Transform(corners[i], world).Y);
+        }
+
+        return min;
+    }
+
+    /// <summary>
+    /// Local AABB. Mesh and sprite are centered on the origin so the gizmo sits in the volume.
     /// Sprite Z is given a little thickness so a paper-thin quad is still clickable.
     /// </summary>
     public static BoundingBox LocalBounds(SceneObject obj)
     {
         if (obj.Sprite is not null)
         {
-            return new BoundingBox(new Vector3(-0.5f, 0f, -0.08f), new Vector3(0.5f, 1f, 0.08f));
+            return new BoundingBox(new Vector3(-0.5f, -0.5f, -0.08f), new Vector3(0.5f, 0.5f, 0.08f));
         }
 
         if (obj.Mesh is not null)
         {
-            return new BoundingBox(new Vector3(-0.5f, 0f, -0.5f), new Vector3(0.5f, 1f, 0.5f));
+            return new BoundingBox(new Vector3(-0.5f, -0.5f, -0.5f), new Vector3(0.5f, 0.5f, 0.5f));
         }
 
         return new BoundingBox(new Vector3(-0.25f, -0.25f, -0.25f), new Vector3(0.25f, 0.25f, 0.25f));

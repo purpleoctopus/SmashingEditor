@@ -28,7 +28,7 @@ public static class WorldCodeSelfTest
             && MathF.Abs(read.Scene.Objects[0].Transform.Rotation.Y - expectedLook.Y) <= 1e-4f,
             "sample Main Camera pitches toward the origin");
         Check(
-            read.Scene.Objects[1].Transform.Position is { X: 2f, Y: 0f, Z: -3f },
+            read.Scene.Objects[1].Transform.Position is { X: 2f, Y: 0.5f, Z: -3f },
             "crate position includes a negative Z");
         Check(read.Scene.Objects[1].Mesh is not null, "crate has a mesh component");
         Check(read.Scene.Objects[2].Sprite is not null, "poster has a sprite component");
@@ -162,7 +162,7 @@ public static class WorldCodeSelfTest
             SceneEquivalence.AreEquivalent(read.Scene, movedRead.Scene, out string mismatch),
             string.IsNullOrEmpty(mismatch) ? "moved scene round-trips" : mismatch);
 
-        crate.Transform.Position = new Vector3Data(2f, 0f, -3f);
+        crate.Transform.Position = new Vector3Data(2f, 0.5f, -3f);
 
         SceneObject poster = read.Scene.Objects[2];
         poster.Render.Filter = SpriteFilter.Linear;

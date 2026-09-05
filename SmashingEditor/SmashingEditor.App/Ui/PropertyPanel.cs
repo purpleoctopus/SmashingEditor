@@ -384,6 +384,7 @@ internal static class PropertyPanel
         }
 
         ColliderData data = selected.Collider ?? new ColliderData();
+        DrawColliderEditButton(scene, ColliderEditTarget.Collider);
         int kind = data.Kind == SceneColliderKind.Sphere ? 1 : 0;
         if (ImGui.Combo("Type", ref kind, ColliderKindNames, ColliderKindNames.Length))
         {
@@ -450,6 +451,7 @@ internal static class PropertyPanel
         }
 
         Collider2DData data = selected.Collider2D ?? new Collider2DData();
+        DrawColliderEditButton(scene, ColliderEditTarget.Collider2D);
         int kind = data.Kind == SceneCollider2DKind.Circle ? 1 : 0;
         if (ImGui.Combo("Type", ref kind, Collider2DKindNames, Collider2DKindNames.Length))
         {
@@ -506,6 +508,23 @@ internal static class PropertyPanel
         }
 
         EndComponent();
+    }
+
+    private static void DrawColliderEditButton(EditorSceneState scene, ColliderEditTarget target)
+    {
+        bool editing = scene.ColliderEdit == target;
+        if (ImGui.Button(editing ? "Done" : "Edit"))
+        {
+            scene.TrySetColliderEdit(editing ? ColliderEditTarget.None : target);
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(
+                editing
+                    ? "Return the gizmo to the object transform."
+                    : "Move and scale this collider with the viewport gizmo. Rotate does nothing.");
+        }
     }
 
     private static void DrawLight(EditorSceneState scene, SceneObject selected)

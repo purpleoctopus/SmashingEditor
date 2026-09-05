@@ -6,7 +6,7 @@ This is the layout-speed slice that E3 left out: groups, copies, rotate/scale ha
 
 ## Selection
 
-The editor keeps an **ordered set** of selected ids. The last id added is the **primary** (inspector heading, overlay name). The gizmo pivot is the **centroid** of selected positions, not the primary origin.
+The editor keeps an **ordered set** of selected ids. The last id added is the **primary** (inspector heading, overlay name). The gizmo pivot is the **centroid** of selected positions, not the primary origin. Inspector **Edit** on Collider / Collider 2D moves that pivot to the centroid of those collider world centers until **Done**.
 
 | Input | Result |
 |---|---|
@@ -58,7 +58,7 @@ ImGui drag-drop already moves files inside the Assets tree (payload `SMASH_ASSET
 
 1. Classify by profile extensions (same as import).
 2. `asset` = path relative to `assetRoot`, forward slashes, no extension (`AssetImportName`).
-3. Position = ground-plane ray hit under the cursor, else the look-at fallback used by Object → Add.
+3. Position = ground-plane ray hit under the cursor, lifted by 0.5 for mesh/sprite so a centered primitive still rests on the floor; else the look-at fallback used by Object → Add.
 
 A folder drop on the view is ignored. A drop that ImGui accepts as a **move** inside Assets is not also a place. Files outside `assetRoot` still go through Import (copy, then place).
 

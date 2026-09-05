@@ -8,14 +8,14 @@ All 15 tasks implemented in `SmashingEditor/SmashingEditor.App/`. Verified on .N
 
 - `dotnet build SmashingEditor.sln` — succeeds, 0 warnings (warnings-as-errors in force).
 - `dotnet run --project SmashingEditor.App -- --screenshot <path>` — empty scene still captures a frame; overlay lists the new bindings.
-- `dotnet run --project SmashingEditor.App -- --demo --screenshot <path>` — one orange cube at the origin and one cyan billboarded quad at `(2, 0, 0)`, with a yellow selection wireframe **and RGB translate arrows** on the sprite.
+- `dotnet run --project SmashingEditor.App -- --demo --screenshot <path>` — one orange cube at `(0, 0.5, 0)` and one cyan billboarded quad at `(2, 0.5, 0)`, with a yellow selection wireframe **and RGB translate arrows** on the sprite.
 
 Deviations from the task text, all deliberate:
 
 | Task | Deviation |
 |------|-----------|
 | E3-T01 | `SceneData` is not exposed at all, rather than exposed read-only: `Objects` is an `IReadOnlyList`, and every write goes through `EditorSceneState` so the dirty flag cannot be skipped. |
-| E3-T04 / T06 | Placeholders sit on local `y = 0` (cube bottom / quad bottom on the ground) instead of being centred on the spawn point, so a ground-plane placement is not buried. |
+| E3-T04 / T06 | Placeholders are **centered** on the transform (cube/sphere/quad from −0.5 to 0.5). Ground-plane clicks store `GroundY + 0.5` so a new object still rests on the floor. |
 | E3-T06 | Billboard is Y-axis (cylindrical), not spherical, so sprites stay vertical in a 2.5D view. Maths live in `ObjectTransform.BillboardWorld`. |
 | E3-T08 | Picker returns no hit on empty space. Clearing the selection on that miss is E3-T19. |
 | E3-T10 | Y nudge is **Ctrl+Up/Down**; Left/Right are ignored while Ctrl is held so a modifier cannot also slide on X. |

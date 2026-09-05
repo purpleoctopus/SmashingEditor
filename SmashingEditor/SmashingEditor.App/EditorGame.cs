@@ -39,7 +39,7 @@ public sealed class EditorGame : Game
     private readonly ManifestSession _manifest = new();
     private readonly string? _screenshotPath;
     private Vector3 _gizmoDragOrigin;
-    private readonly Dictionary<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> _gizmoStart = [];
+    private readonly Dictionary<string, GizmoDragStart> _gizmoStart = [];
     private bool _boxSelecting;
     private Point _boxStart;
     private Point _boxEnd;
@@ -74,8 +74,8 @@ public sealed class EditorGame : Game
 
         if (demoScene)
         {
-            _scene.Place(SceneObjectKind.Mesh, new Vector3Data(0f, 0f, 0f));
-            _scene.Place(SceneObjectKind.Sprite, new Vector3Data(2f, 0f, 0f));
+            _scene.Place(SceneObjectKind.Mesh, new Vector3Data(0f, 0.5f, 0f));
+            _scene.Place(SceneObjectKind.Sprite, new Vector3Data(2f, 0.5f, 0f));
         }
 
         RegisterContentTypeReaders();
@@ -278,9 +278,10 @@ public sealed class EditorGame : Game
             _settings.RenderLights,
             () => _grid.Draw(GraphicsDevice, view, projection, _scene.Settings.GroundY),
             _settings.ShadowResolution,
-            _settings.ShadowStrength);
+            _settings.ShadowStrength,
+            _scene.ColliderEdit);
 
-        if (_scene.TryGetSelectionCentroid(out Vector3Data centroid))
+        if (_scene.TryGetGizmoOrigin(out Vector3Data centroid))
         {
             _gizmo.Draw(
                 GraphicsDevice,
@@ -579,14 +580,14 @@ public sealed class EditorGame : Game
     private Vector3Data ImportPlacement()
     {
         Vector3 hit = PlacementPoint(Mouse.GetState(), preferLookAt: true);
-        return ObjectTransform.FromXna(hit);
+        return ObjectTransform.FromXna(ObjectTransform.SitOnGround(hit, SceneObjectKind.Mesh));
     }
 
     private string PlaceFromMenu(SceneObjectKind kind, MeshShape shape)
     {
         MouseState mouse = Mouse.GetState();
         Vector3 hit = PlacementPoint(mouse, preferLookAt: true);
-        SceneObject obj = _scene.Place(kind, ObjectTransform.FromXna(hit), shape);
+        SceneObject obj = _scene.Place(kind, ObjectTransform.FromXna(ObjectTransform.SitOnGround(hit, kind)), shape);
         _gizmo.EndDrag();
         return $"placed {obj.Id}";
     }
@@ -629,7 +630,7 @@ public sealed class EditorGame : Game
 
     private void UpdateGizmo(MouseState mouse)
     {
-        if (!_scene.TryGetSelectionCentroid(out Vector3Data centroidData))
+        if (!_scene.TryGetGizmoOrigin(out Vector3Data centroidData))
         {
             _gizmo.EndDrag();
             _gizmo.SetHover(GizmoAxis.None);
@@ -673,6 +674,7 @@ public sealed class EditorGame : Game
     private void CaptureGizmoStart()
     {
         _gizmoStart.Clear();
+        ColliderEditTarget edit = _scene.ColliderEdit;
         foreach (string id in _scene.SelectedIds)
         {
             SceneObject? obj = FindSelected(id);
@@ -681,7 +683,31 @@ public sealed class EditorGame : Game
                 continue;
             }
 
-            _gizmoStart[id] = (obj.Transform.Position, obj.Transform.Rotation, obj.Transform.Scale);
+            Vector3Data center = Vector3Data.Zero;
+            Vector3Data size = Vector3Data.One;
+            float radius = ColliderData.DefaultRadius;
+            if (edit == ColliderEditTarget.Collider && obj.Collider is ColliderData collider)
+            {
+                center = collider.Center;
+                size = collider.Size;
+                radius = collider.Radius;
+            }
+            else if (edit == ColliderEditTarget.Collider2D && obj.Collider2D is Collider2DData collider2D)
+            {
+                center = collider2D.Center;
+                size = collider2D.Size;
+                radius = collider2D.Radius;
+            }
+
+            _gizmoStart[id] = new GizmoDragStart
+            {
+                Position = obj.Transform.Position,
+                Rotation = obj.Transform.Rotation,
+                Scale = obj.Transform.Scale,
+                ColliderCenter = center,
+                ColliderSize = size,
+                ColliderRadius = radius
+            };
         }
     }
 
@@ -700,8 +726,14 @@ public sealed class EditorGame : Game
 
     private void ApplyGizmoDrag(Ray ray)
     {
+        ColliderEditTarget edit = _scene.ColliderEdit;
         if (_gizmo.Mode == GizmoMode.Rotate)
         {
+            if (edit != ColliderEditTarget.None)
+            {
+                return;
+            }
+
             if (!_gizmo.TryContinueRotate(ray, _gizmoDragOrigin, out float degrees))
             {
                 return;
@@ -718,6 +750,12 @@ public sealed class EditorGame : Game
                 return;
             }
 
+            if (edit != ColliderEditTarget.None)
+            {
+                ApplyColliderScaleDrag(edit, factor);
+                return;
+            }
+
             ApplyScaleDrag(factor);
             return;
         }
@@ -728,7 +766,13 @@ public sealed class EditorGame : Game
         }
 
         Vector3 delta = position - _gizmoDragOrigin;
-        foreach (KeyValuePair<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> pair in _gizmoStart)
+        if (edit != ColliderEditTarget.None)
+        {
+            ApplyColliderTranslateDrag(edit, delta);
+            return;
+        }
+
+        foreach (KeyValuePair<string, GizmoDragStart> pair in _gizmoStart)
         {
             if (!TrySelectionRootWorld(pair, out SceneObject _, out Matrix startWorld))
             {
@@ -740,12 +784,82 @@ public sealed class EditorGame : Game
         }
     }
 
+    private void ApplyColliderTranslateDrag(ColliderEditTarget edit, Vector3 delta)
+    {
+        foreach (KeyValuePair<string, GizmoDragStart> pair in _gizmoStart)
+        {
+            SceneObject? obj = FindSelected(pair.Key);
+            if (obj is null || !HasCollider(obj, edit))
+            {
+                continue;
+            }
+
+            Matrix objectWorld = ObjectTransform.LocalMatrix(pair.Value.Position, pair.Value.Rotation, pair.Value.Scale)
+                                 * ObjectTransform.ParentWorldMatrix(obj, _scene.Objects);
+            Vector3 startWorld = Vector3.Transform(ObjectTransform.ToXna(pair.Value.ColliderCenter), objectWorld);
+            Vector3 local = Vector3.Transform(startWorld + delta, Matrix.Invert(objectWorld));
+            Vector3Data center = ObjectTransform.FromXna(local);
+            if (edit == ColliderEditTarget.Collider)
+            {
+                _scene.TrySetColliderCenter(pair.Key, center, "gizmo");
+            }
+            else
+            {
+                _scene.TrySetCollider2DCenter(pair.Key, center, "gizmo");
+            }
+        }
+    }
+
+    private void ApplyColliderScaleDrag(ColliderEditTarget edit, float factor)
+    {
+        GizmoAxis axis = _gizmo.Dragging;
+        foreach (KeyValuePair<string, GizmoDragStart> pair in _gizmoStart)
+        {
+            SceneObject? obj = FindSelected(pair.Key);
+            if (obj is null || !HasCollider(obj, edit))
+            {
+                continue;
+            }
+
+            bool sphere = edit == ColliderEditTarget.Collider
+                ? obj.Collider?.Kind == SceneColliderKind.Sphere
+                : obj.Collider2D?.Kind == SceneCollider2DKind.Circle;
+            if (sphere)
+            {
+                float radius = MathF.Max(0.001f, pair.Value.ColliderRadius * factor);
+                if (edit == ColliderEditTarget.Collider)
+                {
+                    _scene.TrySetColliderRadius(pair.Key, radius, "gizmo");
+                }
+                else
+                {
+                    _scene.TrySetCollider2DRadius(pair.Key, radius, "gizmo");
+                }
+
+                continue;
+            }
+
+            Vector3Data size = ScaleColliderExtent(pair.Value.ColliderSize, axis, factor);
+            if (edit == ColliderEditTarget.Collider)
+            {
+                _scene.TrySetColliderSize(pair.Key, size, "gizmo");
+            }
+            else
+            {
+                _scene.TrySetCollider2DSize(pair.Key, size, "gizmo");
+            }
+        }
+    }
+
+    private static bool HasCollider(SceneObject obj, ColliderEditTarget edit) =>
+        edit == ColliderEditTarget.Collider ? obj.Collider is not null : obj.Collider2D is not null;
+
     private void ApplyRotateDrag(float degrees)
     {
         Vector3 axis = TranslateGizmo.AxisVector(_gizmo.Dragging);
         Vector3 pivot = _gizmoDragOrigin;
         Matrix rotation = Matrix.CreateFromAxisAngle(axis, MathHelper.ToRadians(degrees));
-        foreach (KeyValuePair<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> pair in _gizmoStart)
+        foreach (KeyValuePair<string, GizmoDragStart> pair in _gizmoStart)
         {
             if (!TrySelectionRootWorld(pair, out SceneObject _, out Matrix startWorld))
             {
@@ -764,7 +878,7 @@ public sealed class EditorGame : Game
     {
         GizmoAxis axis = _gizmo.Dragging;
         Vector3 pivot = _gizmoDragOrigin;
-        foreach (KeyValuePair<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> pair in _gizmoStart)
+        foreach (KeyValuePair<string, GizmoDragStart> pair in _gizmoStart)
         {
             if (!TrySelectionRootWorld(pair, out SceneObject _, out Matrix startWorld))
             {
@@ -786,7 +900,7 @@ public sealed class EditorGame : Game
     }
 
     private bool TrySelectionRootWorld(
-        KeyValuePair<string, (Vector3Data Position, Vector3Data Rotation, Vector3Data Scale)> pair,
+        KeyValuePair<string, GizmoDragStart> pair,
         out SceneObject obj,
         out Matrix startWorld)
     {
@@ -830,6 +944,30 @@ public sealed class EditorGame : Game
         if (axis is GizmoAxis.Z or GizmoAxis.All)
         {
             z = MathF.Max(0.01f, scale.Z * factor);
+        }
+
+        return new Vector3Data(x, y, z);
+    }
+
+    private static Vector3Data ScaleColliderExtent(Vector3Data size, GizmoAxis axis, float factor)
+    {
+        float x = size.X;
+        float y = size.Y;
+        float z = size.Z;
+        const float min = 0.001f;
+        if (axis is GizmoAxis.X or GizmoAxis.All)
+        {
+            x = MathF.Max(min, size.X * factor);
+        }
+
+        if (axis is GizmoAxis.Y or GizmoAxis.All)
+        {
+            y = MathF.Max(min, size.Y * factor);
+        }
+
+        if (axis is GizmoAxis.Z or GizmoAxis.All)
+        {
+            z = MathF.Max(min, size.Z * factor);
         }
 
         return new Vector3Data(x, y, z);
@@ -1015,9 +1153,10 @@ public sealed class EditorGame : Game
         }
 
         Vector3 hit = PlacementPoint(mouse, preferLookAt: false);
+        SceneObjectKind objectKind = kind == AssetKind.Model ? SceneObjectKind.Mesh : SceneObjectKind.Sprite;
         SceneObject obj = _scene.PlaceImported(
-            kind == AssetKind.Model ? SceneObjectKind.Mesh : SceneObjectKind.Sprite,
-            ObjectTransform.FromXna(hit),
+            objectKind,
+            ObjectTransform.FromXna(ObjectTransform.SitOnGround(hit, objectKind)),
             assetName);
         _gizmo.EndDrag();
         return $"placed {obj.Id}  asset {obj.Asset}";
@@ -1239,5 +1378,15 @@ public sealed class EditorGame : Game
         catch (UnauthorizedAccessException)
         {
         }
+    }
+
+    private readonly struct GizmoDragStart
+    {
+        public required Vector3Data Position { get; init; }
+        public required Vector3Data Rotation { get; init; }
+        public required Vector3Data Scale { get; init; }
+        public Vector3Data ColliderCenter { get; init; }
+        public Vector3Data ColliderSize { get; init; }
+        public float ColliderRadius { get; init; }
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace SmashingEditor.World.Runtime;
 
+/// <summary>Unit cube, sphere, and sprite quad centered on the origin.</summary>
 public sealed class PrimitiveMeshes : IDisposable
 {
     public PrimitiveMeshes(GraphicsDevice device)
@@ -61,14 +62,14 @@ public sealed class PrimitiveMeshes : IDisposable
 
     private static void BuildCube(out VertexPositionNormalTexture[] vertices, out short[] indices)
     {
-        Vector3 lbf = new(-0.5f, 0f, 0.5f);
-        Vector3 rbf = new(0.5f, 0f, 0.5f);
-        Vector3 rtf = new(0.5f, 1f, 0.5f);
-        Vector3 ltf = new(-0.5f, 1f, 0.5f);
-        Vector3 lbb = new(-0.5f, 0f, -0.5f);
-        Vector3 rbb = new(0.5f, 0f, -0.5f);
-        Vector3 rtb = new(0.5f, 1f, -0.5f);
-        Vector3 ltb = new(-0.5f, 1f, -0.5f);
+        Vector3 lbf = new(-0.5f, -0.5f, 0.5f);
+        Vector3 rbf = new(0.5f, -0.5f, 0.5f);
+        Vector3 rtf = new(0.5f, 0.5f, 0.5f);
+        Vector3 ltf = new(-0.5f, 0.5f, 0.5f);
+        Vector3 lbb = new(-0.5f, -0.5f, -0.5f);
+        Vector3 rbb = new(0.5f, -0.5f, -0.5f);
+        Vector3 rtb = new(0.5f, 0.5f, -0.5f);
+        Vector3 ltb = new(-0.5f, 0.5f, -0.5f);
 
         List<VertexPositionNormalTexture> verts = new(24);
         List<short> inds = new(36);
@@ -87,7 +88,7 @@ public sealed class PrimitiveMeshes : IDisposable
         const int slices = 16;
         const int stacks = 12;
         const float radius = 0.5f;
-        Vector3 center = new(0f, 0.5f, 0f);
+        Vector3 center = Vector3.Zero;
 
         List<VertexPositionNormalTexture> verts = new((stacks + 1) * (slices + 1));
         List<short> inds = new(stacks * slices * 6);
@@ -134,10 +135,10 @@ public sealed class PrimitiveMeshes : IDisposable
         Vector3 n = Vector3.Forward;
         vertices =
         [
-            new VertexPositionNormalTexture(new Vector3(-0.5f, 0f, 0f), n, new Vector2(0f, 1f)),
-            new VertexPositionNormalTexture(new Vector3(0.5f, 0f, 0f), n, new Vector2(1f, 1f)),
-            new VertexPositionNormalTexture(new Vector3(0.5f, 1f, 0f), n, new Vector2(1f, 0f)),
-            new VertexPositionNormalTexture(new Vector3(-0.5f, 1f, 0f), n, new Vector2(0f, 0f))
+            new VertexPositionNormalTexture(new Vector3(-0.5f, -0.5f, 0f), n, new Vector2(0f, 1f)),
+            new VertexPositionNormalTexture(new Vector3(0.5f, -0.5f, 0f), n, new Vector2(1f, 1f)),
+            new VertexPositionNormalTexture(new Vector3(0.5f, 0.5f, 0f), n, new Vector2(1f, 0f)),
+            new VertexPositionNormalTexture(new Vector3(-0.5f, 0.5f, 0f), n, new Vector2(0f, 0f))
         ];
         indices = [0, 1, 2, 0, 2, 3];
     }

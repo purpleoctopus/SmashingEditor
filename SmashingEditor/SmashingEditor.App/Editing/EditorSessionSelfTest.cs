@@ -219,6 +219,7 @@ internal static class EditorSessionSelfTest
             Check(settings.CameraOrbitSpeed == 0.02f, $"camspeed command ({speed})");
 
             TestSelectionBounds(Check);
+            TestColliderGizmos(Check);
             TestShadowProjection(Check);
             TestEditorKeyboard(Check);
             TestSpotLightMarker(Check);
@@ -290,9 +291,22 @@ internal static class EditorSessionSelfTest
         check(scene.SelectedObject is { Collider: not null, Mesh: not null }, "collider stacks on the mesh");
         check(scene.TrySetSelectedColliderIsTrigger(true), "can mark the collider as a trigger");
         check(scene.SelectedObject is { Collider.IsTrigger: true }, "trigger flag sticks");
+        check(scene.TrySetColliderEdit(ColliderEditTarget.Collider), "can enter collider gizmo edit");
+        check(scene.ColliderEdit == ColliderEditTarget.Collider, "gizmo follows the 3D collider");
+        check(scene.TrySetSelectedColliderCenter(new Vector3Data(2f, 0f, 0f)), "can offset the collider center");
+        check(
+            scene.SelectedObject is { } selectedCollider
+            && scene.TryGetGizmoOrigin(out Vector3Data gizmoOrigin)
+            && Near(
+                ObjectTransform.ToXna(gizmoOrigin),
+                ColliderGizmos.WorldCenter(selectedCollider, selectedCollider.Collider!.Center, scene.Objects)),
+            "collider gizmo sits on the collider world center");
         check(scene.TryAddComponent(AddableComponent.Collider2D), "can add a 2D collider");
         check(scene.SelectedObject is { Collider2D: not null, Collider: not null }, "3D and 2D colliders can stack");
+        check(scene.TrySetColliderEdit(ColliderEditTarget.Collider2D), "Edit Collider 2D is exclusive");
+        check(scene.ColliderEdit == ColliderEditTarget.Collider2D, "gizmo follows the 2D collider");
         check(scene.TryRemoveComponent(AddableComponent.Collider2D), "can remove Collider 2D");
+        check(scene.ColliderEdit == ColliderEditTarget.None, "removing the edited collider leaves object gizmos");
         check(scene.TryRemoveComponent(AddableComponent.Collider), "can remove Collider");
         check(scene.SelectedObject is { Collider: null, Collider2D: null, Mesh: not null }, "removing colliders leaves the mesh");
         scene.Select("main");
@@ -375,13 +389,13 @@ internal static class EditorSessionSelfTest
         SceneObject billboard = SceneObject.CreateSprite("spin", Vector3Data.Zero);
         Vector3 camera = new(0f, 1f, 10f);
         Vector3[] facing = ObjectTransform.WorldCorners(billboard, camera);
-        Vector3 front = Vector3.Transform(new Vector3(0f, 0.5f, -0.1f), ObjectTransform.WorldMatrix(billboard, camera));
-        Vector3 back = Vector3.Transform(new Vector3(0f, 0.5f, 0.1f), ObjectTransform.WorldMatrix(billboard, camera));
+        Vector3 front = Vector3.Transform(new Vector3(0f, 0f, -0.1f), ObjectTransform.WorldMatrix(billboard, camera));
+        Vector3 back = Vector3.Transform(new Vector3(0f, 0f, 0.1f), ObjectTransform.WorldMatrix(billboard, camera));
         check(
             Vector3.DistanceSquared(front, camera) < Vector3.DistanceSquared(back, camera),
             "billboard front (−Z) faces the camera");
 
-        Vector3 right = Vector3.Transform(new Vector3(0.5f, 0.5f, 0f), ObjectTransform.WorldMatrix(billboard, camera));
+        Vector3 right = Vector3.Transform(new Vector3(0.5f, 0f, 0f), ObjectTransform.WorldMatrix(billboard, camera));
         check(right.X > 0f, "billboard +X is world right (not mirrored)");
 
         billboard.Transform.Rotation = new Vector3Data(0f, 0f, 90f);
@@ -502,8 +516,18 @@ internal static class EditorSessionSelfTest
         scaled.Transform.Scale = new Vector3Data(2f, 3f, 4f);
         Vector3[] corners = ObjectTransform.WorldCorners(scaled, Vector3.Zero);
         check(Extents(corners, c => c.X, 9f, 11f), "selection box X follows non-uniform scale");
-        check(Extents(corners, c => c.Y, 0f, 3f), "selection box Y follows non-uniform scale");
+        check(Extents(corners, c => c.Y, -1.5f, 1.5f), "selection box Y is centered on the transform");
         check(Extents(corners, c => c.Z, 18f, 22f), "selection box Z follows non-uniform scale");
+        check(
+            Near(ObjectTransform.WorldTranslation(scaled, [scaled]), new Vector3(10f, 0f, 20f)),
+            "gizmo origin is the geometric center");
+
+        EditorSceneState snap = EditorSceneState.CreateUntitled();
+        SceneObject lifted = snap.Place(SceneObjectKind.Mesh, new Vector3Data(0f, 4f, 0f));
+        check(
+            snap.TrySnapSelectedY(0f)
+            && Near(ObjectTransform.ToXna(lifted.Transform.Position), new Vector3(0f, 0.5f, 0f)),
+            "ground snap rests a centered cube on y = 0");
 
         SceneObject rotated = SceneObject.CreateMesh("turn", Vector3Data.Zero);
         rotated.Transform.Scale = new Vector3Data(2f, 1f, 1f);
@@ -511,6 +535,38 @@ internal static class EditorSessionSelfTest
         Vector3[] spun = ObjectTransform.WorldCorners(rotated, Vector3.Zero);
         check(Extents(spun, c => c.X, -0.5f, 0.5f), "selection box X follows yaw + non-uniform scale");
         check(Extents(spun, c => c.Z, -1f, 1f), "selection box Z follows yaw + non-uniform scale");
+    }
+
+    private static void TestColliderGizmos(Action<bool, string> check)
+    {
+        SceneObject scaled = SceneObject.CreateMesh("col", Vector3Data.Zero);
+        scaled.Transform.Scale = new Vector3Data(2f, 3f, 4f);
+        scaled.Collider = new ColliderData { Size = Vector3Data.One };
+        Vector3[] corners = ColliderGizmos.BoxCorners(
+            scaled,
+            scaled.Collider.Center,
+            scaled.Collider.Size,
+            [scaled]);
+        check(Extents(corners, c => c.X, -1f, 1f), "collider box X follows non-uniform scale");
+        check(Extents(corners, c => c.Y, -1.5f, 1.5f), "collider box Y is centered on the pivot");
+        check(Extents(corners, c => c.Z, -2f, 2f), "collider box Z follows non-uniform scale");
+
+        scaled.Collider.Center = new Vector3Data(1f, 0f, 0f);
+        check(
+            Near(ColliderGizmos.WorldCenter(scaled, scaled.Collider.Center, [scaled]), new Vector3(2f, 0f, 0f)),
+            "collider center follows object scale");
+
+        SceneObject plane = SceneObject.CreateMesh("foot", Vector3Data.Zero);
+        plane.Transform.Scale = new Vector3Data(2f, 9f, 3f);
+        plane.Collider2D = new Collider2DData { Size = Vector3Data.One };
+        Vector3[] footprint = ColliderGizmos.BoxCorners(
+            plane,
+            plane.Collider2D.Center,
+            new Vector3Data(plane.Collider2D.Size.X, 0f, plane.Collider2D.Size.Z),
+            [plane]);
+        check(Extents(footprint, c => c.X, -1f, 1f), "2D collider box X follows object scale");
+        check(Extents(footprint, c => c.Y, 0f, 0f), "2D collider box ignores Y size");
+        check(Extents(footprint, c => c.Z, -1.5f, 1.5f), "2D collider box Z follows object scale");
     }
 
     private static void TestShadowProjection(Action<bool, string> check)
@@ -555,7 +611,7 @@ internal static class EditorSessionSelfTest
         ShadowProjection.ClipFromViewBox(insideView, aroundLamp, 12f, insideLamp, out float insideNear, out _);
         check(insideNear < 0.5f, "near stays small when the lamp sits inside the scene AABB");
         check(ShadowProjection.IsThinCaster(new BoundingBox(new Vector3(-2f, 2f, -3f), new Vector3(2f, 2.5f, 3f))), "a floor slab is a thin caster (front-cull)");
-        check(!ShadowProjection.IsThinCaster(new BoundingBox(new Vector3(-0.5f, 0f, -0.5f), new Vector3(0.5f, 1f, 0.5f))), "a unit cube is a closed caster (both faces)");
+        check(!ShadowProjection.IsThinCaster(new BoundingBox(new Vector3(-0.5f, -0.5f, -0.5f), new Vector3(0.5f, 0.5f, 0.5f))), "a unit cube is a closed caster (both faces)");
         check(SceneShadows.ClosedCasterInset(512) > SceneShadows.ClosedCasterInset(2048), "low-res closed casters inset more to hide acne");
         check(SceneShadows.ClampResolution(512) == 1024, "legacy 512 maps to the new Low step");
         check(SceneShadows.Resolutions[^1] == 8192, "Very High is 8192");

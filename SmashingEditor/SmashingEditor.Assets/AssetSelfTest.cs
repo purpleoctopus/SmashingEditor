@@ -198,7 +198,11 @@ public static class AssetSelfTest
         GltfSampleWriter.WriteCubeGlbFile(glbPath);
         CpuMesh glb = GltfModelLoader.Load(glbPath);
         check(glb.Vertices.Length == 24 && glb.Indices.Length == 36, $"GLB cube verts {glb.Vertices.Length} idx {glb.Indices.Length}");
-        check(glb.LocalBounds.Min.Y >= -0.001f && glb.LocalBounds.Max.Y <= 1.001f, "GLB cube sits on y=0");
+        check(
+            glb.LocalBounds.Min.Y >= -0.501f
+            && glb.LocalBounds.Max.Y <= 0.501f
+            && MathF.Abs(glb.LocalBounds.Min.Y + glb.LocalBounds.Max.Y) < 0.001f,
+            "GLB cube is centered on the origin");
 
         string gltfDir = Path.Combine(tempDir, "gltf");
         GltfSampleWriter.WriteCubeGltf(gltfDir, "crate");
@@ -224,7 +228,11 @@ public static class AssetSelfTest
         ObjSampleWriter.WriteCube(cubeDir, "crate");
         CpuMesh cube = ObjModelLoader.Load(Path.Combine(cubeDir, "crate.obj"));
         check(cube.Vertices.Length == 24 && cube.Indices.Length == 36, $"OBJ cube verts {cube.Vertices.Length} idx {cube.Indices.Length}");
-        check(cube.LocalBounds.Min.Y >= -0.001f && cube.LocalBounds.Max.Y <= 1.001f, "OBJ cube sits on y=0");
+        check(
+            cube.LocalBounds.Min.Y >= -0.501f
+            && cube.LocalBounds.Max.Y <= 0.501f
+            && MathF.Abs(cube.LocalBounds.Min.Y + cube.LocalBounds.Max.Y) < 0.001f,
+            "OBJ cube is centered on the origin");
         check(cube.DiffuseImageBytes is { Length: > 0 }, "OBJ loads map_Kd png");
 
         string magicaDir = Path.Combine(tempDir, "obj-magica");

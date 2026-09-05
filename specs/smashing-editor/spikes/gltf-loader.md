@@ -16,7 +16,7 @@ Measured on linux-x64, .NET 10, 2026-08-16:
 
 | Check | Result |
 |-------|--------|
-| Load sample cube `.glb` | 24 vertices, 36 indices, bounds sit on y = 0 |
+| Load sample cube `.glb` | 24 vertices, 36 indices, bounds centered on the origin |
 | Load `.gltf` + external `.bin` | Same mesh |
 | Truncated / malformed GLB | `InvalidDataException`, placeholder fallback |
 | `dotnet build SmashingEditor.Assets` | 0 warnings (`IsAotCompatible`) |

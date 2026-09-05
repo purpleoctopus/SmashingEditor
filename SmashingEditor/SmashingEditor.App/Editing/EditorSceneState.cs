@@ -15,6 +15,7 @@ public sealed class EditorSceneState
     private readonly List<OpenWorldBuffer> _buffers = [];
     private readonly List<string> _selectedIds = [];
     private readonly List<SceneObject> _clipboard = [];
+    private ColliderEditTarget _colliderEdit;
     private OpenWorldBuffer _active;
 
     private EditorSceneState(OpenWorldBuffer active)
@@ -160,6 +161,119 @@ public sealed class EditorSceneState
         float n = selected.Count;
         centroid = new Vector3Data(x / n, y / n, z / n);
         return true;
+    }
+
+    public ColliderEditTarget ColliderEdit
+    {
+        get
+        {
+            PruneColliderEdit();
+            return _colliderEdit;
+        }
+    }
+
+    public bool TrySetColliderEdit(ColliderEditTarget target)
+    {
+        if (target == ColliderEditTarget.None)
+        {
+            _colliderEdit = ColliderEditTarget.None;
+            return true;
+        }
+
+        List<SceneObject> selected = SelectedObjects();
+        for (int i = 0; i < selected.Count; i++)
+        {
+            if (target == ColliderEditTarget.Collider && selected[i].Collider is not null)
+            {
+                _colliderEdit = target;
+                return true;
+            }
+
+            if (target == ColliderEditTarget.Collider2D && selected[i].Collider2D is not null)
+            {
+                _colliderEdit = target;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool TryGetGizmoOrigin(out Vector3Data origin)
+    {
+        PruneColliderEdit();
+        if (_colliderEdit == ColliderEditTarget.Collider
+            && TryGetColliderCentroid(ColliderEditTarget.Collider, out origin))
+        {
+            return true;
+        }
+
+        if (_colliderEdit == ColliderEditTarget.Collider2D
+            && TryGetColliderCentroid(ColliderEditTarget.Collider2D, out origin))
+        {
+            return true;
+        }
+
+        return TryGetSelectionCentroid(out origin);
+    }
+
+    private bool TryGetColliderCentroid(ColliderEditTarget target, out Vector3Data origin)
+    {
+        origin = Vector3Data.Zero;
+        List<SceneObject> selected = SelectedObjects();
+        float x = 0f;
+        float y = 0f;
+        float z = 0f;
+        int n = 0;
+        for (int i = 0; i < selected.Count; i++)
+        {
+            SceneObject obj = selected[i];
+            Vector3Data? local = target == ColliderEditTarget.Collider
+                ? obj.Collider?.Center
+                : obj.Collider2D?.Center;
+            if (local is not Vector3Data center)
+            {
+                continue;
+            }
+
+            Vector3 world = ColliderGizmos.WorldCenter(obj, center, _active.Scene.Objects);
+            x += world.X;
+            y += world.Y;
+            z += world.Z;
+            n++;
+        }
+
+        if (n == 0)
+        {
+            return false;
+        }
+
+        origin = new Vector3Data(x / n, y / n, z / n);
+        return true;
+    }
+
+    private void PruneColliderEdit()
+    {
+        if (_colliderEdit == ColliderEditTarget.None)
+        {
+            return;
+        }
+
+        List<SceneObject> selected = SelectedObjects();
+        for (int i = 0; i < selected.Count; i++)
+        {
+            if (_colliderEdit == ColliderEditTarget.Collider && selected[i].Collider is not null)
+            {
+                return;
+            }
+
+            if (_colliderEdit == ColliderEditTarget.Collider2D && selected[i].Collider2D is not null)
+            {
+                return;
+            }
+        }
+
+        _colliderEdit = ColliderEditTarget.None;
     }
 
     public bool IsSelected(string id)
@@ -679,6 +793,90 @@ public sealed class EditorSceneState
         });
     }
 
+    public bool TrySetColliderCenter(string id, Vector3Data center, string? coalesceKey = null)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj?.Collider is null)
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        obj.Collider.Center = center;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetColliderSize(string id, Vector3Data size, string? coalesceKey = null)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj?.Collider is null)
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        obj.Collider.Size = size;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetColliderRadius(string id, float radius, string? coalesceKey = null)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj?.Collider is null)
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        obj.Collider.Radius = radius;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetCollider2DCenter(string id, Vector3Data center, string? coalesceKey = null)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj?.Collider2D is null)
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        obj.Collider2D.Center = center;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetCollider2DSize(string id, Vector3Data size, string? coalesceKey = null)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj?.Collider2D is null)
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        obj.Collider2D.Size = size;
+        Touch();
+        return true;
+    }
+
+    public bool TrySetCollider2DRadius(string id, float radius, string? coalesceKey = null)
+    {
+        SceneObject? obj = FindById(id);
+        if (obj?.Collider2D is null)
+        {
+            return false;
+        }
+
+        BeforeMutate(coalesceKey);
+        obj.Collider2D.Radius = radius;
+        Touch();
+        return true;
+    }
+
     public bool TrySetSelectedCollider2DCenter(Vector3Data center, string? coalesceKey = null)
     {
         return ForEachSelected(obj =>
@@ -927,7 +1125,15 @@ public sealed class EditorSceneState
 
             Matrix world = ObjectTransform.AuthoredWorldMatrix(obj, _active.Scene.Objects);
             Vector3 translation = world.Translation;
-            translation.Y = y;
+            if (obj.Mesh is not null || obj.Sprite is not null)
+            {
+                translation.Y += y - ObjectTransform.AuthoredMinY(obj, _active.Scene.Objects);
+            }
+            else
+            {
+                translation.Y = y;
+            }
+
             world.Translation = translation;
             ObjectTransform.TryWriteLocalPositionFromWorld(obj, _active.Scene.Objects, world);
         }
@@ -2020,6 +2226,7 @@ public sealed class EditorSceneState
         _active = buffer;
         _selectedIds.Clear();
         _selectedIds.AddRange(buffer.SelectedIds);
+        _colliderEdit = ColliderEditTarget.None;
     }
 
     private OpenWorldBuffer? FindBuffer(string path)

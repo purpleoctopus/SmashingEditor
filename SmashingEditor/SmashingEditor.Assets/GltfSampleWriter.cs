@@ -4,7 +4,7 @@ using Microsoft.Xna.Framework;
 
 namespace SmashingEditor.Assets;
 
-/// <summary>Writes a unit cube (bottom on y = 0) as GLB or glTF+bin for tests and the sample world.</summary>
+/// <summary>Writes a unit cube centered on the origin as GLB or glTF+bin for tests and the sample world.</summary>
 public static class GltfSampleWriter
 {
     public static byte[] WriteCubeGlb()
@@ -47,12 +47,12 @@ public static class GltfSampleWriter
         List<Vector3> normals = [];
         List<Vector2> uvs = [];
         List<ushort> indices = [];
-        AddFace(positions, normals, uvs, indices, new(-0.5f, 0f, 0.5f), new(0.5f, 0f, 0.5f), new(0.5f, 1f, 0.5f), new(-0.5f, 1f, 0.5f), Vector3.Forward);
-        AddFace(positions, normals, uvs, indices, new(0.5f, 0f, -0.5f), new(-0.5f, 0f, -0.5f), new(-0.5f, 1f, -0.5f), new(0.5f, 1f, -0.5f), Vector3.Backward);
-        AddFace(positions, normals, uvs, indices, new(-0.5f, 0f, -0.5f), new(-0.5f, 0f, 0.5f), new(-0.5f, 1f, 0.5f), new(-0.5f, 1f, -0.5f), Vector3.Left);
-        AddFace(positions, normals, uvs, indices, new(0.5f, 0f, 0.5f), new(0.5f, 0f, -0.5f), new(0.5f, 1f, -0.5f), new(0.5f, 1f, 0.5f), Vector3.Right);
-        AddFace(positions, normals, uvs, indices, new(-0.5f, 1f, 0.5f), new(0.5f, 1f, 0.5f), new(0.5f, 1f, -0.5f), new(-0.5f, 1f, -0.5f), Vector3.Up);
-        AddFace(positions, normals, uvs, indices, new(-0.5f, 0f, -0.5f), new(0.5f, 0f, -0.5f), new(0.5f, 0f, 0.5f), new(-0.5f, 0f, 0.5f), Vector3.Down);
+        AddFace(positions, normals, uvs, indices, new(-0.5f, -0.5f, 0.5f), new(0.5f, -0.5f, 0.5f), new(0.5f, 0.5f, 0.5f), new(-0.5f, 0.5f, 0.5f), Vector3.Forward);
+        AddFace(positions, normals, uvs, indices, new(0.5f, -0.5f, -0.5f), new(-0.5f, -0.5f, -0.5f), new(-0.5f, 0.5f, -0.5f), new(0.5f, 0.5f, -0.5f), Vector3.Backward);
+        AddFace(positions, normals, uvs, indices, new(-0.5f, -0.5f, -0.5f), new(-0.5f, -0.5f, 0.5f), new(-0.5f, 0.5f, 0.5f), new(-0.5f, 0.5f, -0.5f), Vector3.Left);
+        AddFace(positions, normals, uvs, indices, new(0.5f, -0.5f, 0.5f), new(0.5f, -0.5f, -0.5f), new(0.5f, 0.5f, -0.5f), new(0.5f, 0.5f, 0.5f), Vector3.Right);
+        AddFace(positions, normals, uvs, indices, new(-0.5f, 0.5f, 0.5f), new(0.5f, 0.5f, 0.5f), new(0.5f, 0.5f, -0.5f), new(-0.5f, 0.5f, -0.5f), Vector3.Up);
+        AddFace(positions, normals, uvs, indices, new(-0.5f, -0.5f, -0.5f), new(0.5f, -0.5f, -0.5f), new(0.5f, -0.5f, 0.5f), new(-0.5f, -0.5f, 0.5f), Vector3.Down);
 
         using MemoryStream bin = new();
         using BinaryWriter writer = new(bin);
@@ -90,7 +90,7 @@ public static class GltfSampleWriter
         string uriJson = bufferUri is null ? string.Empty : $""", "uri": "{bufferUri}" """;
         string json =
             $$"""
-            {"asset":{"version":"2.0","generator":"SmashingEditor.GltfSampleWriter"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2},"indices":3,"mode":4}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":{{positions.Count}},"type":"VEC3","min":[-0.5,0,-0.5],"max":[0.5,1,0.5]},{"bufferView":1,"componentType":5126,"count":{{normals.Count}},"type":"VEC3"},{"bufferView":2,"componentType":5126,"count":{{uvs.Count}},"type":"VEC2"},{"bufferView":3,"componentType":5123,"count":{{indices.Count}},"type":"SCALAR"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":{{posLen}}},{"buffer":0,"byteOffset":{{posLen}},"byteLength":{{nrmLen}}},{"buffer":0,"byteOffset":{{posLen + nrmLen}},"byteLength":{{uvLen}}},{"buffer":0,"byteOffset":{{posLen + nrmLen + uvLen}},"byteLength":{{idxLen}}}],"buffers":[{"byteLength":{{bytes.Length}}{{uriJson}}}]}
+            {"asset":{"version":"2.0","generator":"SmashingEditor.GltfSampleWriter"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2},"indices":3,"mode":4}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":{{positions.Count}},"type":"VEC3","min":[-0.5,-0.5,-0.5],"max":[0.5,0.5,0.5]},{"bufferView":1,"componentType":5126,"count":{{normals.Count}},"type":"VEC3"},{"bufferView":2,"componentType":5126,"count":{{uvs.Count}},"type":"VEC2"},{"bufferView":3,"componentType":5123,"count":{{indices.Count}},"type":"SCALAR"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":{{posLen}}},{"buffer":0,"byteOffset":{{posLen}},"byteLength":{{nrmLen}}},{"buffer":0,"byteOffset":{{posLen + nrmLen}},"byteLength":{{uvLen}}},{"buffer":0,"byteOffset":{{posLen + nrmLen + uvLen}},"byteLength":{{idxLen}}}],"buffers":[{"byteLength":{{bytes.Length}}{{uriJson}}}]}
             """;
         return (Encoding.UTF8.GetBytes(json), bytes);
     }

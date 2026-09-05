@@ -5,8 +5,8 @@ using SmashingEditor.Core.Scenes;
 namespace SmashingEditor.App;
 
 /// <summary>
-/// Draws mesh cubes and sprite quads from shared buffers. Geometry is unit-sized and sits on
-/// local y = 0; each object supplies its world matrix.
+/// Draws mesh cubes and sprite quads from shared buffers. Geometry is unit-sized and centered
+/// on the origin; each object supplies its world matrix.
 /// </summary>
 internal sealed class PlaceholderRenderer : IDisposable
 {
@@ -35,6 +35,7 @@ internal sealed class PlaceholderRenderer : IDisposable
     private readonly SceneShadows _shadows;
     private readonly Texture2D _whiteAlbedo;
     private readonly VertexPositionColor[] _selectionLines = new VertexPositionColor[24];
+    private readonly List<VertexPositionColor> _colliderLines = [];
     private readonly List<SceneObject> _sprites = [];
     private readonly SceneObject[] _visibleLights = new SceneObject[SceneLighting.MaxVisibleLights];
     private readonly SceneObject[] _previewLights = new SceneObject[SceneLighting.MaxAtlasLights];
@@ -107,7 +108,8 @@ internal sealed class PlaceholderRenderer : IDisposable
         bool renderLights = true,
         Action? afterShadowMaps = null,
         int shadowResolution = SceneShadows.DefaultMapSize,
-        float shadowStrength = 1f)
+        float shadowStrength = 1f,
+        ColliderEditTarget colliderEdit = ColliderEditTarget.None)
     {
         graphicsDevice.DepthStencilState = DepthStencilState.Default;
         graphicsDevice.BlendState = BlendState.Opaque;
@@ -236,6 +238,7 @@ internal sealed class PlaceholderRenderer : IDisposable
 
         DrawLightMarkers(graphicsDevice, objects);
         DrawCameraMarkers(graphicsDevice, objects);
+        DrawColliderWires(graphicsDevice, objects, selectedIds, colliderEdit);
     }
 
     private void BindAdditional(Effect effect, Matrix world)
@@ -674,6 +677,40 @@ internal sealed class PlaceholderRenderer : IDisposable
         }
     }
 
+    private void DrawColliderWires(
+        GraphicsDevice graphicsDevice,
+        IReadOnlyList<SceneObject> objects,
+        IReadOnlyList<string> selectedIds,
+        ColliderEditTarget colliderEdit)
+    {
+        _colliderLines.Clear();
+        for (int i = 0; i < objects.Count; i++)
+        {
+            SceneObject obj = objects[i];
+            bool selected = ContainsId(selectedIds, obj.Id);
+            Color color3 = ColliderTint(selected, colliderEdit == ColliderEditTarget.Collider);
+            Color color2 = ColliderTint(selected, colliderEdit == ColliderEditTarget.Collider2D);
+            ColliderGizmos.Append(_colliderLines, obj, objects, color3, color2);
+        }
+
+        if (_colliderLines.Count == 0)
+        {
+            return;
+        }
+
+        graphicsDevice.RasterizerState = RasterizerState.CullNone;
+        graphicsDevice.DepthStencilState = DepthStencilState.Default;
+        graphicsDevice.BlendState = BlendState.Opaque;
+        foreach (EffectPass pass in _lineEffect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            graphicsDevice.DrawUserPrimitives(PrimitiveType.LineList, _colliderLines.ToArray(), 0, _colliderLines.Count / 2);
+        }
+    }
+
+    private static Color ColliderTint(bool selected, bool editing) =>
+        editing ? ColliderGizmos.EditColor : selected ? ColliderGizmos.SelectedColor : ColliderGizmos.WireColor;
+
     private static void DrawIndexed(
         GraphicsDevice graphicsDevice,
         Effect effect,
@@ -718,15 +755,15 @@ internal sealed class PlaceholderRenderer : IDisposable
 
     private static void BuildCube(out VertexPositionNormalTexture[] vertices, out short[] indices)
     {
-        // Bottom on y = 0, extent 1 on each axis, centered on x/z.
-        Vector3 lbf = new(-0.5f, 0f, 0.5f);
-        Vector3 rbf = new(0.5f, 0f, 0.5f);
-        Vector3 rtf = new(0.5f, 1f, 0.5f);
-        Vector3 ltf = new(-0.5f, 1f, 0.5f);
-        Vector3 lbb = new(-0.5f, 0f, -0.5f);
-        Vector3 rbb = new(0.5f, 0f, -0.5f);
-        Vector3 rtb = new(0.5f, 1f, -0.5f);
-        Vector3 ltb = new(-0.5f, 1f, -0.5f);
+        // Unit cube centered on the origin (gizmo / collider share this pivot).
+        Vector3 lbf = new(-0.5f, -0.5f, 0.5f);
+        Vector3 rbf = new(0.5f, -0.5f, 0.5f);
+        Vector3 rtf = new(0.5f, 0.5f, 0.5f);
+        Vector3 ltf = new(-0.5f, 0.5f, 0.5f);
+        Vector3 lbb = new(-0.5f, -0.5f, -0.5f);
+        Vector3 rbb = new(0.5f, -0.5f, -0.5f);
+        Vector3 rtb = new(0.5f, 0.5f, -0.5f);
+        Vector3 ltb = new(-0.5f, 0.5f, -0.5f);
 
         List<VertexPositionNormalTexture> verts = new(24);
         List<short> inds = new(36);
@@ -748,7 +785,7 @@ internal sealed class PlaceholderRenderer : IDisposable
         const int slices = 16;
         const int stacks = 12;
         const float radius = 0.5f;
-        Vector3 center = new(0f, 0.5f, 0f);
+        Vector3 center = Vector3.Zero;
 
         List<VertexPositionNormalTexture> verts = new((stacks + 1) * (slices + 1));
         List<short> inds = new(stacks * slices * 6);
@@ -796,10 +833,10 @@ internal sealed class PlaceholderRenderer : IDisposable
         Vector3 n = Vector3.Forward;
         vertices =
         [
-            new VertexPositionNormalTexture(new Vector3(-0.5f, 0f, 0f), n, new Vector2(0f, 1f)),
-            new VertexPositionNormalTexture(new Vector3(0.5f, 0f, 0f), n, new Vector2(1f, 1f)),
-            new VertexPositionNormalTexture(new Vector3(0.5f, 1f, 0f), n, new Vector2(1f, 0f)),
-            new VertexPositionNormalTexture(new Vector3(-0.5f, 1f, 0f), n, new Vector2(0f, 0f))
+            new VertexPositionNormalTexture(new Vector3(-0.5f, -0.5f, 0f), n, new Vector2(0f, 1f)),
+            new VertexPositionNormalTexture(new Vector3(0.5f, -0.5f, 0f), n, new Vector2(1f, 1f)),
+            new VertexPositionNormalTexture(new Vector3(0.5f, 0.5f, 0f), n, new Vector2(1f, 0f)),
+            new VertexPositionNormalTexture(new Vector3(-0.5f, 0.5f, 0f), n, new Vector2(0f, 0f))
         ];
         indices = [0, 1, 2, 0, 2, 3];
     }

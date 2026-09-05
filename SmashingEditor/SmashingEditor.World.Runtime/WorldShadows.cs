@@ -487,22 +487,22 @@ public sealed class WorldShadows : IDisposable
 
     private static void ExpandBox(Matrix world, ref Vector3 min, ref Vector3 max)
     {
-        Expand(Vector3.Transform(new Vector3(-0.5f, 0f, -0.5f), world), ref min, ref max);
-        Expand(Vector3.Transform(new Vector3(0.5f, 0f, -0.5f), world), ref min, ref max);
-        Expand(Vector3.Transform(new Vector3(-0.5f, 1f, -0.5f), world), ref min, ref max);
-        Expand(Vector3.Transform(new Vector3(0.5f, 1f, -0.5f), world), ref min, ref max);
-        Expand(Vector3.Transform(new Vector3(-0.5f, 0f, 0.5f), world), ref min, ref max);
-        Expand(Vector3.Transform(new Vector3(0.5f, 0f, 0.5f), world), ref min, ref max);
-        Expand(Vector3.Transform(new Vector3(-0.5f, 1f, 0.5f), world), ref min, ref max);
-        Expand(Vector3.Transform(new Vector3(0.5f, 1f, 0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(-0.5f, -0.5f, -0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, -0.5f, -0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(-0.5f, 0.5f, -0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, 0.5f, -0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(-0.5f, -0.5f, 0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, -0.5f, 0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(-0.5f, 0.5f, 0.5f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, 0.5f, 0.5f), world), ref min, ref max);
     }
 
     private static void ExpandQuad(Matrix world, ref Vector3 min, ref Vector3 max)
     {
-        Expand(Vector3.Transform(new Vector3(-0.5f, 0f, 0f), world), ref min, ref max);
-        Expand(Vector3.Transform(new Vector3(0.5f, 0f, 0f), world), ref min, ref max);
-        Expand(Vector3.Transform(new Vector3(0.5f, 1f, 0f), world), ref min, ref max);
-        Expand(Vector3.Transform(new Vector3(-0.5f, 1f, 0f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(-0.5f, -0.5f, 0f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, -0.5f, 0f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(0.5f, 0.5f, 0f), world), ref min, ref max);
+        Expand(Vector3.Transform(new Vector3(-0.5f, 0.5f, 0f), world), ref min, ref max);
     }
 
     private static void ExpandSphere(BoundingSphere sphere, ref Vector3 min, ref Vector3 max)
