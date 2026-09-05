@@ -515,6 +515,110 @@ public static class WorldCodeWriter
                 : null,
             layout,
             ref changed);
+        bool hasCollider = sceneObject.Collider is not null;
+        ColliderData collider = sceneObject.Collider ?? new ColliderData();
+        updated = SetAssignment(
+            updated,
+            "HasCollider",
+            hasCollider ? WorldLiterals.BoolExpression(true) : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ColliderEnabled",
+            hasCollider && !collider.Enabled ? WorldLiterals.BoolExpression(false) : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ColliderKind",
+            hasCollider && collider.Kind != SceneColliderKind.Box
+                ? WorldLiterals.ColliderKindExpression(layout.ColliderKindEnumName, collider.Kind)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ColliderCenter",
+            hasCollider && !IsZero(collider.Center)
+                ? WorldLiterals.VectorExpression(layout.VectorTypeName, collider.Center)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ColliderSize",
+            hasCollider && collider.Kind == SceneColliderKind.Box && !IsOne(collider.Size)
+                ? WorldLiterals.VectorExpression(layout.VectorTypeName, collider.Size)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ColliderRadius",
+            hasCollider && collider.Kind == SceneColliderKind.Sphere && ShouldWriteFloat(collider.Radius, ColliderData.DefaultRadius)
+                ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(collider.Radius))
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "ColliderIsTrigger",
+            hasCollider && collider.IsTrigger ? WorldLiterals.BoolExpression(true) : null,
+            layout,
+            ref changed);
+        bool hasCollider2D = sceneObject.Collider2D is not null;
+        Collider2DData collider2D = sceneObject.Collider2D ?? new Collider2DData();
+        updated = SetAssignment(
+            updated,
+            "HasCollider2D",
+            hasCollider2D ? WorldLiterals.BoolExpression(true) : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Collider2DEnabled",
+            hasCollider2D && !collider2D.Enabled ? WorldLiterals.BoolExpression(false) : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Collider2DKind",
+            hasCollider2D && collider2D.Kind != SceneCollider2DKind.Box
+                ? WorldLiterals.Collider2DKindExpression(layout.Collider2DKindEnumName, collider2D.Kind)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Collider2DCenter",
+            hasCollider2D && !IsZero(collider2D.Center)
+                ? WorldLiterals.VectorExpression(layout.VectorTypeName, collider2D.Center)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Collider2DSize",
+            hasCollider2D && collider2D.Kind == SceneCollider2DKind.Box && !IsOne(collider2D.Size)
+                ? WorldLiterals.VectorExpression(layout.VectorTypeName, collider2D.Size)
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Collider2DRadius",
+            hasCollider2D && collider2D.Kind == SceneCollider2DKind.Circle && ShouldWriteFloat(collider2D.Radius, Collider2DData.DefaultRadius)
+                ? SyntaxFactory.ParseExpression(WorldLiterals.FormatFloat(collider2D.Radius))
+                : null,
+            layout,
+            ref changed);
+        updated = SetAssignment(
+            updated,
+            "Collider2DIsTrigger",
+            hasCollider2D && collider2D.IsTrigger ? WorldLiterals.BoolExpression(true) : null,
+            layout,
+            ref changed);
         updated = SetAssignment(
             updated,
             "Tags",
@@ -737,6 +841,84 @@ public static class WorldCodeWriter
             }
         }
 
+        if (sceneObject.Collider is not null)
+        {
+            ColliderData collider = sceneObject.Collider;
+            lines.Add("HasCollider = true");
+            if (!collider.Enabled)
+            {
+                lines.Add("ColliderEnabled = false");
+            }
+
+            if (collider.Kind != SceneColliderKind.Box)
+            {
+                lines.Add($"ColliderKind = {layout.ColliderKindEnumName}.{collider.Kind}");
+            }
+
+            if (!IsZero(collider.Center))
+            {
+                Vector3Data c = collider.Center;
+                lines.Add(
+                    $"ColliderCenter = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(c.X)}, {WorldLiterals.FormatFloat(c.Y)}, {WorldLiterals.FormatFloat(c.Z)})");
+            }
+
+            if (collider.Kind == SceneColliderKind.Box && !IsOne(collider.Size))
+            {
+                Vector3Data s = collider.Size;
+                lines.Add(
+                    $"ColliderSize = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(s.X)}, {WorldLiterals.FormatFloat(s.Y)}, {WorldLiterals.FormatFloat(s.Z)})");
+            }
+
+            if (collider.Kind == SceneColliderKind.Sphere && ShouldWriteFloat(collider.Radius, ColliderData.DefaultRadius))
+            {
+                lines.Add($"ColliderRadius = {WorldLiterals.FormatFloat(collider.Radius)}");
+            }
+
+            if (collider.IsTrigger)
+            {
+                lines.Add("ColliderIsTrigger = true");
+            }
+        }
+
+        if (sceneObject.Collider2D is not null)
+        {
+            Collider2DData collider2D = sceneObject.Collider2D;
+            lines.Add("HasCollider2D = true");
+            if (!collider2D.Enabled)
+            {
+                lines.Add("Collider2DEnabled = false");
+            }
+
+            if (collider2D.Kind != SceneCollider2DKind.Box)
+            {
+                lines.Add($"Collider2DKind = {layout.Collider2DKindEnumName}.{collider2D.Kind}");
+            }
+
+            if (!IsZero(collider2D.Center))
+            {
+                Vector3Data c = collider2D.Center;
+                lines.Add(
+                    $"Collider2DCenter = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(c.X)}, {WorldLiterals.FormatFloat(c.Y)}, {WorldLiterals.FormatFloat(c.Z)})");
+            }
+
+            if (collider2D.Kind == SceneCollider2DKind.Box && !IsOne(collider2D.Size))
+            {
+                Vector3Data s = collider2D.Size;
+                lines.Add(
+                    $"Collider2DSize = new {layout.VectorTypeName}({WorldLiterals.FormatFloat(s.X)}, {WorldLiterals.FormatFloat(s.Y)}, {WorldLiterals.FormatFloat(s.Z)})");
+            }
+
+            if (collider2D.Kind == SceneCollider2DKind.Circle && ShouldWriteFloat(collider2D.Radius, Collider2DData.DefaultRadius))
+            {
+                lines.Add($"Collider2DRadius = {WorldLiterals.FormatFloat(collider2D.Radius)}");
+            }
+
+            if (collider2D.IsTrigger)
+            {
+                lines.Add("Collider2DIsTrigger = true");
+            }
+        }
+
         if (sceneObject.Tags.Count > 0)
         {
             lines.Add($"Tags = {WorldLiterals.TagsExpression(sceneObject.Tags).ToFullString()}");
@@ -857,6 +1039,18 @@ public static class WorldCodeWriter
             return elk == nlk;
         }
 
+        if (WorldLiterals.TryReadColliderKind(existing, out SceneColliderKind eck)
+            && WorldLiterals.TryReadColliderKind(next, out SceneColliderKind nck))
+        {
+            return eck == nck;
+        }
+
+        if (WorldLiterals.TryReadCollider2DKind(existing, out SceneCollider2DKind ec2)
+            && WorldLiterals.TryReadCollider2DKind(next, out SceneCollider2DKind nc2))
+        {
+            return ec2 == nc2;
+        }
+
         if (WorldLiterals.TryReadKind(existing, out SceneObjectKind ek) && WorldLiterals.TryReadKind(next, out SceneObjectKind nk))
         {
             return ek == nk;
@@ -974,6 +1168,20 @@ public static class WorldCodeWriter
         "ShadowBias" => WorldLiterals.TryReadFloat(existing, out float shadowBias) && MathF.Abs(shadowBias - LightData.DefaultShadowBias) <= 1e-5f,
         "ShadowNormalBias" => WorldLiterals.TryReadFloat(existing, out float shadowNormal) && MathF.Abs(shadowNormal - LightData.DefaultShadowNormalBias) <= 1e-5f,
         "ShadowNearPlane" => WorldLiterals.TryReadFloat(existing, out float shadowNear) && MathF.Abs(shadowNear - LightData.DefaultShadowNearPlane) <= 1e-5f,
+        "HasCollider" => WorldLiterals.TryReadBool(existing, out bool hasCollider) && !hasCollider,
+        "ColliderEnabled" => WorldLiterals.TryReadBool(existing, out bool colliderEnabled) && colliderEnabled,
+        "ColliderKind" => WorldLiterals.TryReadColliderKind(existing, out SceneColliderKind colliderKind) && colliderKind == SceneColliderKind.Box,
+        "ColliderCenter" => WorldLiterals.TryReadVector(existing, out Vector3Data colliderCenter) && IsZero(colliderCenter),
+        "ColliderSize" => WorldLiterals.TryReadVector(existing, out Vector3Data colliderSize) && IsOne(colliderSize),
+        "ColliderRadius" => WorldLiterals.TryReadFloat(existing, out float colliderRadius) && MathF.Abs(colliderRadius - ColliderData.DefaultRadius) <= 1e-5f,
+        "ColliderIsTrigger" => WorldLiterals.TryReadBool(existing, out bool colliderIsTrigger) && !colliderIsTrigger,
+        "HasCollider2D" => WorldLiterals.TryReadBool(existing, out bool hasCollider2D) && !hasCollider2D,
+        "Collider2DEnabled" => WorldLiterals.TryReadBool(existing, out bool collider2DEnabled) && collider2DEnabled,
+        "Collider2DKind" => WorldLiterals.TryReadCollider2DKind(existing, out SceneCollider2DKind collider2DKind) && collider2DKind == SceneCollider2DKind.Box,
+        "Collider2DCenter" => WorldLiterals.TryReadVector(existing, out Vector3Data collider2DCenter) && IsZero(collider2DCenter),
+        "Collider2DSize" => WorldLiterals.TryReadVector(existing, out Vector3Data collider2DSize) && IsOne(collider2DSize),
+        "Collider2DRadius" => WorldLiterals.TryReadFloat(existing, out float collider2DRadius) && MathF.Abs(collider2DRadius - Collider2DData.DefaultRadius) <= 1e-5f,
+        "Collider2DIsTrigger" => WorldLiterals.TryReadBool(existing, out bool collider2DIsTrigger) && !collider2DIsTrigger,
         _ => false
     };
 

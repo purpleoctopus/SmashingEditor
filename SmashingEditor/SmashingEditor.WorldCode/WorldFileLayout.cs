@@ -16,6 +16,8 @@ public sealed class WorldFileLayout
     public const string DefaultLightTypeName = "WorldLight";
     public const string DefaultLightKindEnumName = "WorldLightKind";
     public const string DefaultShadowTypeEnumName = "WorldShadowType";
+    public const string DefaultColliderKindEnumName = "WorldColliderKind";
+    public const string DefaultCollider2DKindEnumName = "WorldCollider2DKind";
     public const string DefaultEffectMapTypeName = "WorldEffectMap";
     public const string DefaultEffectParamTypeName = "WorldEffectParam";
     public const string SettingsMemberName = "Settings";
@@ -40,6 +42,10 @@ public sealed class WorldFileLayout
     public string LightKindEnumName { get; init; } = DefaultLightKindEnumName;
 
     public string ShadowTypeEnumName { get; init; } = DefaultShadowTypeEnumName;
+
+    public string ColliderKindEnumName { get; init; } = DefaultColliderKindEnumName;
+
+    public string Collider2DKindEnumName { get; init; } = DefaultCollider2DKindEnumName;
 
     public string EffectMapTypeName { get; init; } = DefaultEffectMapTypeName;
 

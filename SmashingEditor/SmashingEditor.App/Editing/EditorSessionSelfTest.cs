@@ -286,6 +286,15 @@ internal static class EditorSessionSelfTest
         check(scene.SelectedObject is { Camera: null, Light: not null, Mesh: not null }, "removing camera leaves mesh and light");
         check(scene.TryRemoveComponent(AddableComponent.Light), "can remove light component");
         check(scene.SelectedObject?.Light is null, "light component is gone");
+        check(scene.TryAddComponent(AddableComponent.Collider), "can add a collider");
+        check(scene.SelectedObject is { Collider: not null, Mesh: not null }, "collider stacks on the mesh");
+        check(scene.TrySetSelectedColliderIsTrigger(true), "can mark the collider as a trigger");
+        check(scene.SelectedObject is { Collider.IsTrigger: true }, "trigger flag sticks");
+        check(scene.TryAddComponent(AddableComponent.Collider2D), "can add a 2D collider");
+        check(scene.SelectedObject is { Collider2D: not null, Collider: not null }, "3D and 2D colliders can stack");
+        check(scene.TryRemoveComponent(AddableComponent.Collider2D), "can remove Collider 2D");
+        check(scene.TryRemoveComponent(AddableComponent.Collider), "can remove Collider");
+        check(scene.SelectedObject is { Collider: null, Collider2D: null, Mesh: not null }, "removing colliders leaves the mesh");
         scene.Select("main");
         check(!scene.TryRemoveComponent(AddableComponent.Camera), "cannot remove Camera from Main Camera");
         check(scene.SelectedObject?.Camera is not null, "Main Camera still has Camera");

@@ -12,6 +12,10 @@ public enum WorldLightKind { Directional, Point, Spot }
 
 public enum WorldShadowType { None, Hard, Soft }
 
+public enum WorldColliderKind { Box, Sphere }
+
+public enum WorldCollider2DKind { Box, Circle }
+
 public sealed class WorldSettings
 {
     public float GroundY { get; init; }

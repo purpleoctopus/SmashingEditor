@@ -13,6 +13,8 @@ internal static class PropertyPanel
     private static readonly string[] LightKindNames = ["directional", "point", "spot"];
     private static readonly string[] ShadowTypeNames = ["none", "hard", "soft"];
     private static readonly string[] ShadowResolutionNames = ["Low (1024)", "Medium (2048)", "High (4096)", "Very High (8192)"];
+    private static readonly string[] ColliderKindNames = ["box", "sphere"];
+    private static readonly string[] Collider2DKindNames = ["box", "circle"];
 
     private static string _addComponentSearch = string.Empty;
     private static bool _focusAddComponentSearch;
@@ -23,6 +25,8 @@ internal static class PropertyPanel
         ("Sprite", AddableComponent.Sprite, ["quad", "billboard", "sprite"]),
         ("Light", AddableComponent.Light, ["lamp", "sun", "spot", "point"]),
         ("Camera", AddableComponent.Camera, ["view", "fov"]),
+        ("Collider", AddableComponent.Collider, ["box", "sphere", "physics", "hit"]),
+        ("Collider 2D", AddableComponent.Collider2D, ["box2d", "circle", "trigger", "footprint"]),
     ];
 
     public static bool Hovered { get; private set; }
@@ -110,6 +114,12 @@ internal static class PropertyPanel
                     break;
                 case CameraData:
                     DrawCamera(scene, selected);
+                    break;
+                case ColliderData:
+                    DrawCollider(scene, selected);
+                    break;
+                case Collider2DData:
+                    DrawCollider2D(scene, selected);
                     break;
             }
         }
@@ -356,6 +366,143 @@ internal static class PropertyPanel
         else if (ImGui.Checkbox("Main Camera", ref main) && main)
         {
             scene.TrySetMainCamera(selected.Id);
+        }
+
+        EndComponent();
+    }
+
+    private static void DrawCollider(EditorSceneState scene, SceneObject selected)
+    {
+        if (!BeginComponent(
+            "Collider",
+            scene,
+            AddableComponent.Collider,
+            selected.Collider?.Enabled ?? true,
+            value => scene.TrySetSelectedColliderEnabled(value)))
+        {
+            return;
+        }
+
+        ColliderData data = selected.Collider ?? new ColliderData();
+        int kind = data.Kind == SceneColliderKind.Sphere ? 1 : 0;
+        if (ImGui.Combo("Type", ref kind, ColliderKindNames, ColliderKindNames.Length))
+        {
+            scene.TrySetSelectedColliderKind(kind == 1 ? SceneColliderKind.Sphere : SceneColliderKind.Box);
+        }
+
+        Vector3 center = ToNumerics(data.Center);
+        if (ImGui.DragFloat3("Center", ref center, 0.05f))
+        {
+            scene.TrySetSelectedColliderCenter(FromNumerics(center), "inspector-collider-center");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
+        }
+
+        if (data.Kind == SceneColliderKind.Box)
+        {
+            Vector3 size = ToNumerics(data.Size);
+            if (ImGui.DragFloat3("Size", ref size, 0.05f, 0.001f, 1000f))
+            {
+                scene.TrySetSelectedColliderSize(FromNumerics(size), "inspector-collider-size");
+            }
+
+            if (ImGui.IsItemDeactivatedAfterEdit())
+            {
+                scene.Undo.EndCoalesce();
+            }
+        }
+        else
+        {
+            float radius = data.Radius;
+            if (ImGui.DragFloat("Radius", ref radius, 0.05f, 0.001f, 1000f))
+            {
+                scene.TrySetSelectedColliderRadius(radius, "inspector-collider-radius");
+            }
+
+            if (ImGui.IsItemDeactivatedAfterEdit())
+            {
+                scene.Undo.EndCoalesce();
+            }
+        }
+
+        bool trigger = data.IsTrigger;
+        if (ImGui.Checkbox("Is Trigger", ref trigger))
+        {
+            scene.TrySetSelectedColliderIsTrigger(trigger);
+        }
+
+        EndComponent();
+    }
+
+    private static void DrawCollider2D(EditorSceneState scene, SceneObject selected)
+    {
+        if (!BeginComponent(
+            "Collider 2D",
+            scene,
+            AddableComponent.Collider2D,
+            selected.Collider2D?.Enabled ?? true,
+            value => scene.TrySetSelectedCollider2DEnabled(value)))
+        {
+            return;
+        }
+
+        Collider2DData data = selected.Collider2D ?? new Collider2DData();
+        int kind = data.Kind == SceneCollider2DKind.Circle ? 1 : 0;
+        if (ImGui.Combo("Type", ref kind, Collider2DKindNames, Collider2DKindNames.Length))
+        {
+            scene.TrySetSelectedCollider2DKind(kind == 1 ? SceneCollider2DKind.Circle : SceneCollider2DKind.Box);
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("XZ ground plane. Y on Center/Size is ignored.");
+        }
+
+        Vector3 center = ToNumerics(data.Center);
+        if (ImGui.DragFloat3("Center", ref center, 0.05f))
+        {
+            scene.TrySetSelectedCollider2DCenter(FromNumerics(center), "inspector-collider2d-center");
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            scene.Undo.EndCoalesce();
+        }
+
+        if (data.Kind == SceneCollider2DKind.Box)
+        {
+            Vector3 size = ToNumerics(data.Size);
+            if (ImGui.DragFloat3("Size", ref size, 0.05f, 0.001f, 1000f))
+            {
+                scene.TrySetSelectedCollider2DSize(FromNumerics(size), "inspector-collider2d-size");
+            }
+
+            if (ImGui.IsItemDeactivatedAfterEdit())
+            {
+                scene.Undo.EndCoalesce();
+            }
+        }
+        else
+        {
+            float radius = data.Radius;
+            if (ImGui.DragFloat("Radius", ref radius, 0.05f, 0.001f, 1000f))
+            {
+                scene.TrySetSelectedCollider2DRadius(radius, "inspector-collider2d-radius");
+            }
+
+            if (ImGui.IsItemDeactivatedAfterEdit())
+            {
+                scene.Undo.EndCoalesce();
+            }
+        }
+
+        bool trigger = data.IsTrigger;
+        if (ImGui.Checkbox("Is Trigger", ref trigger))
+        {
+            scene.TrySetSelectedCollider2DIsTrigger(trigger);
         }
 
         EndComponent();
@@ -701,6 +848,8 @@ internal static class PropertyPanel
             => !SceneComponents.HasRenderer(selected),
         AddableComponent.Light => selected.Light is null,
         AddableComponent.Camera => selected.Camera is null,
+        AddableComponent.Collider => selected.Collider is null,
+        AddableComponent.Collider2D => selected.Collider2D is null,
         _ => false
     };
 

@@ -82,6 +82,20 @@ public sealed class WorldObject
     public float ShadowBias { get; init; } = 0.001f;
     public float ShadowNormalBias { get; init; } = 0.04f;
     public float ShadowNearPlane { get; init; } = 0.2f;
+    public bool HasCollider { get; init; }
+    public bool ColliderEnabled { get; init; } = true;
+    public WorldColliderKind ColliderKind { get; init; }
+    public Vector3 ColliderCenter { get; init; }
+    public Vector3 ColliderSize { get; init; } = Vector3.One;
+    public float ColliderRadius { get; init; } = ColliderComponent.DefaultRadius;
+    public bool ColliderIsTrigger { get; init; }
+    public bool HasCollider2D { get; init; }
+    public bool Collider2DEnabled { get; init; } = true;
+    public WorldCollider2DKind Collider2DKind { get; init; }
+    public Vector3 Collider2DCenter { get; init; }
+    public Vector3 Collider2DSize { get; init; } = Vector3.One;
+    public float Collider2DRadius { get; init; } = Collider2DComponent.DefaultRadius;
+    public bool Collider2DIsTrigger { get; init; }
     public string[] Tags { get; init; } = [];
 
     public TransformComponent Transform
@@ -172,6 +186,34 @@ public sealed class WorldObject
                     Enabled = CameraEnabled,
                     FovDegrees = FovDegrees,
                     Main = Main,
+                });
+        }
+
+        if (Find<ColliderComponent>() is null && HasCollider)
+        {
+            Components.Add(
+                new ColliderComponent
+                {
+                    Enabled = ColliderEnabled,
+                    Kind = ColliderKind,
+                    Center = ColliderCenter,
+                    Size = ColliderSize,
+                    Radius = ColliderRadius,
+                    IsTrigger = ColliderIsTrigger,
+                });
+        }
+
+        if (Find<Collider2DComponent>() is null && HasCollider2D)
+        {
+            Components.Add(
+                new Collider2DComponent
+                {
+                    Enabled = Collider2DEnabled,
+                    Kind = Collider2DKind,
+                    Center = Collider2DCenter,
+                    Size = Collider2DSize,
+                    Radius = Collider2DRadius,
+                    IsTrigger = Collider2DIsTrigger,
                 });
         }
 

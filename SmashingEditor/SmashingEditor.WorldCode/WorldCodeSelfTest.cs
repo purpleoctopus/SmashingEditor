@@ -258,6 +258,25 @@ public static class WorldCodeSelfTest
         crate.Light = null;
         SceneComponents.SetRendererEnabled(crate, true);
 
+        crate.Collider = new ColliderData { Kind = SceneColliderKind.Sphere, Radius = 0.75f, IsTrigger = true };
+        crate.Collider2D = new Collider2DData { Kind = SceneCollider2DKind.Circle, Radius = 1.2f };
+        string withColliders = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
+        Check(withColliders.Contains("HasCollider = true", StringComparison.Ordinal), "collider writes HasCollider");
+        Check(withColliders.Contains("ColliderKind = WorldColliderKind.Sphere", StringComparison.Ordinal), "sphere collider kind written");
+        Check(withColliders.Contains("ColliderIsTrigger = true", StringComparison.Ordinal), "trigger collider is written");
+        Check(withColliders.Contains("HasCollider2D = true", StringComparison.Ordinal), "2D collider writes HasCollider2D");
+        Check(withColliders.Contains("Collider2DKind = WorldCollider2DKind.Circle", StringComparison.Ordinal), "circle 2D kind written");
+        WorldReadResult colliderRead = WorldCodeReader.Read(withColliders, sampleWorldPath);
+        Check(
+            colliderRead.Scene.Objects[1] is
+            {
+                Collider: { Kind: SceneColliderKind.Sphere, Radius: 0.75f, IsTrigger: true },
+                Collider2D: { Kind: SceneCollider2DKind.Circle, Radius: 1.2f }
+            },
+            "colliders round-trip");
+        crate.Collider = null;
+        crate.Collider2D = null;
+
         crate.Parent = "main";
         string withParent = WorldCodeWriter.Apply(original, read.Scene, read.Layout, sampleWorldPath);
         Check(withParent.Contains("Parent = \"main\"", StringComparison.Ordinal), "parent id written");

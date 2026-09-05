@@ -60,6 +60,8 @@ public static class WorldCodeReader
         string vectorTypeName = WorldFileLayout.DefaultVectorTypeName;
         string lightKindEnumName = WorldFileLayout.DefaultLightKindEnumName;
         string shadowTypeEnumName = WorldFileLayout.DefaultShadowTypeEnumName;
+        string colliderKindEnumName = WorldFileLayout.DefaultColliderKindEnumName;
+        string collider2DKindEnumName = WorldFileLayout.DefaultCollider2DKindEnumName;
 
         foreach (CollectionElementSyntax element in objectsCollection.Elements)
         {
@@ -86,7 +88,9 @@ public static class WorldCodeReader
                 ref filterEnumName,
                 ref vectorTypeName,
                 ref lightKindEnumName,
-                ref shadowTypeEnumName);
+                ref shadowTypeEnumName,
+                ref colliderKindEnumName,
+                ref collider2DKindEnumName);
             if (!ids.Add(parsed.Id))
             {
                 throw Fail(path, LineOf(creation), $"Duplicate id '{parsed.Id}'.");
@@ -174,6 +178,8 @@ public static class WorldCodeReader
                 LightTypeName = lightTypeName,
                 LightKindEnumName = lightKindEnumName,
                 ShadowTypeEnumName = shadowTypeEnumName,
+                ColliderKindEnumName = colliderKindEnumName,
+                Collider2DKindEnumName = collider2DKindEnumName,
                 ClassName = worldClass.Identifier.Text,
                 NamespaceName = namespaceName,
                 NewLine = newLine
@@ -189,7 +195,9 @@ public static class WorldCodeReader
         ref string filterEnumName,
         ref string vectorTypeName,
         ref string lightKindEnumName,
-        ref string shadowTypeEnumName)
+        ref string shadowTypeEnumName,
+        ref string colliderKindEnumName,
+        ref string collider2DKindEnumName)
     {
         string id = string.Empty;
         SceneObjectKind kind = SceneObjectKind.None;
@@ -245,6 +253,30 @@ public static class WorldCodeReader
         bool hasShadowBias = false;
         bool hasShadowNormalBias = false;
         bool hasShadowNearPlane = false;
+        bool hasHasCollider = false;
+        bool colliderEnabled = true;
+        SceneColliderKind colliderKind = SceneColliderKind.Box;
+        Vector3Data colliderCenter = Vector3Data.Zero;
+        Vector3Data colliderSize = Vector3Data.One;
+        float colliderRadius = ColliderData.DefaultRadius;
+        bool colliderIsTrigger = false;
+        bool hasColliderKind = false;
+        bool hasColliderCenter = false;
+        bool hasColliderSize = false;
+        bool hasColliderRadius = false;
+        bool hasColliderIsTrigger = false;
+        bool hasHasCollider2D = false;
+        bool collider2DEnabled = true;
+        SceneCollider2DKind collider2DKind = SceneCollider2DKind.Box;
+        Vector3Data collider2DCenter = Vector3Data.Zero;
+        Vector3Data collider2DSize = Vector3Data.One;
+        float collider2DRadius = Collider2DData.DefaultRadius;
+        bool collider2DIsTrigger = false;
+        bool hasCollider2DKind = false;
+        bool hasCollider2DCenter = false;
+        bool hasCollider2DSize = false;
+        bool hasCollider2DRadius = false;
+        bool hasCollider2DIsTrigger = false;
         string? parent = null;
         string[] tags = [];
         bool hasId = false;
@@ -593,6 +625,130 @@ public static class WorldCodeReader
 
                     hasShadowNearPlane = true;
                     break;
+                case "HasCollider":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out bool hasColliderFlag))
+                    {
+                        throw Fail(path, line, "HasCollider must be true or false.");
+                    }
+
+                    hasHasCollider = hasColliderFlag;
+                    break;
+                case "ColliderEnabled":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out colliderEnabled))
+                    {
+                        throw Fail(path, line, "ColliderEnabled must be true or false.");
+                    }
+
+                    break;
+                case "ColliderKind":
+                    if (!WorldLiterals.TryReadColliderKind(assignment.Right, out colliderKind))
+                    {
+                        throw Fail(path, line, "ColliderKind must be an enum member such as WorldColliderKind.Box.");
+                    }
+
+                    if (assignment.Right is MemberAccessExpressionSyntax colliderKindMember)
+                    {
+                        colliderKindEnumName = colliderKindMember.Expression.ToString();
+                    }
+
+                    hasColliderKind = true;
+                    break;
+                case "ColliderCenter":
+                    if (!WorldLiterals.TryReadVector(assignment.Right, out colliderCenter))
+                    {
+                        throw Fail(path, line, "ColliderCenter must be `new Vector3(x, y, z)` with numeric literals.");
+                    }
+
+                    CaptureVectorType(assignment.Right, ref vectorTypeName);
+                    hasColliderCenter = true;
+                    break;
+                case "ColliderSize":
+                    if (!WorldLiterals.TryReadVector(assignment.Right, out colliderSize))
+                    {
+                        throw Fail(path, line, "ColliderSize must be `new Vector3(x, y, z)` with numeric literals.");
+                    }
+
+                    CaptureVectorType(assignment.Right, ref vectorTypeName);
+                    hasColliderSize = true;
+                    break;
+                case "ColliderRadius":
+                    if (!WorldLiterals.TryReadFloat(assignment.Right, out colliderRadius))
+                    {
+                        throw Fail(path, line, "ColliderRadius must be a numeric literal.");
+                    }
+
+                    hasColliderRadius = true;
+                    break;
+                case "ColliderIsTrigger":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out colliderIsTrigger))
+                    {
+                        throw Fail(path, line, "ColliderIsTrigger must be true or false.");
+                    }
+
+                    hasColliderIsTrigger = true;
+                    break;
+                case "HasCollider2D":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out bool hasCollider2DFlag))
+                    {
+                        throw Fail(path, line, "HasCollider2D must be true or false.");
+                    }
+
+                    hasHasCollider2D = hasCollider2DFlag;
+                    break;
+                case "Collider2DEnabled":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out collider2DEnabled))
+                    {
+                        throw Fail(path, line, "Collider2DEnabled must be true or false.");
+                    }
+
+                    break;
+                case "Collider2DKind":
+                    if (!WorldLiterals.TryReadCollider2DKind(assignment.Right, out collider2DKind))
+                    {
+                        throw Fail(path, line, "Collider2DKind must be an enum member such as WorldCollider2DKind.Box.");
+                    }
+
+                    if (assignment.Right is MemberAccessExpressionSyntax collider2DKindMember)
+                    {
+                        collider2DKindEnumName = collider2DKindMember.Expression.ToString();
+                    }
+
+                    hasCollider2DKind = true;
+                    break;
+                case "Collider2DCenter":
+                    if (!WorldLiterals.TryReadVector(assignment.Right, out collider2DCenter))
+                    {
+                        throw Fail(path, line, "Collider2DCenter must be `new Vector3(x, y, z)` with numeric literals.");
+                    }
+
+                    CaptureVectorType(assignment.Right, ref vectorTypeName);
+                    hasCollider2DCenter = true;
+                    break;
+                case "Collider2DSize":
+                    if (!WorldLiterals.TryReadVector(assignment.Right, out collider2DSize))
+                    {
+                        throw Fail(path, line, "Collider2DSize must be `new Vector3(x, y, z)` with numeric literals.");
+                    }
+
+                    CaptureVectorType(assignment.Right, ref vectorTypeName);
+                    hasCollider2DSize = true;
+                    break;
+                case "Collider2DRadius":
+                    if (!WorldLiterals.TryReadFloat(assignment.Right, out collider2DRadius))
+                    {
+                        throw Fail(path, line, "Collider2DRadius must be a numeric literal.");
+                    }
+
+                    hasCollider2DRadius = true;
+                    break;
+                case "Collider2DIsTrigger":
+                    if (!WorldLiterals.TryReadBool(assignment.Right, out collider2DIsTrigger))
+                    {
+                        throw Fail(path, line, "Collider2DIsTrigger must be true or false.");
+                    }
+
+                    hasCollider2DIsTrigger = true;
+                    break;
                 case "Tags":
                     if (!WorldLiterals.TryReadStringArray(assignment.Right, out tags))
                     {
@@ -654,6 +810,34 @@ public static class WorldCodeReader
             };
         }
 
+        ColliderData? collider = null;
+        if (hasHasCollider || hasColliderKind || hasColliderCenter || hasColliderSize || hasColliderRadius || hasColliderIsTrigger)
+        {
+            collider = new ColliderData
+            {
+                Enabled = colliderEnabled,
+                Kind = colliderKind,
+                Center = colliderCenter,
+                Size = colliderSize,
+                Radius = colliderRadius,
+                IsTrigger = colliderIsTrigger
+            };
+        }
+
+        Collider2DData? collider2D = null;
+        if (hasHasCollider2D || hasCollider2DKind || hasCollider2DCenter || hasCollider2DSize || hasCollider2DRadius || hasCollider2DIsTrigger)
+        {
+            collider2D = new Collider2DData
+            {
+                Enabled = collider2DEnabled,
+                Kind = collider2DKind,
+                Center = collider2DCenter,
+                Size = collider2DSize,
+                Radius = collider2DRadius,
+                IsTrigger = collider2DIsTrigger
+            };
+        }
+
         return new SceneObject
         {
             Id = id,
@@ -681,6 +865,8 @@ public static class WorldCodeReader
                 : null,
             Camera = camera,
             Light = light,
+            Collider = collider,
+            Collider2D = collider2D,
             Tags = [.. tags]
         };
     }

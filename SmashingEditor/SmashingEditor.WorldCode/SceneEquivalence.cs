@@ -115,6 +115,18 @@ public static class SceneEquivalence
                 return false;
             }
 
+            if (!ObjectCollidersEqual(left.Collider, right.Collider))
+            {
+                mismatch = $"'{left.Id}' collider mismatch";
+                return false;
+            }
+
+            if (!ObjectColliders2DEqual(left.Collider2D, right.Collider2D))
+            {
+                mismatch = $"'{left.Id}' collider2d mismatch";
+                return false;
+            }
+
             if (!left.Tags.SequenceEqual(right.Tags))
             {
                 mismatch = $"'{left.Id}' tags mismatch";
@@ -231,6 +243,62 @@ public static class SceneEquivalence
         return a.Kind != SceneLightKind.Spot
                || (MathF.Abs(a.InnerConeDegrees - b.InnerConeDegrees) <= 1e-4f
                    && MathF.Abs(a.OuterConeDegrees - b.OuterConeDegrees) <= 1e-4f);
+    }
+
+    private static bool ObjectCollidersEqual(ColliderData? a, ColliderData? b)
+    {
+        if (a is null && b is null)
+        {
+            return true;
+        }
+
+        if (a is null || b is null)
+        {
+            return false;
+        }
+
+        if (a.Enabled != b.Enabled
+            || a.Kind != b.Kind
+            || !VectorsEqual(a.Center, b.Center)
+            || a.IsTrigger != b.IsTrigger)
+        {
+            return false;
+        }
+
+        if (a.Kind == SceneColliderKind.Box)
+        {
+            return VectorsEqual(a.Size, b.Size);
+        }
+
+        return MathF.Abs(a.Radius - b.Radius) <= 1e-4f;
+    }
+
+    private static bool ObjectColliders2DEqual(Collider2DData? a, Collider2DData? b)
+    {
+        if (a is null && b is null)
+        {
+            return true;
+        }
+
+        if (a is null || b is null)
+        {
+            return false;
+        }
+
+        if (a.Enabled != b.Enabled
+            || a.Kind != b.Kind
+            || !VectorsEqual(a.Center, b.Center)
+            || a.IsTrigger != b.IsTrigger)
+        {
+            return false;
+        }
+
+        if (a.Kind == SceneCollider2DKind.Box)
+        {
+            return VectorsEqual(a.Size, b.Size);
+        }
+
+        return MathF.Abs(a.Radius - b.Radius) <= 1e-4f;
     }
 
     private static bool MapsEqual(List<EffectMapBinding>? a, List<EffectMapBinding>? b)

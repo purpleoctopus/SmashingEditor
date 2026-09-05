@@ -103,7 +103,7 @@ Sprite world size is texture pixels divided by `pixelsPerUnit`, then multiplied 
 
 ### Components
 
-An object has no type. In memory it holds a list of `Component` subclasses (`MeshData`, `SpriteData`, `LightData`, `CameraData`) with shared `enabled`. JSON still uses named `mesh` / `sprite` / `light` / `camera` objects (no polymorphic `$type` array — Native AOT). One object may have a mesh **and** a light. Primitive Mesh vs imported Mesh is empty vs non-empty `asset` on the mesh component. Sprite vs mesh stay exclusive.
+An object has no type. In memory it holds a list of `Component` subclasses (`MeshData`, `SpriteData`, `LightData`, `CameraData`, `ColliderData`, `Collider2DData`) with shared `enabled`. JSON still uses named `mesh` / `sprite` / `light` / `camera` / `collider` / `collider2D` objects (no polymorphic `$type` array — Native AOT). One object may have a mesh **and** a light **and** colliders. Primitive Mesh vs imported Mesh is empty vs non-empty `asset` on the mesh component. Sprite vs mesh stay exclusive. Collider (3D) and Collider 2D may stack; they do not overlap each other at runtime.
 
 | Component | Meaning | Editor fallback when the asset cannot be loaded |
 |-----------|---------|-------------------|
@@ -111,6 +111,8 @@ An object has no type. In memory it holds a list of `Component` subclasses (`Mes
 | `sprite` | 2D element in world space | Colored quad |
 | `camera` | Authored camera (eye at `transform.position`) | Frustum marker |
 | `light` | Authored light (origin at `transform.position`) | Cross + direction marker |
+| `collider` | 3D overlap volume (`box` / `sphere`, local `center` / `size` / `radius`, `isTrigger`) | None (game-time) |
+| `collider2D` | XZ ground-plane overlap (`box` / `circle`; Y on center/size ignored) | None (game-time) |
 
 Older JSON/world files stored a single `kind` (`mesh` / `sprite` / `camera` / `light`). Loaders copy that onto components and drop the tag. New writes omit `kind`. Do **not** bump `version`.
 

@@ -28,6 +28,7 @@ public static class WorldPlayback
             RebuildPoses(objects, spawns, stale: null);
             lights = WorldLighting.Collect(spawns, world.Settings);
             cameraDirty = true;
+            WorldCollision.Step(spawns);
             ClearDirty(objects);
             return;
         }
@@ -56,6 +57,7 @@ public static class WorldPlayback
 
         if (!anyTransform && !lightsDirty && !cameraDirty)
         {
+            WorldCollision.Step(spawns);
             return;
         }
 
@@ -88,6 +90,7 @@ public static class WorldPlayback
             lights = WorldLighting.Collect(spawns, world.Settings);
         }
 
+        WorldCollision.Step(spawns);
         ClearDirty(objects);
     }
 

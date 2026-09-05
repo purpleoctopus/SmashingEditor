@@ -692,6 +692,36 @@ internal static class WorldLiterals
     public static ExpressionSyntax TextureFilterExpression(string filterEnumName, SpriteFilter filter) =>
         SyntaxFactory.ParseExpression($"{filterEnumName}.{filter}");
 
+    public static ExpressionSyntax ColliderKindExpression(string enumName, SceneColliderKind kind) =>
+        SyntaxFactory.ParseExpression($"{enumName}.{kind}");
+
+    public static ExpressionSyntax Collider2DKindExpression(string enumName, SceneCollider2DKind kind) =>
+        SyntaxFactory.ParseExpression($"{enumName}.{kind}");
+
+    public static bool TryReadColliderKind(ExpressionSyntax expression, out SceneColliderKind kind)
+    {
+        kind = default;
+        if (expression is not MemberAccessExpressionSyntax member)
+        {
+            return false;
+        }
+
+        return Enum.TryParse(member.Name.Identifier.Text, ignoreCase: false, out kind)
+               && Enum.IsDefined(kind);
+    }
+
+    public static bool TryReadCollider2DKind(ExpressionSyntax expression, out SceneCollider2DKind kind)
+    {
+        kind = default;
+        if (expression is not MemberAccessExpressionSyntax member)
+        {
+            return false;
+        }
+
+        return Enum.TryParse(member.Name.Identifier.Text, ignoreCase: false, out kind)
+               && Enum.IsDefined(kind);
+    }
+
     public static ExpressionSyntax TagsExpression(IReadOnlyList<string> tags)
     {
         string inner = string.Join(", ", tags.Select(tag => SymbolDisplay.FormatLiteral(tag, quote: true)));

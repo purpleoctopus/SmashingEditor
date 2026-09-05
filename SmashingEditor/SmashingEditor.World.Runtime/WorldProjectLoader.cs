@@ -84,6 +84,20 @@ public static class WorldProjectLoader
             ShadowBias = obj.ShadowBias,
             ShadowNormalBias = obj.ShadowNormalBias,
             ShadowNearPlane = obj.ShadowNearPlane,
+            HasCollider = obj.HasCollider,
+            ColliderEnabled = obj.ColliderEnabled,
+            ColliderKind = obj.ColliderKind,
+            ColliderCenter = obj.ColliderCenter,
+            ColliderSize = obj.ColliderSize,
+            ColliderRadius = obj.ColliderRadius,
+            ColliderIsTrigger = obj.ColliderIsTrigger,
+            HasCollider2D = obj.HasCollider2D,
+            Collider2DEnabled = obj.Collider2DEnabled,
+            Collider2DKind = obj.Collider2DKind,
+            Collider2DCenter = obj.Collider2DCenter,
+            Collider2DSize = obj.Collider2DSize,
+            Collider2DRadius = obj.Collider2DRadius,
+            Collider2DIsTrigger = obj.Collider2DIsTrigger,
             Tags = obj.Tags
         };
     }
@@ -175,6 +189,24 @@ public static class WorldProjectLoader
             Enabled = camera.Enabled,
             FovDegrees = camera.FovDegrees,
             Main = camera.Main,
+        },
+        ColliderComponent collider => new ColliderComponent
+        {
+            Enabled = collider.Enabled,
+            Kind = collider.Kind,
+            Center = collider.Center,
+            Size = collider.Size,
+            Radius = collider.Radius,
+            IsTrigger = collider.IsTrigger,
+        },
+        Collider2DComponent collider2D => new Collider2DComponent
+        {
+            Enabled = collider2D.Enabled,
+            Kind = collider2D.Kind,
+            Center = collider2D.Center,
+            Size = collider2D.Size,
+            Radius = collider2D.Radius,
+            IsTrigger = collider2D.IsTrigger,
         },
         _ => component,
     };

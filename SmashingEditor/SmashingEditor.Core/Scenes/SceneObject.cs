@@ -5,7 +5,7 @@ namespace SmashingEditor.Core.Scenes;
 /// <summary>
 /// A single placed object. Components live in <see cref="Components"/>; the object itself has no type.
 /// Transform is required and is not a component. JSON still uses named <c>mesh</c> / <c>sprite</c> /
-/// <c>camera</c> / <c>light</c> slots (no polymorphic array — Native AOT forbids <c>$type</c>).
+/// <c>camera</c> / <c>light</c> / <c>collider</c> / <c>collider2D</c> slots (no polymorphic array — Native AOT forbids <c>$type</c>).
 /// </summary>
 public sealed class SceneObject
 {
@@ -92,6 +92,20 @@ public sealed class SceneObject
     public LightData? Light
     {
         get => GetComponent<LightData>();
+        set => SetComponent(value);
+    }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ColliderData? Collider
+    {
+        get => GetComponent<ColliderData>();
+        set => SetComponent(value);
+    }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Collider2DData? Collider2D
+    {
+        get => GetComponent<Collider2DData>();
         set => SetComponent(value);
     }
 

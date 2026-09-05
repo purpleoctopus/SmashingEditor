@@ -100,6 +100,20 @@ Property initializers are used rather than constructor arguments because they ar
 | `CameraEnabled` | Camera component on/off. Omit = true. |
 | `HasLight` | `true` when a light component is present. Omit false. |
 | `LightEnabled` | Light component on/off. Omit = true. |
+| `HasCollider` | `true` when a 3D collider is present. Omit false. |
+| `ColliderEnabled` | Collider on/off. Omit = true. |
+| `ColliderKind` | Optional `WorldColliderKind.Sphere` (omit = box). |
+| `ColliderCenter` | Local offset. Omit = zero. |
+| `ColliderSize` | Box full size. Omit = `(1, 1, 1)`. |
+| `ColliderRadius` | Sphere radius. Omit = 0.5. |
+| `ColliderIsTrigger` | `true` for trigger overlaps (`OnTrigger*` instead of `OnCollision*`). Omit false. |
+| `HasCollider2D` | `true` when a 2D collider is present. Omit false. XZ ground plane; Y on center/size is ignored. |
+| `Collider2DEnabled` | Collider 2D on/off. Omit = true. |
+| `Collider2DKind` | Optional `WorldCollider2DKind.Circle` (omit = box). |
+| `Collider2DCenter` | Local offset. Omit = zero. |
+| `Collider2DSize` | Box size (X/Z). Omit = `(1, 1, 1)`. |
+| `Collider2DRadius` | Circle radius. Omit = 0.5. |
+| `Collider2DIsTrigger` | Same as `ColliderIsTrigger` for 2D. Omit false. |
 | `LightKind` | Optional `WorldLightKind.Point` / `Spot` (omit = directional). |
 | `Color`, `Intensity` | Light colour (linear 0–1) and intensity. Omit = white / 1. |
 | `Range` | Point/spot range. Omit = 10. |
@@ -117,7 +131,7 @@ Property initializers are used rather than constructor arguments because they ar
 | `Settings.Camera` | Optional `new CameraSettings { Position = new Vector3(...), Target = new Vector3(...), FovDegrees = n }` |
 | `Settings.Lights` | Legacy. Still read and promoted into light objects; new files omit it. |
 
-Omitted properties take their default. The editor writes only values that differ from the default, except `Id` and `Position`, plus `HasMesh` / `HasSprite` / `HasCamera` / `HasLight` when those components are present.
+Omitted properties take their default. The editor writes only values that differ from the default, except `Id` and `Position`, plus `HasMesh` / `HasSprite` / `HasCamera` / `HasLight` / `HasCollider` / `HasCollider2D` when those components are present.
 
 ### What the editor refuses
 
@@ -141,7 +155,7 @@ After writing, the editor re-parses its own output and compares it to the in-mem
 
 World data types live in **`SmashingEditor.World`**, a shared class library with no MonoGame dependency. Authored world files `using SmashingEditor.World;` and compile against `SmashingEditor.World.dll`. Playback (`WorldRenderer`, lights, shadows) lives in **`SmashingEditor.World.Runtime`**, which the game client references as a second DLL.
 
-`WorldObject` has a `List<Component> Components` (`TransformComponent`, `MeshComponent`, `SpriteComponent`, `LightComponent`, `CameraComponent`) plus `GetComponent<T>()`. Component properties are mutable. Setters mark dirty flags (`WorldDirty.Transform` / `Light` / `Camera`). `WorldPlayback.Sync` (called each game frame) rebuilds only stale spawn matrices, packed lights, and the camera. Mesh/sprite draw state is read live and does not force a rebuild. Legacy object-level flags (`Kind`, `HasMesh`, `HasLight`, `Asset`, `LightKind`, `Position`, …) still compile: first `GetComponent` hydrates them into the component list so later mutations stick. The editor currently writes the flag form (`HasMesh`, `HasLight`, `Position`, …); world files may also author `Components = [ new LightComponent { … } ]` by hand.
+`WorldObject` has a `List<Component> Components` (`TransformComponent`, `MeshComponent`, `SpriteComponent`, `LightComponent`, `CameraComponent`, `ColliderComponent`, `Collider2DComponent`) plus `GetComponent<T>()`. Component properties are mutable. Setters mark dirty flags (`WorldDirty.Transform` / `Light` / `Camera`). `WorldPlayback.Sync` (called each game frame) rebuilds only stale spawn matrices, packed lights, and the camera, then runs overlap tests for colliders. Mesh/sprite draw state is read live and does not force a rebuild. `ColliderComponent.CollidingObjects()` / `OnCollisionEnter` (and Trigger variants) are runtime-only; world files cannot store delegates. 3D and 2D colliders never overlap each other. 2D uses the XZ ground plane. Legacy object-level flags (`Kind`, `HasMesh`, `HasLight`, `HasCollider`, `Asset`, `LightKind`, `Position`, …) still compile: first `GetComponent` hydrates them into the component list so later mutations stick. The editor currently writes the flag form (`HasMesh`, `HasLight`, `HasCollider`, `Position`, …); world files may also author `Components = [ new ColliderComponent { … } ]` by hand.
 
 `Vector3` on world data is `System.Numerics.Vector3`. Runtime converts to MonoGame `Vector3` at the playback boundary.
 

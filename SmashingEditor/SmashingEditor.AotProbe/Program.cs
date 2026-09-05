@@ -255,6 +255,18 @@ static int SelfTest()
         failures);
     Expect(!SceneSerializer.ToJson(stackedScene).Contains("\"components\"", StringComparison.Ordinal), "component list is not a JSON array", failures);
 
+    SceneData colliderScene = SceneData.CreateEmpty("colliders");
+    SceneObject boxed = SceneObject.CreateMesh("box", new Vector3Data(0f, 0f, 0f));
+    boxed.Collider = new ColliderData { Kind = SceneColliderKind.Sphere, Radius = 0.75f, IsTrigger = true };
+    boxed.Collider2D = new Collider2DData { Kind = SceneCollider2DKind.Circle, Radius = 1.2f };
+    colliderScene.Objects.Add(boxed);
+    SceneObject colliderReloaded = SceneSerializer.FromJson(SceneSerializer.ToJson(colliderScene)).Objects[0];
+    Expect(
+        colliderReloaded.Collider is { Kind: SceneColliderKind.Sphere, Radius: 0.75f, IsTrigger: true }
+        && colliderReloaded.Collider2D is { Kind: SceneCollider2DKind.Circle, Radius: 1.2f },
+        "JSON round-trips collider components",
+        failures);
+
     SceneObject sprite = reloaded.Objects[1];
     Expect(sprite.Sprite is not null, "sprite component preserved", failures);
     Expect(sprite.Render.Billboard, "sprite billboards by default", failures);

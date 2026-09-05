@@ -7,5 +7,7 @@ public enum AddableComponent
     Mesh,
     Sprite,
     Light,
-    Camera
+    Camera,
+    Collider,
+    Collider2D
 }

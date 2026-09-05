@@ -3,4 +3,7 @@
         <RootNamespace>SmashingEditor.World</RootNamespace>
         <AssemblyName>SmashingEditor.World</AssemblyName>
     </PropertyGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="SmashingEditor.World.Runtime" />
+    </ItemGroup>
 </Project>

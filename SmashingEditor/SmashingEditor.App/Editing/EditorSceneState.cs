@@ -565,6 +565,172 @@ public sealed class EditorSceneState
         });
     }
 
+    public bool TrySetSelectedColliderEnabled(bool enabled)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider is null)
+            {
+                return;
+            }
+
+            obj.Collider.Enabled = enabled;
+        });
+    }
+
+    public bool TrySetSelectedCollider2DEnabled(bool enabled)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider2D is null)
+            {
+                return;
+            }
+
+            obj.Collider2D.Enabled = enabled;
+        });
+    }
+
+    public bool TrySetSelectedColliderKind(SceneColliderKind kind)
+    {
+        if (!Enum.IsDefined(kind))
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider is null)
+            {
+                return;
+            }
+
+            obj.Collider.Kind = kind;
+        });
+    }
+
+    public bool TrySetSelectedCollider2DKind(SceneCollider2DKind kind)
+    {
+        if (!Enum.IsDefined(kind))
+        {
+            return false;
+        }
+
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider2D is null)
+            {
+                return;
+            }
+
+            obj.Collider2D.Kind = kind;
+        });
+    }
+
+    public bool TrySetSelectedColliderCenter(Vector3Data center, string? coalesceKey = null)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider is null)
+            {
+                return;
+            }
+
+            obj.Collider.Center = center;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedColliderSize(Vector3Data size, string? coalesceKey = null)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider is null)
+            {
+                return;
+            }
+
+            obj.Collider.Size = size;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedColliderRadius(float radius, string? coalesceKey = null)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider is null)
+            {
+                return;
+            }
+
+            obj.Collider.Radius = radius;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedColliderIsTrigger(bool isTrigger)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider is null)
+            {
+                return;
+            }
+
+            obj.Collider.IsTrigger = isTrigger;
+        });
+    }
+
+    public bool TrySetSelectedCollider2DCenter(Vector3Data center, string? coalesceKey = null)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider2D is null)
+            {
+                return;
+            }
+
+            obj.Collider2D.Center = center;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedCollider2DSize(Vector3Data size, string? coalesceKey = null)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider2D is null)
+            {
+                return;
+            }
+
+            obj.Collider2D.Size = size;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedCollider2DRadius(float radius, string? coalesceKey = null)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider2D is null)
+            {
+                return;
+            }
+
+            obj.Collider2D.Radius = radius;
+        }, coalesceKey);
+    }
+
+    public bool TrySetSelectedCollider2DIsTrigger(bool isTrigger)
+    {
+        return ForEachSelected(obj =>
+        {
+            if (obj.Collider2D is null)
+            {
+                return;
+            }
+
+            obj.Collider2D.IsTrigger = isTrigger;
+        });
+    }
+
     public bool TryAddComponent(AddableComponent component)
     {
         if (!Enum.IsDefined(component))
@@ -632,6 +798,12 @@ public sealed class EditorSceneState
             case AddableComponent.Camera:
                 obj.Camera ??= new CameraData();
                 break;
+            case AddableComponent.Collider:
+                obj.Collider ??= new ColliderData();
+                break;
+            case AddableComponent.Collider2D:
+                obj.Collider2D ??= new Collider2DData();
+                break;
         }
     }
 
@@ -660,6 +832,12 @@ public sealed class EditorSceneState
                     obj.Camera = null;
                 }
 
+                break;
+            case AddableComponent.Collider:
+                obj.Collider = null;
+                break;
+            case AddableComponent.Collider2D:
+                obj.Collider2D = null;
                 break;
         }
     }
