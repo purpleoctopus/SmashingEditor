@@ -58,10 +58,14 @@ public static class WorldLighting
                 continue;
             }
 
-            List<LightComponent> authored = obj.GetComponents<LightComponent>();
-            for (int lightIndex = 0; lightIndex < authored.Count && lights.Count < MaxVisibleLights; lightIndex++)
+            obj.EnsureComponents();
+            for (int c = 0; c < obj.Components.Count && lights.Count < MaxVisibleLights; c++)
             {
-                LightComponent light = authored[lightIndex];
+                if (obj.Components[c] is not LightComponent light)
+                {
+                    continue;
+                }
+
                 if (!light.Enabled)
                 {
                     continue;

@@ -13,6 +13,7 @@ public static class WorldSpawner
         for (int i = 0; i < objects.Length; i++)
         {
             WorldObject obj = objects[i];
+            obj.EnsureComponents();
             Matrix world = WorldMath.WorldMatrix(obj, objects);
             spawns[i] = new WorldSpawn(obj, world, world.Translation);
         }

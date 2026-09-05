@@ -560,20 +560,24 @@ internal static class PropertyPanel
         Action<bool>? setEnabled = null)
     {
         ImGui.PushID(name);
-        if (enabled is bool on && setEnabled is not null)
+        bool hasEnabled = enabled is not null && setEnabled is not null;
+        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.DefaultOpen | ImGuiTreeNodeFlags.SpanAvailWidth;
+        if (hasEnabled)
         {
-            bool value = on;
-            if (ImGui.Checkbox("##enabled", ref value) && value != on)
-            {
-                setEnabled(value);
-            }
-
-            ImGui.SameLine();
+            flags |= ImGuiTreeNodeFlags.AllowOverlap;
+            ImGui.SetNextItemAllowOverlap();
         }
 
-        bool open = ImGui.CollapsingHeader(
-            name,
-            ImGuiTreeNodeFlags.DefaultOpen | ImGuiTreeNodeFlags.SpanAvailWidth);
+        bool open = ImGui.CollapsingHeader(name, flags);
+        Vector2 afterHeader = default;
+        Vector2 headerMin = default;
+        Vector2 headerMax = default;
+        if (hasEnabled)
+        {
+            afterHeader = ImGui.GetCursorPos();
+            headerMin = ImGui.GetItemRectMin();
+            headerMax = ImGui.GetItemRectMax();
+        }
         if (scene is not null && ImGui.BeginPopupContextItem("##component-menu"))
         {
             if (removable is AddableComponent component)
@@ -595,6 +599,22 @@ internal static class PropertyPanel
             }
 
             ImGui.EndPopup();
+        }
+
+        if (enabled is bool on && setEnabled is not null)
+        {
+            float size = ImGui.GetFrameHeight();
+            float pad = ImGui.GetStyle().FramePadding.X;
+            ImGui.SetCursorScreenPos(new Vector2(
+                headerMax.X - size - pad,
+                headerMin.Y + ((headerMax.Y - headerMin.Y - size) * 0.5f)));
+            bool value = on;
+            if (ImGui.Checkbox("##enabled", ref value) && value != on)
+            {
+                setEnabled(value);
+            }
+
+            ImGui.SetCursorPos(afterHeader);
         }
 
         if (!open)

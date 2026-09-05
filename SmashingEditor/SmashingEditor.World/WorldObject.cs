@@ -4,6 +4,12 @@ namespace SmashingEditor.World;
 
 public sealed class WorldObject
 {
+    private bool _componentsReady;
+    private WorldDirty _dirty;
+    private bool _visible = true;
+    private bool _rendererEnabled = true;
+    private int _layer;
+
     public required string Id { get; init; }
 
     public List<Component> Components { get; init; } = [];
@@ -17,9 +23,40 @@ public sealed class WorldObject
     public Vector3 Position { get; init; }
     public Vector3 Rotation { get; init; }
     public Vector3 Scale { get; init; } = Vector3.One;
-    public int Layer { get; init; }
-    public bool Visible { get; init; } = true;
-    public bool RendererEnabled { get; init; } = true;
+    public int Layer
+    {
+        get => _layer;
+        set => _layer = value;
+    }
+
+    public bool Visible
+    {
+        get => _visible;
+        set
+        {
+            if (_visible == value)
+            {
+                return;
+            }
+
+            _visible = value;
+            if (HasLight || Kind == WorldObjectKind.Light || Find<LightComponent>() is not null)
+            {
+                MarkDirty(WorldDirty.Light);
+            }
+
+            if (HasCamera || Kind == WorldObjectKind.Camera || Find<CameraComponent>() is not null)
+            {
+                MarkDirty(WorldDirty.Camera);
+            }
+        }
+    }
+
+    public bool RendererEnabled
+    {
+        get => _rendererEnabled;
+        set => _rendererEnabled = value;
+    }
     public bool Billboard { get; init; }
     public WorldTextureFilter Filter { get; init; }
     public string Effect { get; init; } = string.Empty;
@@ -47,21 +84,140 @@ public sealed class WorldObject
     public float ShadowNearPlane { get; init; } = 0.2f;
     public string[] Tags { get; init; } = [];
 
-    public T? GetComponent<T>() where T : Component
+    public TransformComponent Transform
+    {
+        get
+        {
+            EnsureComponents();
+            return Find<TransformComponent>()!;
+        }
+    }
+
+    public void EnsureComponents()
+    {
+        if (_componentsReady)
+        {
+            return;
+        }
+
+        _componentsReady = true;
+        if (Find<TransformComponent>() is null)
+        {
+            Components.Add(
+                new TransformComponent
+                {
+                    Position = Position,
+                    Rotation = Rotation,
+                    Scale = Scale,
+                    Parent = Parent,
+                });
+        }
+
+        if (Find<MeshComponent>() is null && (HasMesh || Kind == WorldObjectKind.Mesh))
+        {
+            Components.Add(
+                new MeshComponent
+                {
+                    Enabled = true,
+                    Shape = Shape,
+                    Asset = Asset,
+                    Effect = Effect,
+                    Maps = Maps,
+                    Params = Params,
+                });
+        }
+
+        if (Find<SpriteComponent>() is null && (HasSprite || Kind == WorldObjectKind.Sprite))
+        {
+            Components.Add(
+                new SpriteComponent
+                {
+                    Enabled = true,
+                    Asset = Asset,
+                    Billboard = Billboard,
+                    Filter = Filter,
+                    Effect = Effect,
+                    Maps = Maps,
+                    Params = Params,
+                });
+        }
+
+        if (Find<LightComponent>() is null && (HasLight || Kind == WorldObjectKind.Light))
+        {
+            Components.Add(
+                new LightComponent
+                {
+                    Enabled = LightEnabled,
+                    Kind = LightKind,
+                    Color = Color,
+                    Intensity = Intensity,
+                    Range = Range,
+                    InnerConeDegrees = InnerConeDegrees,
+                    OuterConeDegrees = OuterConeDegrees,
+                    ShadowType = ShadowType,
+                    ShadowColor = ShadowColor,
+                    ShadowStrength = ShadowStrength,
+                    ShadowResolution = ShadowResolution,
+                    ShadowBias = ShadowBias,
+                    ShadowNormalBias = ShadowNormalBias,
+                    ShadowNearPlane = ShadowNearPlane,
+                });
+        }
+
+        if (Find<CameraComponent>() is null && (HasCamera || Kind == WorldObjectKind.Camera))
+        {
+            Components.Add(
+                new CameraComponent
+                {
+                    Enabled = CameraEnabled,
+                    FovDegrees = FovDegrees,
+                    Main = Main,
+                });
+        }
+
+        BindHosts();
+    }
+
+    private void BindHosts()
     {
         for (int i = 0; i < Components.Count; i++)
         {
-            if (Components[i] is T match)
-            {
-                return match;
-            }
+            Components[i].Attach(this);
+        }
+    }
+
+    public bool IsDirty(WorldDirty flags) => (_dirty & flags) != 0;
+
+    public void ClearDirty() => _dirty = WorldDirty.None;
+
+    public void MarkDirty(WorldDirty flags)
+    {
+        _dirty |= flags;
+        if ((flags & WorldDirty.Transform) == 0)
+        {
+            return;
         }
 
-        return LegacyComponent<T>();
+        if (Find<LightComponent>() is not null)
+        {
+            _dirty |= WorldDirty.Light;
+        }
+
+        if (Find<CameraComponent>() is not null)
+        {
+            _dirty |= WorldDirty.Camera;
+        }
+    }
+
+    public T? GetComponent<T>() where T : Component
+    {
+        EnsureComponents();
+        return Find<T>();
     }
 
     public List<T> GetComponents<T>() where T : Component
     {
+        EnsureComponents();
         List<T> matches = [];
         for (int i = 0; i < Components.Count; i++)
         {
@@ -71,78 +227,17 @@ public sealed class WorldObject
             }
         }
 
-        if (matches.Count > 0)
-        {
-            return matches;
-        }
-
-        T? legacy = LegacyComponent<T>();
-        if (legacy is not null)
-        {
-            matches.Add(legacy);
-        }
-
         return matches;
     }
 
-    private T? LegacyComponent<T>() where T : Component
+    private T? Find<T>() where T : class
     {
-        if (typeof(T) == typeof(MeshComponent) && (HasMesh || Kind == WorldObjectKind.Mesh))
+        for (int i = 0; i < Components.Count; i++)
         {
-            return (T)(object)new MeshComponent
+            if (Components[i] is T match)
             {
-                Enabled = true,
-                Shape = Shape,
-                Asset = Asset,
-                Effect = Effect,
-                Maps = Maps,
-                Params = Params,
-            };
-        }
-
-        if (typeof(T) == typeof(SpriteComponent) && (HasSprite || Kind == WorldObjectKind.Sprite))
-        {
-            return (T)(object)new SpriteComponent
-            {
-                Enabled = true,
-                Asset = Asset,
-                Billboard = Billboard,
-                Filter = Filter,
-                Effect = Effect,
-                Maps = Maps,
-                Params = Params,
-            };
-        }
-
-        if (typeof(T) == typeof(LightComponent) && (HasLight || Kind == WorldObjectKind.Light))
-        {
-            return (T)(object)new LightComponent
-            {
-                Enabled = LightEnabled,
-                Kind = LightKind,
-                Color = Color,
-                Intensity = Intensity,
-                Range = Range,
-                InnerConeDegrees = InnerConeDegrees,
-                OuterConeDegrees = OuterConeDegrees,
-                ShadowType = ShadowType,
-                ShadowColor = ShadowColor,
-                ShadowStrength = ShadowStrength,
-                ShadowResolution = ShadowResolution,
-                ShadowBias = ShadowBias,
-                ShadowNormalBias = ShadowNormalBias,
-                ShadowNearPlane = ShadowNearPlane,
-            };
-        }
-
-        if (typeof(T) == typeof(CameraComponent) && (HasCamera || Kind == WorldObjectKind.Camera))
-        {
-            return (T)(object)new CameraComponent
-            {
-                Enabled = CameraEnabled,
-                FovDegrees = FovDegrees,
-                Main = Main,
-            };
+                return match;
+            }
         }
 
         return null;

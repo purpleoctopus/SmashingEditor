@@ -41,10 +41,12 @@ public static class WorldProjectLoader
         string parent = string.IsNullOrWhiteSpace(obj.Parent) ? string.Empty : prefix + obj.Parent;
         WorldEffectMap[] maps = obj.Maps.Length == 0 ? obj.Maps : CopyMaps(obj.Maps);
         WorldEffectParam[] parameters = obj.Params.Length == 0 ? obj.Params : CopyParams(obj.Params);
+        List<Component> components = CopyComponents(obj.Components);
+        PrefixTransformParent(components, prefix);
         return new WorldObject
         {
             Id = prefix + obj.Id,
-            Components = CopyComponents(obj.Components),
+            Components = components,
             Kind = obj.Kind,
             HasMesh = obj.HasMesh,
             HasSprite = obj.HasSprite,
@@ -102,8 +104,36 @@ public static class WorldProjectLoader
         return copy;
     }
 
+    private static void PrefixTransformParent(List<Component> components, string prefix)
+    {
+        for (int i = 0; i < components.Count; i++)
+        {
+            if (components[i] is not TransformComponent pose || string.IsNullOrWhiteSpace(pose.Parent))
+            {
+                continue;
+            }
+
+            components[i] = new TransformComponent
+            {
+                Enabled = pose.Enabled,
+                Position = pose.Position,
+                Rotation = pose.Rotation,
+                Scale = pose.Scale,
+                Parent = prefix + pose.Parent,
+            };
+        }
+    }
+
     private static Component CloneComponent(Component component) => component switch
     {
+        TransformComponent pose => new TransformComponent
+        {
+            Enabled = pose.Enabled,
+            Position = pose.Position,
+            Rotation = pose.Rotation,
+            Scale = pose.Scale,
+            Parent = pose.Parent,
+        },
         MeshComponent mesh => new MeshComponent
         {
             Enabled = mesh.Enabled,

@@ -8,6 +8,9 @@ public static class WorldMath
 {
     public const float PixelsPerUnit = 100f;
 
+    [ThreadStatic]
+    private static HashSet<string>? _visiting;
+
     public static Vector3 ToXna(Numerics.Vector3 value) => new(value.X, value.Y, value.Z);
 
     public static bool DrawsMesh(WorldObject obj) =>
@@ -24,9 +27,10 @@ public static class WorldMath
 
     public static Matrix LocalMatrix(WorldObject obj)
     {
-        Vector3 position = ToXna(obj.Position);
-        Vector3 rotation = ToXna(obj.Rotation);
-        Vector3 scale = ToXna(obj.Scale);
+        TransformComponent pose = obj.Transform;
+        Vector3 position = ToXna(pose.Position);
+        Vector3 rotation = ToXna(pose.Rotation);
+        Vector3 scale = ToXna(pose.Scale);
         return Matrix.CreateScale(scale)
                * Matrix.CreateFromYawPitchRoll(
                    MathHelper.ToRadians(rotation.Y),
@@ -35,9 +39,12 @@ public static class WorldMath
                * Matrix.CreateTranslation(position);
     }
 
+    public static string ParentId(WorldObject obj) => obj.Transform.Parent;
+
     public static Matrix WorldMatrix(WorldObject obj, IReadOnlyList<WorldObject> objects)
     {
-        HashSet<string> visiting = [];
+        HashSet<string> visiting = _visiting ??= [];
+        visiting.Clear();
         return WorldMatrix(obj, objects, visiting);
     }
 
@@ -48,12 +55,13 @@ public static class WorldMath
             return LocalMatrix(obj);
         }
 
-        if (string.IsNullOrWhiteSpace(obj.Parent))
+        string parentId = ParentId(obj);
+        if (string.IsNullOrWhiteSpace(parentId))
         {
             return LocalMatrix(obj);
         }
 
-        WorldObject? parent = Find(objects, obj.Parent);
+        WorldObject? parent = Find(objects, parentId);
         if (parent is null)
         {
             return LocalMatrix(obj);
@@ -83,8 +91,9 @@ public static class WorldMath
         Vector3 visualScale,
         Vector3 cameraPosition)
     {
-        Vector3 position = ToXna(obj.Position);
-        Vector3 rotation = ToXna(obj.Rotation);
+        TransformComponent pose = obj.Transform;
+        Vector3 position = ToXna(pose.Position);
+        Vector3 rotation = ToXna(pose.Rotation);
         Matrix local = Matrix.CreateScale(visualScale)
                        * Matrix.CreateFromYawPitchRoll(
                            MathHelper.ToRadians(rotation.Y),
@@ -92,7 +101,8 @@ public static class WorldMath
                            MathHelper.ToRadians(rotation.Z))
                        * Matrix.CreateTranslation(position);
 
-        WorldObject? parent = string.IsNullOrWhiteSpace(obj.Parent) ? null : Find(objects, obj.Parent);
+        string parentId = ParentId(obj);
+        WorldObject? parent = string.IsNullOrWhiteSpace(parentId) ? null : Find(objects, parentId);
         Matrix world = parent is null ? local : local * WorldMatrix(parent, objects);
         if (!(obj.GetComponent<SpriteComponent>()?.Billboard ?? obj.Billboard))
         {
@@ -150,7 +160,7 @@ public static class WorldMath
 
     public static Vector3 SpriteVisualScale(WorldObject obj, Point? texturePixels)
     {
-        Vector3 scale = ToXna(obj.Scale);
+        Vector3 scale = ToXna(obj.Transform.Scale);
         if (texturePixels is Point pixels && PixelsPerUnit > 0f)
         {
             return new Vector3(
