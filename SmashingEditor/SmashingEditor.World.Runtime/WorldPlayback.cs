@@ -28,8 +28,9 @@ public static class WorldPlayback
             RebuildPoses(objects, spawns, stale: null);
             lights = WorldLighting.Collect(spawns, world.Settings);
             cameraDirty = true;
-            WorldCollision.Step(spawns);
+            // Clear first: collision events may mark objects dirty for the next Sync.
             ClearDirty(objects);
+            WorldCollision.Step(spawns);
             return;
         }
 
@@ -90,8 +91,9 @@ public static class WorldPlayback
             lights = WorldLighting.Collect(spawns, world.Settings);
         }
 
-        WorldCollision.Step(spawns);
+        // Clear first: collision events may mark objects dirty for the next Sync.
         ClearDirty(objects);
+        WorldCollision.Step(spawns);
     }
 
     private static void RebuildPoses(WorldObject[] objects, WorldSpawn[] spawns, bool[]? stale)

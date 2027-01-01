@@ -4,6 +4,8 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SmashingEditor.Assets;
 using SmashingEditor.Core.Scenes;
+using SmashingEditor.World;
+using SmashingEditor.World.Runtime;
 using SmashingEditor.WorldCode;
 
 namespace SmashingEditor.App;
@@ -220,6 +222,7 @@ internal static class EditorSessionSelfTest
 
             TestSelectionBounds(Check);
             TestColliderGizmos(Check);
+            TestCollisionEventChanges(Check);
             TestShadowProjection(Check);
             TestEditorKeyboard(Check);
             TestSpotLightMarker(Check);
@@ -567,6 +570,36 @@ internal static class EditorSessionSelfTest
         check(Extents(footprint, c => c.X, -1f, 1f), "2D collider box X follows object scale");
         check(Extents(footprint, c => c.Y, 0f, 0f), "2D collider box ignores Y size");
         check(Extents(footprint, c => c.Z, -1.5f, 1.5f), "2D collider box Z follows object scale");
+    }
+
+    private static void TestCollisionEventChanges(Action<bool, string> check)
+    {
+        WorldObject lamp = new() { Id = "lamp", HasLight = true, LightEnabled = false };
+        WorldObject zone = new() { Id = "zone", HasCollider = true, ColliderIsTrigger = true };
+        WorldObject player = new() { Id = "player", HasCollider = true };
+        LightComponent light = lamp.GetComponent<LightComponent>()!;
+        ColliderComponent trigger = zone.GetComponent<ColliderComponent>()!;
+        trigger.OnTriggerEnter += _ => light.Enabled = true;
+        trigger.OnTriggerExit += _ => light.Enabled = false;
+
+        LoadedWorld world = new("events", new WorldSettings(), [lamp, zone, player]);
+        WorldSpawn[] spawns = [];
+        PackedLight[] lights = [];
+        void Sync() => WorldPlayback.Sync(world, ref spawns, ref lights, out _);
+
+        Sync();
+        Sync();
+        check(lights.Length == 1, "light enabled by a trigger on the first sync turns on next frame");
+
+        player.Transform.Position = new System.Numerics.Vector3(10f, 0f, 0f);
+        Sync();
+        Sync();
+        check(lights.Length == 0, "light disabled by a trigger exit turns off next frame");
+
+        player.Transform.Position = System.Numerics.Vector3.Zero;
+        Sync();
+        Sync();
+        check(lights.Length == 1, "light enabled by a trigger after a move turns on next frame");
     }
 
     private static void TestShadowProjection(Action<bool, string> check)
