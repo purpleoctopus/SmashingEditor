@@ -39,6 +39,12 @@ Preview and import are now [E8](./epics/08-asset-preview.md) and [E9](./epics/09
 - Cascaded directional shadow maps (E11/E14 directional maps stay a single ortho fit). Grazing acne and DesktopGL shader traps: [ISS-E11-01](./issues/e11-shadow-map-preview.md).
 - Removing or renaming a `Content.mgcb` entry, not just appending one
 
+## Performance
+
+Collisions, culling, draw allocations and shadow caching are planned as [E15](./epics/15-runtime-performance.md). Still backlog:
+
+- One renderer shared by the editor and `SmashingEditor.World.Runtime`, so lighting and shadow changes are made once
+
 ## Quality
 
 - Unit tests for Core serialization and validation

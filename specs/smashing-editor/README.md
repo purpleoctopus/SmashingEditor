@@ -71,6 +71,7 @@ SuperSmasher2.5D/
 | E12 | [AOT publishing & verification](./epics/12-aot-publishing.md) | MVP | Core AOT smoke; editor JIT publish | [9](./tasks/12-aot-publishing.md) |
 | E13 | [Authoring speed](./epics/13-authoring-speed.md) | MVP | Multi-select, duplicate/copy/paste, rotate/scale gizmos, object list, drag-from-Assets | [6](./tasks/13-authoring-speed.md) |
 | E14 | [Point-light cubemap shadows](./epics/14-point-light-cubemap-shadows.md) | Could (after-MVP) | Six 90° depth faces per point light so a lamp occludes above and beside a cube. Directional/spot stay 2D. | [6](./tasks/14-point-light-cubemap-shadows.md) (done) |
+| E15 | [Runtime performance](./epics/15-runtime-performance.md) | Should (after-MVP) | Collision broad phase, camera and per-light culling, no per-frame garbage, cached point-light shadows | [10](./tasks/15-runtime-performance.md) (planned) |
 
 Implementation-level breakdown for every story lives in [tasks/](./tasks/README.md).
 
@@ -98,10 +99,11 @@ flowchart LR
   E7 --> E13
   E8 --> E11
   E11 --> E14
+  E14 --> E15
   E1 --> E12
 ```
 
-Build **E1 → E4** for a usable standalone editor. E5–E6 improve 2.5D workflows and the ImGui inspector. **E7** adds a File / Edit / Object menu bar (undo, primitives). **E8 → E9** turn the editor from a layout tool into one that shows and imports real art. **E10** is the Assets panel and docking (import copies into `assets/` with no destination prompt). **E13** is MVP authoring speed (multi-select, duplicate, rotate/scale gizmos, object list, drag-from-Assets). **E11** is done: authored lights, shadow maps (object-on-object), plus custom-effect / mask preview; animation stays deferred. **E14** is done: cubemap point shadows (six 90° faces in a 4×2 atlas on the existing 2D map); E11’s single point frustum is replaced. **E12** is done: Core Native AOT (AotProbe) and a self-contained JIT editor publish, with CI on linux-x64 and win-x64. SuperSmasher integration can start after E1 and is validated after E4.
+Build **E1 → E4** for a usable standalone editor. E5–E6 improve 2.5D workflows and the ImGui inspector. **E7** adds a File / Edit / Object menu bar (undo, primitives). **E8 → E9** turn the editor from a layout tool into one that shows and imports real art. **E10** is the Assets panel and docking (import copies into `assets/` with no destination prompt). **E13** is MVP authoring speed (multi-select, duplicate, rotate/scale gizmos, object list, drag-from-Assets). **E11** is done: authored lights, shadow maps (object-on-object), plus custom-effect / mask preview; animation stays deferred. **E14** is done: cubemap point shadows (six 90° faces in a 4×2 atlas on the existing 2D map); E11’s single point frustum is replaced. **E15** is planned: runtime performance (collisions, culling, allocations, shadow caching). **E12** is done: Core Native AOT (AotProbe) and a self-contained JIT editor publish, with CI on linux-x64 and win-x64. SuperSmasher integration can start after E1 and is validated after E4.
 
 E12's Core AOT smoke test should be run opportunistically from E1 onward — serialization breakage is much cheaper to find early than after a game integrates.
 
@@ -121,7 +123,7 @@ A `GameName.World` project holds world files and their types only — **no `Cont
 - [Architecture](./architecture.md)
 - [World code format](./world-code-format.md) · [Roslyn AOT spike](./spikes/roslyn-aot.md)
 - [Data model](./data-model.md)
-- [Asset preview](./asset-preview.md) · [Asset import & pipeline integration](./asset-pipeline-integration.md) · [Asset browser](./asset-browser.md) · [Authoring speed](./authoring-speed.md) · [Lighting & effects preview](./lighting-and-effects-preview.md) · [Point-light cubemap shadows](./point-light-cubemap-shadows.md)
+- [Asset preview](./asset-preview.md) · [Asset import & pipeline integration](./asset-pipeline-integration.md) · [Asset browser](./asset-browser.md) · [Authoring speed](./authoring-speed.md) · [Lighting & effects preview](./lighting-and-effects-preview.md) · [Point-light cubemap shadows](./point-light-cubemap-shadows.md) · [Runtime performance](./runtime-performance.md)
 - [Known issues](./issues/README.md) (shadow-map DesktopGL traps: [ISS-E11-01](./issues/e11-shadow-map-preview.md))
 - [.NET 10 & Native AOT constraints](./aot-constraints.md)
 - [Tasks](./tasks/README.md)

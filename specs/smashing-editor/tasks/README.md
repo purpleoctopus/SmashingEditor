@@ -20,6 +20,7 @@ Implementation-level breakdown of every epic and user story in [../epics/](../ep
 | E12 — AOT publishing & verification | [12-aot-publishing.md](./12-aot-publishing.md) | 9 | Complete |
 | E13 — Authoring speed | [13-authoring-speed.md](./13-authoring-speed.md) | 6 | Complete |
 | E14 — Point-light cubemap shadows | [14-point-light-cubemap-shadows.md](./14-point-light-cubemap-shadows.md) | 6 | Complete |
+| E15 — Runtime performance | [15-runtime-performance.md](./15-runtime-performance.md) | 10 | Planned |
 | Consumer — SuperSmasher.Client | [consumers-supersmasher.md](./consumers-supersmasher.md) | 17 | Reworked: world project, no editor reference |
 
 ## Task ID scheme
